@@ -48,14 +48,16 @@ class AzWaveView @JvmOverloads constructor(
     }
 
     fun setAnimating(active: Boolean) {
-        if (isAnimating == active) return
-        isAnimating = active
-        if (active) {
-            if (!animator.isStarted) animator.start()
-        } else {
-            animator.cancel()
-            phase = 0f
-            invalidate()
+        post {
+            if (isAnimating == active) return@post
+            isAnimating = active
+            if (active) {
+                if (!animator.isStarted) animator.start()
+            } else {
+                animator.cancel()
+                phase = 0f
+                invalidate()
+            }
         }
     }
 

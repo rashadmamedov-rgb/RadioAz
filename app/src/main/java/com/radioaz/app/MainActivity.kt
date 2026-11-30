@@ -22,7 +22,7 @@ import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.MoreExecutors
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -319,7 +319,7 @@ class MainActivity : AppCompatActivity() {
         val isPlaying = mediaController?.isPlaying == true
 
         stationAdapter.activeIndex = index
-        rvStations.smoothScrollToPosition(index)
+        rvStations.post { if (index in stations.indices) rvStations.smoothScrollToPosition(index) }
         tvStationTitle.text = station.name
         tvTrackTitle.text = station.subtitle
 
@@ -378,7 +378,7 @@ class MainActivity : AppCompatActivity() {
                 controller.prepare()
                 controller.play()
             }
-        }, MoreExecutors.directExecutor())
+        }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStop() {
