@@ -11,4 +11,5 @@
     <color name="btn_circle_bg">#1E293B</color>
     <color name="btn_play_bg">#FFFFFF</color>
     <color name="btn_play_icon">#0F172A</color>
+    <color name="divider_color">#262D3D</color>
 </resources>

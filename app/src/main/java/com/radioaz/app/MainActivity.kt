@@ -8,10 +8,8 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -23,7 +21,6 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 
@@ -138,7 +135,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupTopBar() {
         btnEq.setOnClickListener { showEqualizerDialog() }
-        btnSettings.setOnClickListener { showSettingsDialog() }
+        btnSettings.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
     }
 
     private fun setupShortcuts() {
@@ -269,59 +268,6 @@ class MainActivity : AppCompatActivity() {
                     prefs.saveEqBand(i, 0)
                 }
             }
-            .show()
-    }
-
-    private fun showSettingsDialog() {
-        val view = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null)
-
-        val rgTheme = view.findViewById<RadioGroup>(R.id.rgTheme)
-        val rgNav = view.findViewById<RadioGroup>(R.id.rgNavFocus)
-        val swAutoPlay = view.findViewById<MaterialSwitch>(R.id.swAutoPlay)
-        val tvStreamInfo = view.findViewById<TextView>(R.id.tvStreamInfo)
-
-        when (prefs.themeMode) {
-            1 -> rgTheme.check(R.id.rbThemeLight)
-            2 -> rgTheme.check(R.id.rbThemeAuto)
-            else -> rgTheme.check(R.id.rbThemeDark)
-        }
-
-        when (prefs.navFocusMode) {
-            1 -> rgNav.check(R.id.rbNavPause)
-            2 -> rgNav.check(R.id.rbNavIgnore)
-            else -> rgNav.check(R.id.rbNavDuck)
-        }
-
-        swAutoPlay.isChecked = prefs.autoPlayOnStart
-
-        val br = RadioService.currentBitrateKbps
-        tvStreamInfo.text = if (br > 0) "Битрейт: $br кбит/с" else "Битрейт: определяется..."
-
-        AlertDialog.Builder(this)
-            .setTitle("Настройки")
-            .setView(view)
-            .setPositiveButton("Сохранить") { _, _ ->
-                val newTheme = when (rgTheme.checkedRadioButtonId) {
-                    R.id.rbThemeLight -> 1
-                    R.id.rbThemeAuto -> 2
-                    else -> 0
-                }
-                val themeChanged = newTheme != prefs.themeMode
-                prefs.themeMode = newTheme
-
-                prefs.navFocusMode = when (rgNav.checkedRadioButtonId) {
-                    R.id.rbNavPause -> 1
-                    R.id.rbNavIgnore -> 2
-                    else -> 0
-                }
-                prefs.autoPlayOnStart = swAutoPlay.isChecked
-
-                if (themeChanged) {
-                    prefs.applyTheme()
-                    recreate()
-                }
-            }
-            .setNegativeButton("Закрыть", null)
             .show()
     }
 

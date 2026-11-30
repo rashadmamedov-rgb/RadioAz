@@ -6,7 +6,6 @@
     android:background="@drawable/bg_gradient"
     android:padding="14dp">
 
-    <!-- Top Bar -->
     <ImageView
         android:id="@+id/ivLogo"
         android:layout_width="26dp"
@@ -49,7 +48,6 @@
         app:layout_constraintEnd_toStartOf="@id/btnSettings"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Two Shortcut Slots directly under Settings Gear -->
     <ImageButton
         android:id="@+id/btnSlot1"
         android:layout_width="48dp"
@@ -76,7 +74,6 @@
         app:layout_constraintEnd_toEndOf="@id/btnSettings"
         app:layout_constraintTop_toBottomOf="@id/btnSlot1" />
 
-    <!-- Center Player Area (Left Cover + Right Info/Controls) -->
     <LinearLayout
         android:id="@+id/playerContainer"
         android:layout_width="0dp"
@@ -196,7 +193,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Bottom Stations Carousel (Full Width, same as Portrait) -->
     <LinearLayout
         android:id="@+id/stationsHeader"
         android:layout_width="0dp"

@@ -6,7 +6,6 @@
     android:background="@drawable/bg_gradient"
     android:padding="16dp">
 
-    <!-- Top Bar -->
     <ImageView
         android:id="@+id/ivLogo"
         android:layout_width="28dp"
@@ -49,7 +48,6 @@
         app:layout_constraintEnd_toStartOf="@id/btnSettings"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Two Shortcut Slots under Settings Gear -->
     <ImageButton
         android:id="@+id/btnSlot1"
         android:layout_width="48dp"
@@ -76,7 +74,6 @@
         app:layout_constraintEnd_toEndOf="@id/btnSettings"
         app:layout_constraintTop_toBottomOf="@id/btnSlot1" />
 
-    <!-- Center Player -->
     <TextView
         android:id="@+id/tvCoverLogo"
         android:layout_width="150dp"
@@ -203,7 +200,6 @@
             android:layout_weight="1" />
     </LinearLayout>
 
-    <!-- Bottom Stations Carousel (Full Width) -->
     <LinearLayout
         android:id="@+id/stationsHeader"
         android:layout_width="0dp"

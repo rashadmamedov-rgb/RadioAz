@@ -3,6 +3,7 @@ package com.radioaz.app
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 
 class Prefs(context: Context) {
     private val sp: SharedPreferences =
@@ -16,10 +17,23 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_play_on_start", true)
         set(value) = sp.edit().putBoolean("auto_play_on_start", value).apply()
 
+    var openOnBoot: Boolean
+        get() = sp.getBoolean("open_on_boot", true)
+        set(value) = sp.edit().putBoolean("open_on_boot", value).apply()
+
+    var wasPlayingLast: Boolean
+        get() = sp.getBoolean("was_playing_last", false)
+        set(value) = sp.edit().putBoolean("was_playing_last", value).apply()
+
     // 0 = Dark, 1 = Light, 2 = Auto
     var themeMode: Int
         get() = sp.getInt("theme_mode", 0)
         set(value) = sp.edit().putInt("theme_mode", value).apply()
+
+    // "ru", "az", "en"
+    var languageCode: String
+        get() = sp.getString("language_code", "ru") ?: "ru"
+        set(value) = sp.edit().putString("language_code", value).apply()
 
     // 0 = Duck (приглушать), 1 = Pause (пауза), 2 = Ignore (игнорировать)
     var navFocusMode: Int
@@ -49,5 +63,10 @@ class Prefs(context: Context) {
             else -> AppCompatDelegate.MODE_NIGHT_YES
         }
         AppCompatDelegate.setDefaultNightMode(mode)
+    }
+
+    fun applyLanguage() {
+        val locales = LocaleListCompat.forLanguageTags(languageCode)
+        AppCompatDelegate.setApplicationLocales(locales)
     }
 }
