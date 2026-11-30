@@ -1,14 +1,24 @@
 package com.radioaz.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
+import android.view.View
 import android.widget.RadioGroup
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
+    private lateinit var tvSplitStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
@@ -19,12 +29,16 @@ class SettingsActivity : AppCompatActivity() {
         val btnClose = findViewById<TextView>(R.id.btnCloseSettings)
         val rgTheme = findViewById<RadioGroup>(R.id.rgTheme)
         val rgLang = findViewById<RadioGroup>(R.id.rgLanguage)
+        val rgMobile = findViewById<RadioGroup>(R.id.rgMobileData)
         val rgNav = findViewById<RadioGroup>(R.id.rgNavFocus)
         val swAutoPlay = findViewById<MaterialSwitch>(R.id.swAutoPlay)
         val swOpenOnBoot = findViewById<MaterialSwitch>(R.id.swOpenOnBoot)
+        val btnSplitSetup = findViewById<View>(R.id.btnSplitSetup)
+        tvSplitStatus = findViewById(R.id.tvSplitStatus)
         val tvNowStation = findViewById<TextView>(R.id.tvNowStation)
         val tvNowBitrate = findViewById<TextView>(R.id.tvNowBitrate)
         val tvNowTraffic = findViewById<TextView>(R.id.tvNowTraffic)
+        val btnAuthorEmail = findViewById<View>(R.id.btnAuthorEmail)
 
         // Theme
         when (prefs.themeMode) {
@@ -63,6 +77,20 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // Mobile Internet
+        if (prefs.mobileDataMode == 1) {
+            rgMobile.check(R.id.rbMobileSave)
+        } else {
+            rgMobile.check(R.id.rbMobileFull)
+        }
+        rgMobile.setOnCheckedChangeListener { _, checkedId ->
+            val newMode = if (checkedId == R.id.rbMobileSave) 1 else 0
+            if (newMode != prefs.mobileDataMode) {
+                prefs.mobileDataMode = newMode
+                RadioService.reloadPlaylist(this)
+            }
+        }
+
         // Car switches
         swAutoPlay.isChecked = prefs.autoPlayOnStart
         swAutoPlay.setOnCheckedChangeListener { _, isChecked ->
@@ -72,6 +100,14 @@ class SettingsActivity : AppCompatActivity() {
         swOpenOnBoot.isChecked = prefs.openOnBoot
         swOpenOnBoot.setOnCheckedChangeListener { _, isChecked ->
             prefs.openOnBoot = isChecked
+        }
+
+        btnSplitSetup.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Откройте Настройки → Спецвозможности → RadioAz", Toast.LENGTH_LONG).show()
+            }
         }
 
         // Navigator / Reverse focus mode
@@ -100,6 +136,32 @@ class SettingsActivity : AppCompatActivity() {
             tvNowTraffic.text = "~56 MB/h"
         }
 
+        // Author Email
+        btnAuthorEmail.setOnClickListener {
+            val email = "rashad.mamedov@gmail.com"
+            AlertDialog.Builder(this)
+                .setTitle("E-Mail разработчика")
+                .setMessage(email)
+                .setPositiveButton("Скопировать") { _, _ ->
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("E-Mail", email))
+                    Toast.makeText(this, "Скопировано: $email", Toast.LENGTH_SHORT).show()
+                }
+                .setNeutralButton("Написать") { _, _ ->
+                    try {
+                        startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")))
+                    } catch (_: Exception) {
+                    }
+                }
+                .setNegativeButton("Закрыть", null)
+                .show()
+        }
+
         btnClose.setOnClickListener { finish() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        tvSplitStatus.text = if (SplitScreenService.isRunning()) "Включено" else "Выключено"
     }
 }

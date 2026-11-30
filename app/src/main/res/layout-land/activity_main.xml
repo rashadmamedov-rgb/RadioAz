@@ -6,11 +6,10 @@
     android:background="@drawable/bg_gradient"
     android:padding="14dp">
 
-    <ImageView
-        android:id="@+id/ivLogo"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
-        android:src="@drawable/ic_radio_logo"
+    <com.radioaz.app.AzWaveView
+        android:id="@+id/topLogoWave"
+        android:layout_width="30dp"
+        android:layout_height="24dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -23,9 +22,9 @@
         android:textColor="@color/text_primary"
         android:textSize="19sp"
         android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="@id/ivLogo"
-        app:layout_constraintStart_toEndOf="@id/ivLogo"
-        app:layout_constraintTop_toTopOf="@id/ivLogo" />
+        app:layout_constraintBottom_toBottomOf="@id/topLogoWave"
+        app:layout_constraintStart_toEndOf="@id/topLogoWave"
+        app:layout_constraintTop_toTopOf="@id/topLogoWave" />
 
     <ImageButton
         android:id="@+id/btnSettings"
@@ -84,18 +83,28 @@
         app:layout_constraintBottom_toTopOf="@id/stationsHeader"
         app:layout_constraintEnd_toStartOf="@id/btnSlot1"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/ivLogo">
+        app:layout_constraintTop_toBottomOf="@id/topLogoWave">
 
-        <TextView
-            android:id="@+id/tvCoverLogo"
+        <FrameLayout
             android:layout_width="136dp"
             android:layout_height="136dp"
             android:layout_marginEnd="28dp"
-            android:gravity="center"
-            android:text="106.3"
-            android:textColor="#FFFFFF"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+            android:background="@drawable/bg_cover_box"
+            android:padding="12dp">
+
+            <ImageView
+                android:id="@+id/ivCoverLogo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <com.radioaz.app.AzWaveView
+                android:id="@+id/coverWaveFallback"
+                android:layout_width="84dp"
+                android:layout_height="68dp"
+                android:layout_gravity="center" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
@@ -118,12 +127,15 @@
 
             <TextView
                 android:id="@+id/tvStationTitle"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
                 android:text="106.3 FM"
                 android:textColor="@color/text_primary"
-                android:textSize="24sp"
+                android:textSize="23sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -133,7 +145,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
-                android:text="Azad Azərbaycan 106.3 FM"
+                android:text="Milli musiqi, Milli radioda"
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
@@ -198,6 +210,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginBottom="6dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         app:layout_constraintBottom_toTopOf="@id/rvStations"
         app:layout_constraintEnd_toEndOf="parent"
@@ -213,10 +226,24 @@
 
         <TextView
             android:id="@+id/tvStationCount"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="2"
+            android:layout_weight="1"
+            android:text="33"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/btnEditStations"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:drawableStart="@drawable/ic_edit"
+            android:drawablePadding="6dp"
+            android:gravity="center_vertical"
+            android:paddingVertical="2dp"
+            android:paddingStart="8dp"
+            android:text="Изменить"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
     </LinearLayout>

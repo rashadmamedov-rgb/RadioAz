@@ -4,11 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -29,14 +29,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var audioManager: AudioManager
     private lateinit var stationAdapter: StationAdapter
+    private var stations: MutableList<Station> = mutableListOf()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
 
+    private lateinit var topLogoWave: AzWaveView
+    private lateinit var ivCoverLogo: ImageView
+    private lateinit var coverWaveFallback: AzWaveView
     private lateinit var tvStationTitle: TextView
     private lateinit var tvTrackTitle: TextView
     private lateinit var tvLiveBadge: TextView
-    private lateinit var tvCoverLogo: TextView
     private lateinit var btnPlayPause: ImageButton
     private lateinit var btnPrev: ImageButton
     private lateinit var btnNext: ImageButton
@@ -47,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSlot1: ImageButton
     private lateinit var btnSlot2: ImageButton
     private lateinit var tvStationCount: TextView
+    private lateinit var btnEditStations: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
@@ -63,11 +67,25 @@ class MainActivity : AppCompatActivity() {
         setupTopBar()
     }
 
+    override fun onResume() {
+        super.onResume()
+        val updated = StationRepository.loadStations(this)
+        if (updated != stations) {
+            stations = updated
+            tvStationCount.text = stations.size.toString()
+            stationAdapter.updateStations(stations)
+            val idx = mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex
+            updateUiForStation(idx.coerceIn(0, stations.lastIndex.coerceAtLeast(0)))
+        }
+    }
+
     private fun bindViews() {
+        topLogoWave = findViewById(R.id.topLogoWave)
+        ivCoverLogo = findViewById(R.id.ivCoverLogo)
+        coverWaveFallback = findViewById(R.id.coverWaveFallback)
         tvStationTitle = findViewById(R.id.tvStationTitle)
         tvTrackTitle = findViewById(R.id.tvTrackTitle)
         tvLiveBadge = findViewById(R.id.tvLiveBadge)
-        tvCoverLogo = findViewById(R.id.tvCoverLogo)
         btnPlayPause = findViewById(R.id.btnPlayPause)
         btnPrev = findViewById(R.id.btnPrev)
         btnNext = findViewById(R.id.btnNext)
@@ -78,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         btnSlot1 = findViewById(R.id.btnSlot1)
         btnSlot2 = findViewById(R.id.btnSlot2)
         tvStationCount = findViewById(R.id.tvStationCount)
+        btnEditStations = findViewById(R.id.btnEditStations)
 
         btnPlayPause.setOnClickListener {
             val c = mediaController ?: return@setOnClickListener
@@ -96,10 +115,14 @@ class MainActivity : AppCompatActivity() {
         btnNext.setOnClickListener {
             mediaController?.seekToNextMediaItem()
         }
+
+        btnEditStations.setOnClickListener {
+            startActivity(Intent(this, EditStationsActivity::class.java))
+        }
     }
 
     private fun setupStationList() {
-        val stations = StationRepository.defaultStations
+        stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
 
         stationAdapter = StationAdapter(stations) { index ->
@@ -113,7 +136,7 @@ class MainActivity : AppCompatActivity() {
         rvStations.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         rvStations.adapter = stationAdapter
-        updateUiForStation(prefs.lastStationIndex.coerceIn(0, stations.lastIndex))
+        updateUiForStation(prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0)))
     }
 
     private fun setupVolumeControl() {
@@ -164,14 +187,23 @@ class MainActivity : AppCompatActivity() {
     private fun handleShortcutClick(slot: Int, pkg: String?) {
         if (pkg.isNullOrEmpty()) {
             showAppPickerDialog(slot)
-        } else {
-            val intent = packageManager.getLaunchIntentForPackage(pkg)
-            if (intent != null) {
+            return
+        }
+        val intent = packageManager.getLaunchIntentForPackage(pkg)
+        if (intent == null) {
+            Toast.makeText(this, "Приложение не найдено", Toast.LENGTH_SHORT).show()
+            showAppPickerDialog(slot)
+            return
+        }
+
+        // Если включена служба авто-разделения экрана — делим экран и запускаем рядом
+        if (SplitScreenService.isRunning()) {
+            val splitTriggered = SplitScreenService.triggerSplitAndLaunch(intent)
+            if (!splitTriggered) {
                 startActivity(intent)
-            } else {
-                Toast.makeText(this, "Приложение не найдено", Toast.LENGTH_SHORT).show()
-                showAppPickerDialog(slot)
             }
+        } else {
+            startActivity(intent)
         }
     }
 
@@ -271,21 +303,39 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun updatePlayingAnimations(playing: Boolean) {
+        topLogoWave.setAnimating(playing)
+        if (coverWaveFallback.visibility == View.VISIBLE) {
+            coverWaveFallback.setAnimating(playing)
+        } else {
+            coverWaveFallback.setAnimating(false)
+        }
+        stationAdapter.isPlaying = playing
+    }
+
     private fun updateUiForStation(index: Int) {
-        val stations = StationRepository.defaultStations
         if (index !in stations.indices) return
         val station = stations[index]
+        val isPlaying = mediaController?.isPlaying == true
 
         stationAdapter.activeIndex = index
+        rvStations.smoothScrollToPosition(index)
         tvStationTitle.text = station.name
         tvTrackTitle.text = station.subtitle
-        tvCoverLogo.text = station.name.replace(" FM", "").trim()
 
-        val bg = GradientDrawable().apply {
-            cornerRadius = 48f
-            setColor(Color.parseColor(station.colorHex))
+        ivCoverLogo.tag = station.id
+        ivCoverLogo.visibility = View.GONE
+        coverWaveFallback.visibility = View.VISIBLE
+        coverWaveFallback.setAnimating(isPlaying)
+
+        LogoLoader.load(this, station) { bmp ->
+            if (ivCoverLogo.tag == station.id && bmp != null) {
+                ivCoverLogo.setImageBitmap(bmp)
+                ivCoverLogo.visibility = View.VISIBLE
+                coverWaveFallback.visibility = View.GONE
+                coverWaveFallback.setAnimating(false)
+            }
         }
-        tvCoverLogo.background = bg
     }
 
     override fun onStart() {
@@ -301,7 +351,8 @@ class MainActivity : AppCompatActivity() {
                     btnPlayPause.setImageResource(
                         if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
                     )
-                    tvLiveBadge.text = if (isPlaying) "● В ЭФИРЕ" else "● ПАУЗА"
+                    tvLiveBadge.text = if (isPlaying) "● В ЭФИРЕ" else "ПАУЗА"
+                    updatePlayingAnimations(isPlaying)
                 }
 
                 override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -320,7 +371,8 @@ class MainActivity : AppCompatActivity() {
             btnPlayPause.setImageResource(
                 if (controller.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
             )
-            tvLiveBadge.text = if (controller.isPlaying) "● В ЭФИРЕ" else "● ПАУЗА"
+            tvLiveBadge.text = if (controller.isPlaying) "● В ЭФИРЕ" else "ПАУЗА"
+            updatePlayingAnimations(controller.isPlaying)
 
             if (prefs.autoPlayOnStart && !controller.isPlaying) {
                 controller.prepare()

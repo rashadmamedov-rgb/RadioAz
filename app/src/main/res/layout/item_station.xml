@@ -16,15 +16,23 @@
         android:orientation="vertical"
         android:padding="8dp">
 
-        <TextView
-            android:id="@+id/stationBadgeText"
+        <FrameLayout
             android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:gravity="center"
-            android:text="106.3"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:layout_height="64dp">
+
+            <ImageView
+                android:id="@+id/ivStationLogo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <com.radioaz.app.AzWaveView
+                android:id="@+id/waveStationFallback"
+                android:layout_width="44dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/stationName"

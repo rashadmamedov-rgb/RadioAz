@@ -1,0 +1,322 @@
+{
+  "comment": "Station constants, shared by the iOS/macOS app and the Android head-unit build. Neither platform shares code; both read this file. iOS bundles it as a resource; the Android build copies it into assets/ (see android/app/build.gradle.kts).",
+  "artworkNote": "Three stations supplied their own mark; those ship in Resources/Logos as `logoAsset`. The rest use `logoURL`, fetched from the station's own server at runtime and cached, never bundled — so a station that objects is dropped by deleting one line. Anything with neither falls back to a cover generated from `mark` and `accent`.",
+  "bitrateNote": "`audioKbps` is what the station's encoder actually sends; it is read, never enforced — an Icecast mount is one fixed bitrate and no client can ask for a smaller one. Optional `lowURL` (with optional `lowKbps`) is a second mount of the same programme at a lower bitrate, published by the station itself. Both apps open it instead of `audioURL` when the data-saving mode is on, and neither invents one: a station with no `lowURL` streams at full bitrate whatever the setting says.",
+  "stations": [
+    {
+      "id": "1063fm",
+      "name": "106.3 FM",
+      "mark": "106.3",
+      "subtitle": "Milli musiqi, Milli radioda",
+      "audioURL": "https://audiostr.atv.az/106.3fm",
+      "audioKbps": 192,
+      "website": "https://azradio.online",
+      "accent": "#E8443A",
+      "coverAsset": "Cover",
+      "logoAsset": "logo-1063fm"
+    },
+    {
+      "id": "106fm",
+      "name": "106 FM",
+      "mark": "106",
+      "subtitle": "United Colors of Music",
+      "audioURL": "https://audiostr.atv.az/106fm",
+      "audioKbps": 128,
+      "accent": "#F0A202",
+      "logoAsset": "logo-106fm"
+    },
+    {
+      "id": "ictimai90",
+      "name": "İctimai Radio 90.0 FM",
+      "mark": "90.0",
+      "subtitle": "İctimai radio",
+      "audioURL": "https://stream.itv.az/rtmp:/radio/playlist.m3u8",
+      "audioKbps": 322,
+      "accent": "#3E7BFA",
+      "logoAsset": "logo-ictimai90"
+    },
+    {
+      "id": "mediafm1055",
+      "name": "Media FM 105.5",
+      "mark": "105.5",
+      "subtitle": "Seçilən dalğa!",
+      "audioURL": "https://icecast.livetv.az/mediafm",
+      "audioKbps": 192,
+      "website": "http://www.mediafm.az",
+      "logoURL": "https://mediafm.az/wp-content/uploads/2025/12/MediaFM_Logo512x512.png",
+      "accent": "#34C759"
+    },
+    {
+      "id": "asanradio100",
+      "name": "ASAN Radio 100",
+      "mark": "100",
+      "subtitle": "ASAN xidmət radiosu",
+      "audioURL": "https://play.asanradio.az",
+      "audioKbps": 112,
+      "website": "http://www.asanradio.az",
+      "logoURL": "https://asanradio.az/radio/images/logo.png",
+      "accent": "#0FA3B1"
+    },
+    {
+      "id": "yurdfm",
+      "name": "Yurd FM",
+      "mark": "Yurd",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://icecast.livetv.az/yurdfm",
+      "audioKbps": 192,
+      "website": "https://yurdfm.az",
+      "accent": "#B5651D"
+    },
+    {
+      "id": "enerjifm1011",
+      "name": "Enerji FM 101.1",
+      "mark": "101.1",
+      "subtitle": "Enerji FM",
+      "audioURL": "https://icecast.livetv.az/antennfm",
+      "audioKbps": 128,
+      "accent": "#FF6B35"
+    },
+    {
+      "id": "nazradio",
+      "name": "NAZ Radio",
+      "mark": "NAZ",
+      "subtitle": "Azərbaycan musiqisi",
+      "audioURL": "https://s2.myradiostream.com/5286/listen.mp3",
+      "audioKbps": 192,
+      "accent": "#C2185B"
+    },
+    {
+      "id": "arazfm1033",
+      "name": "Araz FM 103.3",
+      "mark": "103.3",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://s14.myradiostream.com/30454/listen.mp3",
+      "audioKbps": 170,
+      "accent": "#00897B"
+    },
+    {
+      "id": "dalgafm925",
+      "name": "Dalğa FM 92.5",
+      "mark": "92.5",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://live.dinle.az/dalgafm",
+      "audioKbps": 128,
+      "website": "https://dalgafm.az",
+      "accent": "#1E88E5",
+      "logoURL": "https://dalgafm.az/assets/hero/favicon-20260715141447-b08329e2.webp"
+    },
+    {
+      "id": "planetfm887",
+      "name": "Planet FM 88.7",
+      "mark": "88.7",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://live.dinle.az/planetfm",
+      "audioKbps": 128,
+      "accent": "#7B1FA2"
+    },
+    {
+      "id": "tmb1005",
+      "name": "TMB 100.5",
+      "mark": "100.5",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://s39.myradiostream.com:5458/",
+      "audioKbps": 128,
+      "accent": "#EF6C00"
+    },
+    {
+      "id": "autolife",
+      "name": "AutoLife Azerbaijan",
+      "mark": "Auto",
+      "subtitle": "Sürücülər üçün",
+      "audioURL": "https://radio.autoliferadio.com:8005/radio",
+      "audioKbps": 128,
+      "website": "https://autoliferadio.com",
+      "accent": "#455A64",
+      "logoURL": "https://autoliferadio.com/alr_logo-2-black-png.png"
+    },
+    {
+      "id": "bakuhitfm977",
+      "name": "Baku Hit FM 97.7",
+      "mark": "97.7",
+      "subtitle": "Baku Radio Alliance",
+      "audioURL": "https://stream.bakuradioalliance.az/hitfm",
+      "audioKbps": 192,
+      "accent": "#E91E63"
+    },
+    {
+      "id": "retrofm933",
+      "name": "Retro FM 93.3",
+      "mark": "93.3",
+      "subtitle": "Baku Radio Alliance",
+      "audioURL": "https://stream.bakuradioalliance.az/retrofm",
+      "audioKbps": 192,
+      "accent": "#795548"
+    },
+    {
+      "id": "xezerfm",
+      "name": "Xəzər FM",
+      "mark": "Xəzər",
+      "subtitle": "Kimliyi təsdiqlənməyib",
+      "audioURL": "https://s40.myradiostream.com/:22546/listen.mp3?",
+      "audioKbps": 192,
+      "accent": "#0277BD"
+    },
+    {
+      "id": "saglamradio",
+      "name": "Sağlam Radio",
+      "mark": "Sağlam",
+      "subtitle": "Kimliyi təsdiqlənməyib",
+      "audioURL": "https://s24.myradiostream.com/:17446/listen.mp3?nocache=1717082000",
+      "audioKbps": 192,
+      "accent": "#2E7D32"
+    },
+    {
+      "id": "vintageradioaz",
+      "name": "Vintage Radio Azerbaijan",
+      "mark": "Vintage",
+      "subtitle": "Vintage musiqi",
+      "audioURL": "http://trucker.autoliferadio.com:1045/stream",
+      "audioKbps": 320,
+      "accent": "#8D6E63"
+    },
+    {
+      "id": "avtofm1077",
+      "name": "Radio AVTO 107.7",
+      "mark": "107.7",
+      "subtitle": "Sürücülər üçün",
+      "audioURL": "http://5.191.241.101:8000/avtofm",
+      "audioKbps": 128,
+      "website": "https://avtofm.az",
+      "accent": "#F4511E"
+    },
+    {
+      "id": "realfm107",
+      "name": "Real FM 107",
+      "mark": "107",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "http://94.20.137.130:8995/realfm",
+      "audioKbps": 256,
+      "accent": "#D81B60"
+    },
+    {
+      "id": "kepezfm933",
+      "name": "Radio Kəpəz 93.3 FM",
+      "mark": "93.3",
+      "subtitle": "Gəncədən yayım",
+      "audioURL": "http://85.132.78.122:3344/now",
+      "audioKbps": 128,
+      "accent": "#3949AB"
+    },
+    {
+      "id": "mediafmrock",
+      "name": "Media FM Rock",
+      "mark": "Rock",
+      "subtitle": "Media FM",
+      "audioURL": "https://icecast.livetv.az/mediarock",
+      "audioKbps": 128,
+      "accent": "#546E7A"
+    },
+    {
+      "id": "europaplus",
+      "name": "Europa Plus",
+      "mark": "EP",
+      "subtitle": "Europa Plus",
+      "audioURL": "https://hls-02-europaplus.emgsound.ru/11/playlist.m3u8",
+      "audioKbps": 128,
+      "accent": "#E53935"
+    },
+    {
+      "id": "europaplustop40",
+      "name": "Europa Plus Top 40",
+      "mark": "Top40",
+      "subtitle": "Europa Plus",
+      "audioURL": "https://hls-01-europaplus-top40.emgsound.ru/21/playlist.m3u8",
+      "audioKbps": 128,
+      "accent": "#00ACC1"
+    },
+    {
+      "id": "radiocto",
+      "name": "Radiocto",
+      "mark": "Octo",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://youtube.radyohizmeti.com/radiocto",
+      "audioKbps": 128,
+      "website": "https://radiocto.com",
+      "accent": "#8E24AA"
+    },
+    {
+      "id": "surfer_4ygygu4cjlauv",
+      "name": "Radio Stream 1",
+      "mark": "ST1",
+      "subtitle": "Zeno.FM",
+      "audioURL": "https://stream.zeno.fm/4ygygu4cjlauv",
+      "audioKbps": 128,
+      "accent": "#00897B"
+    },
+    {
+      "id": "azmtvmir",
+      "name": "AZ MTV Mir",
+      "mark": "MTV",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://cast4.asurahosting.com/proxy/azmtvmir/stream?ver=661414",
+      "audioKbps": 128,
+      "accent": "#D81B60"
+    },
+    {
+      "id": "agdamfm",
+      "name": "Agdam FM",
+      "mark": "Ağdam",
+      "subtitle": "Ağdam radiosu",
+      "audioURL": "https://stream.zeno.fm/n9g50v5jilqvv",
+      "audioKbps": 128,
+      "website": "https://agdam.org/radio/",
+      "accent": "#1E88E5"
+    },
+    {
+      "id": "bosscomaz",
+      "name": "Radio BOSS",
+      "mark": "BOSS",
+      "subtitle": "Caspian Business Radio",
+      "audioURL": "https://myradio24.org/bosscomaz",
+      "audioKbps": 128,
+      "accent": "#5C6BC0"
+    },
+    {
+      "id": "radioveten",
+      "name": "Radio Vətən 92.3",
+      "mark": "92.3",
+      "subtitle": "Azərbaycan radiosu",
+      "audioURL": "https://radio.telesmart.az/listen/radioveten/radio.mp3",
+      "audioKbps": 128,
+      "accent": "#C62828"
+    },
+    {
+      "id": "record80s",
+      "name": "Record 80-х",
+      "mark": "80s",
+      "subtitle": "Radio Record",
+      "audioURL": "https://hls-01-radiorecord.hostingradio.ru/record-1980/112/playlist.m3u8",
+      "audioKbps": 112,
+      "accent": "#6A1B9A"
+    },
+    {
+      "id": "radioking103396",
+      "name": "RadioKing 103396",
+      "mark": "RK",
+      "subtitle": "RadioKing",
+      "audioURL": "https://listen.radioking.com/radio/103396/stream/142219",
+      "audioKbps": 128,
+      "accent": "#00838F"
+    },
+    {
+      "id": "antiradio",
+      "name": "Anti Radio",
+      "mark": "Anti",
+      "subtitle": "Baku · independent radio",
+      "audioURL": "https://stream.antiradio.net/listen/anti_radio/mp3",
+      "audioKbps": 128,
+      "website": "https://antiradio.net",
+      "accent": "#212121"
+    }
+  ]
+}

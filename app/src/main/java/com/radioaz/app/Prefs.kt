@@ -35,6 +35,11 @@ class Prefs(context: Context) {
         get() = sp.getString("language_code", "ru") ?: "ru"
         set(value) = sp.edit().putString("language_code", value).apply()
 
+    // 0 = Всегда полное качество, 1 = Экономить на мобильном интернете
+    var mobileDataMode: Int
+        get() = sp.getInt("mobile_data_mode", 0)
+        set(value) = sp.edit().putInt("mobile_data_mode", value).apply()
+
     // 0 = Duck (приглушать), 1 = Pause (пауза), 2 = Ignore (игнорировать)
     var navFocusMode: Int
         get() = sp.getInt("nav_focus_mode", 0)
@@ -47,6 +52,10 @@ class Prefs(context: Context) {
     var shortcut2Package: String?
         get() = sp.getString("shortcut_2_pkg", null)
         set(value) = sp.edit().putString("shortcut_2_pkg", value).apply()
+
+    var customStationsJson: String?
+        get() = sp.getString("custom_stations_json", null)
+        set(value) = sp.edit().putString("custom_stations_json", value).apply()
 
     fun saveEqBand(band: Int, level: Int) {
         sp.edit().putInt("eq_band_$band", level).apply()
