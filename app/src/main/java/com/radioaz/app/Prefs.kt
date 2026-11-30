@@ -1,0 +1,53 @@
+package com.radioaz.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.appcompat.app.AppCompatDelegate
+
+class Prefs(context: Context) {
+    private val sp: SharedPreferences =
+        context.getSharedPreferences("radioaz_prefs", Context.MODE_PRIVATE)
+
+    var lastStationIndex: Int
+        get() = sp.getInt("last_station_index", 0)
+        set(value) = sp.edit().putInt("last_station_index", value).apply()
+
+    var autoPlayOnStart: Boolean
+        get() = sp.getBoolean("auto_play_on_start", true)
+        set(value) = sp.edit().putBoolean("auto_play_on_start", value).apply()
+
+    // 0 = Dark, 1 = Light, 2 = Auto
+    var themeMode: Int
+        get() = sp.getInt("theme_mode", 0)
+        set(value) = sp.edit().putInt("theme_mode", value).apply()
+
+    // 0 = Duck (приглушать), 1 = Pause (пауза), 2 = Ignore (игнорировать)
+    var navFocusMode: Int
+        get() = sp.getInt("nav_focus_mode", 0)
+        set(value) = sp.edit().putInt("nav_focus_mode", value).apply()
+
+    var shortcut1Package: String?
+        get() = sp.getString("shortcut_1_pkg", null)
+        set(value) = sp.edit().putString("shortcut_1_pkg", value).apply()
+
+    var shortcut2Package: String?
+        get() = sp.getString("shortcut_2_pkg", null)
+        set(value) = sp.edit().putString("shortcut_2_pkg", value).apply()
+
+    fun saveEqBand(band: Int, level: Int) {
+        sp.edit().putInt("eq_band_$band", level).apply()
+    }
+
+    fun getEqBand(band: Int, defaultLevel: Int): Int {
+        return sp.getInt("eq_band_$band", defaultLevel)
+    }
+
+    fun applyTheme() {
+        val mode = when (themeMode) {
+            1 -> AppCompatDelegate.MODE_NIGHT_NO
+            2 -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            else -> AppCompatDelegate.MODE_NIGHT_YES
+        }
+        AppCompatDelegate.setDefaultNightMode(mode)
+    }
+}

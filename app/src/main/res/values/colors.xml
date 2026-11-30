@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_top">#F1F5F9</color>
+    <color name="bg_bottom">#E2E8F0</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="accent_blue">#3B82F6</color>
+    <color name="live_red">#EF4444</color>
+    <color name="live_bg">#22EF4444</color>
+    <color name="btn_circle_bg">#E2E8F0</color>
+    <color name="btn_play_bg">#0F172A</color>
+    <color name="btn_play_icon">#FFFFFF</color>
+</resources>
