@@ -45,6 +45,15 @@ class Prefs(context: Context) {
         get() = sp.getInt("nav_focus_mode", 0)
         set(value) = sp.edit().putInt("nav_focus_mode", value).apply()
 
+    // Weather settings
+    var weatherEnabled: Boolean
+        get() = sp.getBoolean("weather_enabled", true)
+        set(value) = sp.edit().putBoolean("weather_enabled", value).apply()
+
+    var weatherCityIndex: Int
+        get() = sp.getInt("weather_city_index", 0)
+        set(value) = sp.edit().putInt("weather_city_index", value).apply()
+
     // Audio leveling
     var autoVolumeLeveling: Boolean
         get() = sp.getBoolean("auto_volume_leveling", true)
@@ -68,12 +77,12 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt("panel_y", value).apply()
 
     var panelWidthDp: Int
-        get() = sp.getInt("panel_width_dp", 220).coerceIn(170, 420)
-        set(value) = sp.edit().putInt("panel_width_dp", value.coerceIn(170, 420)).apply()
+        get() = sp.getInt("panel_width_dp", 240).coerceIn(170, 460)
+        set(value) = sp.edit().putInt("panel_width_dp", value.coerceIn(170, 460)).apply()
 
     var panelHeightDp: Int
-        get() = sp.getInt("panel_height_dp", 360).coerceIn(280, 640)
-        set(value) = sp.edit().putInt("panel_height_dp", value.coerceIn(280, 640)).apply()
+        get() = sp.getInt("panel_height_dp", 390).coerceIn(280, 680)
+        set(value) = sp.edit().putInt("panel_height_dp", value.coerceIn(280, 680)).apply()
 
     var shortcut1Package: String?
         get() = sp.getString("shortcut_1_pkg", null)

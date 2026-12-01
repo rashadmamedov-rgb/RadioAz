@@ -36,6 +36,23 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <TextView
+        android:id="@+id/tvWeatherBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/bg_slot_btn"
+        android:gravity="center"
+        android:paddingHorizontal="12dp"
+        android:text="☀️ --°"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/btnSettings"
+        app:layout_constraintEnd_toStartOf="@id/btnEq"
+        app:layout_constraintTop_toTopOf="@id/btnSettings" />
+
     <ImageButton
         android:id="@+id/btnEq"
         android:layout_width="42dp"
@@ -89,8 +106,8 @@
 
         <FrameLayout
             android:id="@+id/coverBox"
-            android:layout_width="196dp"
-            android:layout_height="196dp"
+            android:layout_width="212dp"
+            android:layout_height="212dp"
             android:layout_marginEnd="36dp"
             android:padding="14dp">
 
@@ -180,16 +197,16 @@
 
                 <ImageButton
                     android:id="@+id/btnPrev"
-                    android:layout_width="54dp"
-                    android:layout_height="54dp"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
                     android:background="@drawable/bg_circle_btn"
                     android:contentDescription="Предыдущая"
                     android:src="@drawable/ic_prev" />
 
                 <ImageButton
                     android:id="@+id/btnPlayPause"
-                    android:layout_width="74dp"
-                    android:layout_height="74dp"
+                    android:layout_width="78dp"
+                    android:layout_height="78dp"
                     android:layout_marginHorizontal="20dp"
                     android:background="@drawable/bg_play_btn"
                     android:contentDescription="Пауза"
@@ -197,8 +214,8 @@
 
                 <ImageButton
                     android:id="@+id/btnNext"
-                    android:layout_width="54dp"
-                    android:layout_height="54dp"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
                     android:background="@drawable/bg_circle_btn"
                     android:contentDescription="Следующая"
                     android:src="@drawable/ic_next" />
@@ -273,7 +290,7 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvStations"
         android:layout_width="0dp"
-        android:layout_height="126dp"
+        android:layout_height="134dp"
         android:clipToPadding="false"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

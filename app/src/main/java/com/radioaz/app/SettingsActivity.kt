@@ -35,6 +35,9 @@ class SettingsActivity : AppCompatActivity() {
         val swAutoPlay = findViewById<MaterialSwitch>(R.id.swAutoPlay)
         val swOpenOnBoot = findViewById<MaterialSwitch>(R.id.swOpenOnBoot)
         val swAutoLevel = findViewById<MaterialSwitch>(R.id.swAutoVolumeLevel)
+        val swWeather = findViewById<MaterialSwitch>(R.id.swWeatherEnabled)
+        val btnWeatherCity = findViewById<View>(R.id.btnWeatherCity)
+        val tvWeatherCityValue = findViewById<TextView>(R.id.tvWeatherCityValue)
         val swPanelLock = findViewById<MaterialSwitch>(R.id.swPanelLock)
         val btnOverlaySetup = findViewById<View>(R.id.btnOverlaySetup)
         tvOverlayStatus = findViewById(R.id.tvOverlayStatus)
@@ -94,6 +97,27 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.mobileDataMode = newMode
                 RadioService.reloadPlaylist(this)
             }
+        }
+
+        // Weather
+        swWeather.isChecked = prefs.weatherEnabled
+        swWeather.setOnCheckedChangeListener { _, isChecked ->
+            prefs.weatherEnabled = isChecked
+        }
+        val curCityIdx = prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
+        tvWeatherCityValue.text = WeatherHelper.cities[curCityIdx].name
+        btnWeatherCity.setOnClickListener {
+            val names = WeatherHelper.cities.map { it.name }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Выберите город")
+                .setSingleChoiceItems(names, prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)) { dlg, which ->
+                    prefs.weatherCityIndex = which
+                    tvWeatherCityValue.text = WeatherHelper.cities[which].name
+                    WeatherHelper.clearCache()
+                    dlg.dismiss()
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
         }
 
         // Audio leveling

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -87,7 +88,8 @@ class FloatingPanelService : Service() {
         if (panelView != null) return
         isMinimized = false
 
-        val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_panel, null)
+        val themedCtx = ContextThemeWrapper(this, R.style.Theme_RadioAz)
+        val view = LayoutInflater.from(themedCtx).inflate(R.layout.layout_floating_panel, null)
         val params = WindowManager.LayoutParams(
             dp(prefs.panelWidthDp),
             dp(prefs.panelHeightDp),
@@ -114,7 +116,8 @@ class FloatingPanelService : Service() {
         if (bubbleView != null) return
         isMinimized = true
 
-        val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_bubble, null)
+        val themedCtx = ContextThemeWrapper(this, R.style.Theme_RadioAz)
+        val view = LayoutInflater.from(themedCtx).inflate(R.layout.layout_floating_bubble, null)
         val params = WindowManager.LayoutParams(
             dp(58),
             dp(58),
@@ -318,6 +321,20 @@ class FloatingPanelService : Service() {
 
         val tvName = view.findViewById<TextView>(R.id.tvFloatStationName)
         tvName.text = if (prefs.panelLocked) "🔒 ${cur.name}" else cur.name
+
+        val tvWeather = view.findViewById<TextView>(R.id.tvFloatWeather)
+        if (prefs.weatherEnabled) {
+            WeatherHelper.fetchWeather(this) { info ->
+                if (info != null) {
+                    tvWeather.text = info.compactText()
+                    tvWeather.visibility = View.VISIBLE
+                } else {
+                    tvWeather.visibility = View.GONE
+                }
+            }
+        } else {
+            tvWeather.visibility = View.GONE
+        }
 
         val btnPlay = view.findViewById<ImageButton>(R.id.btnFloatPlay)
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)

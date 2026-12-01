@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSlot2: ImageButton
     private lateinit var tvStationCount: TextView
     private lateinit var btnEditStations: TextView
+    private lateinit var tvWeatherBadge: TextView
+    private var latestWeather: WeatherInfo? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
@@ -73,12 +75,14 @@ class MainActivity : AppCompatActivity() {
         setupVolumeControl()
         setupShortcuts()
         setupTopBar()
+        refreshWeather(force = false)
     }
 
     override fun onResume() {
         super.onResume()
         // Hide floating panel when returning to full-screen RadioAz
         FloatingPanelService.stop(this)
+        refreshWeather(force = false)
 
         val updated = StationRepository.loadStations(this)
         if (updated != stations) {
@@ -110,6 +114,8 @@ class MainActivity : AppCompatActivity() {
         btnSlot2 = findViewById(R.id.btnSlot2)
         tvStationCount = findViewById(R.id.tvStationCount)
         btnEditStations = findViewById(R.id.btnEditStations)
+        tvWeatherBadge = findViewById(R.id.tvWeatherBadge)
+        tvWeatherBadge.setOnClickListener { showWeatherDialog() }
 
         btnPlayPause.setOnClickListener {
             val c = mediaController ?: return@setOnClickListener
@@ -191,6 +197,46 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+    }
+
+
+    private fun refreshWeather(force: Boolean) {
+        if (!prefs.weatherEnabled) {
+            tvWeatherBadge.visibility = View.GONE
+            return
+        }
+        WeatherHelper.fetchWeather(this, force = force) { info ->
+            latestWeather = info
+            if (info != null) {
+                tvWeatherBadge.text = info.compactText()
+                tvWeatherBadge.visibility = View.VISIBLE
+            } else {
+                tvWeatherBadge.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun showWeatherDialog() {
+        val info = latestWeather
+        val msg = if (info != null) {
+            val sign = if (info.tempC > 0) "+" else ""
+            val feelSign = if (info.feelsLikeC > 0) "+" else ""
+            "${info.emoji()} ${info.description()}\n" +
+                "Температура: $sign${info.tempC}°C\n" +
+                "Ощущается как: $feelSign${info.feelsLikeC}°C\n" +
+                "Ветер: ${info.windKmh} км/ч"
+        } else {
+            "Загрузка данных о погоде..."
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Погода — ${info?.cityName ?: WeatherHelper.cities[prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)].name}")
+            .setMessage(msg)
+            .setPositiveButton("Закрыть", null)
+            .setNeutralButton("Обновить") { _, _ ->
+                refreshWeather(force = true)
+                Toast.makeText(this, "Обновляем погоду...", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }
 
     private fun setupTopBar() {
