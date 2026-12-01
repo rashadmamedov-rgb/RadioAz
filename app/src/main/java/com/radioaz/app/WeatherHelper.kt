@@ -247,6 +247,3 @@ object WeatherHelper {
         }
     }
 }
-```[cite: 354]
-
-<FollowUp label="Сообщите, прошла ли сборка RadioAz v1.4.4 после обновления WeatherHelper.kt?" query="Я обновил WeatherHelper.kt на GitHub — вот результат сборки RadioAz v1.4.4:"/>
