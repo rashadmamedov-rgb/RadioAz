@@ -35,6 +35,8 @@ class SettingsActivity : AppCompatActivity() {
         val swAutoPlay = findViewById<MaterialSwitch>(R.id.swAutoPlay)
         val swOpenOnBoot = findViewById<MaterialSwitch>(R.id.swOpenOnBoot)
         val swAutoLevel = findViewById<MaterialSwitch>(R.id.swAutoVolumeLevel)
+        val tvAutoLevelStrength = findViewById<TextView>(R.id.tvAutoLevelStrength)
+        val sbAutoLevelStrength = findViewById<SeekBar>(R.id.sbAutoLevelStrength)
         val swWeather = findViewById<MaterialSwitch>(R.id.swWeatherEnabled)
         val btnWeatherCity = findViewById<View>(R.id.btnWeatherCity)
         val tvWeatherCityValue = findViewById<TextView>(R.id.tvWeatherCityValue)
@@ -126,6 +128,20 @@ class SettingsActivity : AppCompatActivity() {
             prefs.autoVolumeLeveling = isChecked
             RadioService.refreshAudioLeveling()
         }
+        val curLvlPct = prefs.autoVolumeLevelPercent
+        tvAutoLevelStrength.text = "Сила автовыравнивания: $curLvlPct%"
+        sbAutoLevelStrength.progress = curLvlPct
+        sbAutoLevelStrength.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                tvAutoLevelStrength.text = "Сила автовыравнивания: $p%"
+                if (fromUser) {
+                    prefs.autoVolumeLevelPercent = p
+                    RadioService.refreshAudioLeveling()
+                }
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
 
         // Car switches
         swAutoPlay.isChecked = prefs.autoPlayOnStart

@@ -7,7 +7,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ContextThemeWrapper
@@ -31,6 +33,13 @@ class FloatingPanelService : Service() {
     private var bubbleParams: WindowManager.LayoutParams? = null
 
     private var isMinimized = false
+    private val clockHandler = Handler(Looper.getMainLooper())
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            updateClockAndWeather()
+            clockHandler.postDelayed(this, 30_000L)
+        }
+    }
 
     companion object {
         var instance: FloatingPanelService? = null
@@ -68,6 +77,7 @@ class FloatingPanelService : Service() {
 
         showFullPanel()
         RadioService.addStateListener(stateListener)
+        clockHandler.post(clockRunnable)
     }
 
     private fun dp(value: Int): Int {
@@ -322,19 +332,7 @@ class FloatingPanelService : Service() {
         val tvName = view.findViewById<TextView>(R.id.tvFloatStationName)
         tvName.text = if (prefs.panelLocked) "🔒 ${cur.name}" else cur.name
 
-        val tvWeather = view.findViewById<TextView>(R.id.tvFloatWeather)
-        if (prefs.weatherEnabled) {
-            WeatherHelper.fetchWeather(this) { info ->
-                if (info != null) {
-                    tvWeather.text = info.compactText()
-                    tvWeather.visibility = View.VISIBLE
-                } else {
-                    tvWeather.visibility = View.GONE
-                }
-            }
-        } else {
-            tvWeather.visibility = View.GONE
-        }
+        updateClockAndWeather()
 
         val btnPlay = view.findViewById<ImageButton>(R.id.btnFloatPlay)
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
@@ -376,6 +374,30 @@ class FloatingPanelService : Service() {
         bindMiniTile(view.findViewById(R.id.miniTileNext), next, false)
     }
 
+
+    private fun updateClockAndWeather() {
+        val view = panelView ?: return
+        val tvCityDate = view.findViewById<TextView>(R.id.tvFloatCityDate)
+        val tvClock = view.findViewById<TextView>(R.id.tvFloatClock)
+        val tvWeather = view.findViewById<TextView>(R.id.tvFloatWeather)
+
+        tvCityDate.text = WeatherHelper.formatCityDate(this)
+        tvClock.text = WeatherHelper.formatTime()
+
+        if (prefs.weatherEnabled) {
+            WeatherHelper.fetchWeather(this) { info ->
+                if (info != null) {
+                    tvWeather.text = info.shortLine()
+                    tvWeather.visibility = View.VISIBLE
+                } else {
+                    tvWeather.visibility = View.GONE
+                }
+            }
+        } else {
+            tvWeather.visibility = View.GONE
+        }
+    }
+
     private fun bindMiniTile(tile: View, station: Station, isCurrent: Boolean) {
         val tv = tile.findViewById<TextView>(R.id.tvMiniTileMark)
         val bg = GradientDrawable().apply {
@@ -408,6 +430,7 @@ class FloatingPanelService : Service() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        clockHandler.removeCallbacks(clockRunnable)
         RadioService.removeStateListener(stateListener)
         removePanel()
         removeBubble()

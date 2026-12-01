@@ -59,6 +59,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_volume_leveling", true)
         set(value) = sp.edit().putBoolean("auto_volume_leveling", value).apply()
 
+    var autoVolumeLevelPercent: Int
+        get() = sp.getInt("auto_volume_level_percent", 50).coerceIn(0, 100)
+        set(value) = sp.edit().putInt("auto_volume_level_percent", value.coerceIn(0, 100)).apply()
+
+    var eqPreset: Int
+        get() = sp.getInt("eq_preset", 0)
+        set(value) = sp.edit().putInt("eq_preset", value).apply()
+
     // Floating Panel settings
     var panelAlphaPercent: Int
         get() = sp.getInt("panel_alpha_percent", 85).coerceIn(30, 100)

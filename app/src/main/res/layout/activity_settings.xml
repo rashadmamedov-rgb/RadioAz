@@ -218,6 +218,27 @@
                     android:text="Автовыравнивание громкости каналов"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/divider_color" />
+
+                <TextView
+                    android:id="@+id/tvAutoLevelStrength"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Сила автовыравнивания: 50%"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+
+                <SeekBar
+                    android:id="@+id/sbAutoLevelStrength"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:max="100" />
             </LinearLayout>
 
             <!-- МОБИЛЬНЫЙ ИНТЕРНЕТ -->
@@ -590,7 +611,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="24dp"
                 android:gravity="center"
-                android:text="Версия 1.4.1"
+                android:text="Версия 1.4.2"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 

@@ -11,39 +11,61 @@
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <!-- Top draggable header with compact station name & weather -->
+        <!-- Top draggable header with City, Date, Clock & Weather -->
         <LinearLayout
             android:id="@+id/floatHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
+            android:gravity="center"
+            android:orientation="vertical"
             android:paddingHorizontal="4dp"
-            android:paddingVertical="4dp">
+            android:paddingVertical="2dp">
 
             <TextView
-                android:id="@+id/tvFloatStationName"
-                android:layout_width="0dp"
+                android:id="@+id/tvFloatCityDate"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:ellipsize="end"
-                android:gravity="start"
+                android:gravity="center"
                 android:maxLines="1"
-                android:text="106.3 FM"
-                android:textColor="#F8FAFC"
-                android:textSize="13sp"
+                android:text="Баку • Вт, 1 дек"
+                android:textColor="#CBD5E1"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvFloatClock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="12:05"
+                android:textColor="#FFFFFF"
+                android:textSize="24sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvFloatWeather"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="☀️ 14°"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="☀️ +6°C, пасмурно"
                 android:textColor="#E2E8F0"
-                android:textSize="12sp"
-                android:textStyle="bold"
+                android:textSize="11sp"
                 android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvFloatStationName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="106.3 FM"
+                android:textColor="#94A3B8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Compact Station Cover with ONLINE inside -->

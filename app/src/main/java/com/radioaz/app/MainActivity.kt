@@ -9,6 +9,9 @@ import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Button
 import android.provider.Settings
 import android.view.View
 import android.widget.ImageButton
@@ -59,8 +62,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSlot2: ImageButton
     private lateinit var tvStationCount: TextView
     private lateinit var btnEditStations: TextView
-    private lateinit var tvWeatherBadge: TextView
+    private lateinit var weatherWidgetBox: View
+    private lateinit var tvWeatherLocationDate: TextView
+    private lateinit var tvWeatherDetails: TextView
     private var latestWeather: WeatherInfo? = null
+    private val clockHandler = Handler(Looper.getMainLooper())
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            if (::tvWeatherLocationDate.isInitialized) {
+                tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this@MainActivity)
+            }
+            clockHandler.postDelayed(this, 30_000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
@@ -114,8 +128,10 @@ class MainActivity : AppCompatActivity() {
         btnSlot2 = findViewById(R.id.btnSlot2)
         tvStationCount = findViewById(R.id.tvStationCount)
         btnEditStations = findViewById(R.id.btnEditStations)
-        tvWeatherBadge = findViewById(R.id.tvWeatherBadge)
-        tvWeatherBadge.setOnClickListener { showWeatherDialog() }
+        weatherWidgetBox = findViewById(R.id.weatherWidgetBox)
+        tvWeatherLocationDate = findViewById(R.id.tvWeatherLocationDate)
+        tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
+        weatherWidgetBox.setOnClickListener { showWeatherDialog() }
 
         btnPlayPause.setOnClickListener {
             val c = mediaController ?: return@setOnClickListener
@@ -202,16 +218,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshWeather(force: Boolean) {
         if (!prefs.weatherEnabled) {
-            tvWeatherBadge.visibility = View.GONE
+            weatherWidgetBox.visibility = View.GONE
             return
         }
+        weatherWidgetBox.visibility = View.VISIBLE
+        tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this)
         WeatherHelper.fetchWeather(this, force = force) { info ->
             latestWeather = info
             if (info != null) {
-                tvWeatherBadge.text = info.compactText()
-                tvWeatherBadge.visibility = View.VISIBLE
+                tvWeatherDetails.text = info.detailedLine()
             } else {
-                tvWeatherBadge.visibility = View.GONE
+                tvWeatherDetails.text = "Нет данных о погоде"
             }
         }
     }
@@ -283,9 +300,14 @@ class MainActivity : AppCompatActivity() {
             FloatingPanelService.start(this)
             startActivity(intent)
         } else {
+            val appLabel = try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) {
+                "приложения"
+            }
             AlertDialog.Builder(this)
-                .setTitle("Плавающая панель поверх Waze")
-                .setMessage("Разрешите RadioAz отображаться поверх других окон, чтобы при запуске Waze слева открывалась удобная панель управления радио.")
+                .setTitle("Плавающая панель поверх $appLabel")
+                .setMessage("Разрешите RadioAz отображаться поверх других окон, чтобы при запуске $appLabel слева открывалась удобная панель управления радио.")
                 .setPositiveButton("Разрешить") { _, _ ->
                     try {
                         startActivity(
@@ -352,12 +374,52 @@ class MainActivity : AppCompatActivity() {
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 32, 48, 32)
+            setPadding(40, 24, 40, 24)
         }
 
         val minLevel = eq.bandLevelRange[0].toInt()
         val maxLevel = eq.bandLevelRange[1].toInt()
         val bands = eq.numberOfBands.toInt()
+        val seekBars = mutableListOf<SeekBar>()
+
+        // Preset buttons row: Обычный, Рок, Поп, Бас, Вокал
+        val presetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 16)
+        }
+
+        val presets = listOf(
+            "Рок" to floatArrayOf(0.55f, 0.25f, -0.15f, 0.30f, 0.60f),
+            "Поп" to floatArrayOf(-0.15f, 0.30f, 0.50f, 0.25f, -0.10f),
+            "Бас" to floatArrayOf(0.80f, 0.55f, 0.10f, 0.0f, 0.0f),
+            "Вокал" to floatArrayOf(-0.20f, 0.10f, 0.55f, 0.45f, 0.15f)
+        )
+
+        presets.forEachIndexed { pIdx, (title, curve) ->
+            val btn = Button(this).apply {
+                text = title
+                textSize = 12f
+                isAllCaps = false
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = 6
+                }
+                setOnClickListener {
+                    prefs.eqPreset = pIdx + 1
+                    for (i in 0 until bands) {
+                        val cIdx = (i * curve.size / bands.coerceAtLeast(1)).coerceIn(0, curve.lastIndex)
+                        val level = (curve[cIdx] * maxLevel).toInt().coerceIn(minLevel, maxLevel)
+                        eq.setBandLevel(i.toShort(), level.toShort())
+                        prefs.saveEqBand(i, level)
+                        if (i < seekBars.size) {
+                            seekBars[i].progress = level - minLevel
+                        }
+                    }
+                    Toast.makeText(this@MainActivity, "Пресет: $title", Toast.LENGTH_SHORT).show()
+                }
+            }
+            presetRow.addView(btn)
+        }
+        container.addView(presetRow)
 
         for (i in 0 until bands) {
             val freqHz = eq.getCenterFreq(i.toShort()) / 1000
@@ -366,7 +428,7 @@ class MainActivity : AppCompatActivity() {
             val tv = TextView(this).apply {
                 text = label
                 textSize = 14f
-                setPadding(0, 16, 0, 4)
+                setPadding(0, 12, 0, 4)
             }
 
             val sb = SeekBar(this).apply {
@@ -378,12 +440,14 @@ class MainActivity : AppCompatActivity() {
                             val level = p + minLevel
                             eq.setBandLevel(i.toShort(), level.toShort())
                             prefs.saveEqBand(i, level)
+                            prefs.eqPreset = 0
                         }
                     }
                     override fun onStartTrackingTouch(s: SeekBar?) {}
                     override fun onStopTrackingTouch(s: SeekBar?) {}
                 })
             }
+            seekBars.add(sb)
             container.addView(tv)
             container.addView(sb)
         }
@@ -393,6 +457,7 @@ class MainActivity : AppCompatActivity() {
             .setView(container)
             .setPositiveButton("Закрыть", null)
             .setNeutralButton("Сброс") { _, _ ->
+                prefs.eqPreset = 0
                 for (i in 0 until bands) {
                     eq.setBandLevel(i.toShort(), 0)
                     prefs.saveEqBand(i, 0)
@@ -444,6 +509,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        clockHandler.post(clockRunnable)
         val sessionToken = SessionToken(this, ComponentName(this, RadioService::class.java))
         controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
         controllerFuture?.addListener({
@@ -478,6 +544,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        clockHandler.removeCallbacks(clockRunnable)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onStop()
     }

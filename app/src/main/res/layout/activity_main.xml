@@ -36,22 +36,43 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <TextView
-        android:id="@+id/tvWeatherBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="34dp"
+    <LinearLayout
+        android:id="@+id/weatherWidgetBox"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:layout_marginEnd="10dp"
         android:background="@drawable/bg_slot_btn"
-        android:gravity="center"
+        android:orientation="vertical"
         android:paddingHorizontal="12dp"
-        android:text="☀️ --°"
-        android:textColor="@color/text_primary"
-        android:textSize="14sp"
-        android:textStyle="bold"
+        android:paddingVertical="8dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="@id/btnSettings"
-        app:layout_constraintEnd_toStartOf="@id/btnEq"
-        app:layout_constraintTop_toTopOf="@id/btnSettings" />
+        app:layout_constraintEnd_toStartOf="@id/btnSlot1"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topLogoWave">
+
+        <TextView
+            android:id="@+id/tvWeatherLocationDate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Баку • Вт, 1 дек 12:05"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvWeatherDetails"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="☀️ +6°C, ощущается +4°C, пасмурно"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
 
     <ImageButton
         android:id="@+id/btnEq"
@@ -99,7 +120,7 @@
         app:layout_constraintBottom_toTopOf="@id/tvStationTitle"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topLogoWave"
+        app:layout_constraintTop_toBottomOf="@id/weatherWidgetBox"
         app:layout_constraintVertical_chainStyle="packed">
 
         <ImageView

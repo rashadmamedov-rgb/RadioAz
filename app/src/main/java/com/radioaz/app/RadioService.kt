@@ -265,7 +265,7 @@ class RadioService : MediaSessionService() {
         player.volume = (baseVol * duckMult).coerceIn(0f, 1f)
 
         val extraGainMb = if (pct > 100) (pct - 100) * 14 else 0
-        val levelingGainMb = if (prefs.autoVolumeLeveling) 250 else 0
+        val levelingGainMb = if (prefs.autoVolumeLeveling) prefs.autoVolumeLevelPercent * 6 else 0
         val totalGainMb = extraGainMb + levelingGainMb
 
         try {

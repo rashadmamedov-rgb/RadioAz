@@ -6,6 +6,9 @@ import android.os.Looper
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -52,6 +55,17 @@ data class WeatherInfo(
         val sign = if (tempC > 0) "+" else ""
         return "${emoji()} $sign${tempC}°"
     }
+
+    fun shortLine(): String {
+        val sign = if (tempC > 0) "+" else ""
+        return "${emoji()} $sign${tempC}°C, ${description().lowercase()}"
+    }
+
+    fun detailedLine(): String {
+        val sign = if (tempC > 0) "+" else ""
+        val feelSign = if (feelsLikeC > 0) "+" else ""
+        return "${emoji()} $sign${tempC}°C, ощущается $feelSign${feelsLikeC}°C, ${description().lowercase()}, ветер ${windKmh} км/ч"
+    }
 }
 
 object WeatherHelper {
@@ -74,6 +88,29 @@ object WeatherHelper {
     private var cachedInfo: WeatherInfo? = null
     @Volatile
     private var cachedCityIdx: Int = -1
+
+
+    fun currentCityName(context: Context): String {
+        val idx = Prefs(context).weatherCityIndex.coerceIn(0, cities.lastIndex)
+        return cities[idx].name
+    }
+
+    fun formatDateShort(): String {
+        val raw = SimpleDateFormat("EEE, d MMM", Locale("ru")).format(Date())
+        return raw.replaceFirstChar { it.uppercase() }.replace(".", "")
+    }
+
+    fun formatTime(): String {
+        return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    }
+
+    fun formatCityDateTime(context: Context): String {
+        return "${currentCityName(context)} • ${formatDateShort()} ${formatTime()}"
+    }
+
+    fun formatCityDate(context: Context): String {
+        return "${currentCityName(context)} • ${formatDateShort()}"
+    }
 
     fun clearCache() {
         cachedInfo = null
