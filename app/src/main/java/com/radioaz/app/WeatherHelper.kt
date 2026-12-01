@@ -119,18 +119,9 @@ data class WeatherInfo(
         val feelSign = if (feelsLikeC > 0) "+" else ""
         val desc = description(lang)
         return when (lang) {
-            "az" -> "${emoji()} $desc
-Temperatur: $sign${tempC}°C
-Hiss olunur: $feelSign${feelsLikeC}°C
-Külək: ${windKmh} km/s"
-            "en" -> "${emoji()} $desc
-Temperature: $sign${tempC}°C
-Feels like: $feelSign${feelsLikeC}°C
-Wind: ${windKmh} km/h"
-            else -> "${emoji()} $desc
-Температура: $sign${tempC}°C
-Ощущается как: $feelSign${feelsLikeC}°C
-Ветер: ${windKmh} км/ч"
+            "az" -> "${emoji()} $desc\nTemperatur: $sign${tempC}°C\nHiss olunur: $feelSign${feelsLikeC}°C\nKülək: ${windKmh} km/s"
+            "en" -> "${emoji()} $desc\nTemperature: $sign${tempC}°C\nFeels like: $feelSign${feelsLikeC}°C\nWind: ${windKmh} km/h"
+            else -> "${emoji()} $desc\nТемпература: $sign${tempC}°C\nОщущается как: $feelSign${feelsLikeC}°C\nВетер: ${windKmh} км/ч"
         }
     }
 }
@@ -256,3 +247,6 @@ object WeatherHelper {
         }
     }
 }
+```[cite: 354]
+
+<FollowUp label="Сообщите, прошла ли сборка RadioAz v1.4.4 после обновления WeatherHelper.kt?" query="Я обновил WeatherHelper.kt на GitHub — вот результат сборки RadioAz v1.4.4:"/>
