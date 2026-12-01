@@ -17,7 +17,6 @@ class AzWaveView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    // Цвета флага Азербайджана: голубой, красный, зелёный
     private val barColors = intArrayOf(
         Color.parseColor("#00B5E2"),
         Color.parseColor("#00B5E2"),

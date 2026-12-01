@@ -4,9 +4,9 @@
     android:id="@+id/stationCard"
     android:layout_width="104dp"
     android:layout_height="match_parent"
-    android:layout_marginEnd="10dp"
+    android:layout_marginHorizontal="5dp"
     app:cardBackgroundColor="@color/surface_card"
-    app:cardCornerRadius="16dp"
+    app:cardCornerRadius="18dp"
     app:cardElevation="0dp">
 
     <LinearLayout
@@ -14,11 +14,13 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="8dp">
+        android:padding="6dp">
 
         <FrameLayout
-            android:layout_width="64dp"
-            android:layout_height="64dp">
+            android:id="@+id/stationTileBg"
+            android:layout_width="82dp"
+            android:layout_height="82dp"
+            android:padding="6dp">
 
             <ImageView
                 android:id="@+id/ivStationLogo"
@@ -27,24 +29,58 @@
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
-            <com.radioaz.app.AzWaveView
-                android:id="@+id/waveStationFallback"
-                android:layout_width="44dp"
-                android:layout_height="36dp"
-                android:layout_gravity="center" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvStationMark"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="107"
+                    android:textColor="#FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStationFm"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="FM"
+                    android:textColor="#E2E8F0"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/stationName"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:ellipsize="end"
             android:gravity="center"
-            android:maxLines="1"
-            android:text="106.3 FM"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal">
+
+            <com.radioaz.app.AzWaveView
+                android:id="@+id/miniStationWave"
+                android:layout_width="16dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="4dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/stationName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Real FM 107"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RadioAz</string>
-    <string name="split_service_label">RadioAz — Авто-разделение экрана</string>
-    <string name="split_service_desc">Позволяет RadioAz автоматически разделять экран автомобиля и открывать Waze во второй половине.</string>
 </resources>

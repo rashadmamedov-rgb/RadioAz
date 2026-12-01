@@ -1,6 +1,7 @@
 package com.radioaz.app
 
 import android.content.Context
+import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,8 +15,26 @@ data class Station(
     val logoAsset: String? = null,
     val logoUrl: String? = null,
     val lowUrl: String? = null,
-    val audioKbps: Int = 128
-)
+    val audioKbps: Int = 128,
+    var volumePercent: Int = 100
+) {
+    fun isFrequencyMark(): Boolean {
+        val m = mark.trim()
+        return m.isNotEmpty() && m.all { it.isDigit() || it == '.' }
+    }
+
+    fun displayMark(): String {
+        return mark.ifBlank { name.take(6) }
+    }
+
+    fun accentColorInt(): Int {
+        return try {
+            Color.parseColor(accent)
+        } catch (_: Exception) {
+            Color.parseColor("#2563EB")
+        }
+    }
+}
 
 object StationRepository {
 
@@ -45,6 +64,7 @@ object StationRepository {
                 if (!s.logoUrl.isNullOrBlank()) put("logoURL", s.logoUrl)
                 if (!s.lowUrl.isNullOrBlank()) put("lowURL", s.lowUrl)
                 put("audioKbps", s.audioKbps)
+                put("volumePercent", s.volumePercent)
             }
             arr.put(obj)
         }
@@ -87,12 +107,13 @@ object StationRepository {
                     name = name,
                     streamUrl = url,
                     subtitle = o.optString("subtitle", "Azerbaijan FM"),
-                    mark = o.optString("mark", name.take(5)),
+                    mark = o.optString("mark", name.take(6)),
                     accent = o.optString("accent", "#2563EB"),
                     logoAsset = o.optString("logoAsset", "").ifBlank { null },
                     logoUrl = o.optString("logoURL", "").ifBlank { null },
                     lowUrl = o.optString("lowURL", "").ifBlank { null },
-                    audioKbps = o.optInt("audioKbps", 128)
+                    audioKbps = o.optInt("audioKbps", 128),
+                    volumePercent = o.optInt("volumePercent", 100).coerceIn(50, 150)
                 )
             )
         }

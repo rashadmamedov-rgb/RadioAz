@@ -4,8 +4,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -15,31 +19,35 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.common.util.concurrent.ListenableFuture
-import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private lateinit var audioManager: AudioManager
     private lateinit var stationAdapter: StationAdapter
+    private lateinit var layoutManager: LinearLayoutManager
     private var stations: MutableList<Station> = mutableListOf()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
 
     private lateinit var topLogoWave: AzWaveView
+    private lateinit var coverBox: View
     private lateinit var ivCoverLogo: ImageView
-    private lateinit var coverWaveFallback: AzWaveView
+    private lateinit var tvCoverMark: TextView
+    private lateinit var tvCoverFm: TextView
+    private lateinit var tvCoverOnline: TextView
     private lateinit var tvStationTitle: TextView
     private lateinit var tvTrackTitle: TextView
-    private lateinit var tvLiveBadge: TextView
     private lateinit var btnPlayPause: ImageButton
     private lateinit var btnPrev: ImageButton
     private lateinit var btnNext: ImageButton
@@ -69,6 +77,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Hide floating panel when returning to full-screen RadioAz
+        FloatingPanelService.stop(this)
+
         val updated = StationRepository.loadStations(this)
         if (updated != stations) {
             stations = updated
@@ -81,11 +92,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         topLogoWave = findViewById(R.id.topLogoWave)
+        coverBox = findViewById(R.id.coverBox)
         ivCoverLogo = findViewById(R.id.ivCoverLogo)
-        coverWaveFallback = findViewById(R.id.coverWaveFallback)
+        tvCoverMark = findViewById(R.id.tvCoverMark)
+        tvCoverFm = findViewById(R.id.tvCoverFm)
+        tvCoverOnline = findViewById(R.id.tvCoverOnline)
         tvStationTitle = findViewById(R.id.tvStationTitle)
         tvTrackTitle = findViewById(R.id.tvTrackTitle)
-        tvLiveBadge = findViewById(R.id.tvLiveBadge)
         btnPlayPause = findViewById(R.id.btnPlayPause)
         btnPrev = findViewById(R.id.btnPrev)
         btnNext = findViewById(R.id.btnNext)
@@ -133,10 +146,34 @@ class MainActivity : AppCompatActivity() {
             updateUiForStation(index)
         }
 
-        rvStations.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        rvStations.layoutManager = layoutManager
         rvStations.adapter = stationAdapter
-        updateUiForStation(prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0)))
+
+        val snapHelper = LinearSnapHelper()
+        snapHelper.attachToRecyclerView(rvStations)
+
+        // Add side padding so the first and last items can sit dead-center
+        rvStations.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val width = right - left
+            val oldWidth = oldRight - oldLeft
+            if (width > 0 && width != oldWidth) {
+                val itemW = (114 * resources.displayMetrics.density).toInt()
+                val sidePad = ((width - itemW) / 2).coerceAtLeast(0)
+                rvStations.setPadding(sidePad, 0, sidePad, 0)
+                centerStationInCarousel(stationAdapter.activeIndex)
+            }
+        }
+
+        val startIdx = prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0))
+        updateUiForStation(startIdx)
+    }
+
+    private fun centerStationInCarousel(index: Int) {
+        if (index !in stations.indices) return
+        rvStations.post {
+            layoutManager.scrollToPositionWithOffset(index, 0)
+        }
     }
 
     private fun setupVolumeControl() {
@@ -196,14 +233,29 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Если включена служба авто-разделения экрана — делим экран и запускаем рядом
-        if (SplitScreenService.isRunning()) {
-            val splitTriggered = SplitScreenService.triggerSplitAndLaunch(intent)
-            if (!splitTriggered) {
-                startActivity(intent)
-            }
-        } else {
+        if (Settings.canDrawOverlays(this)) {
+            FloatingPanelService.start(this)
             startActivity(intent)
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Плавающая панель поверх Waze")
+                .setMessage("Разрешите RadioAz отображаться поверх других окон, чтобы при запуске Waze слева открывалась удобная панель управления радио.")
+                .setPositiveButton("Разрешить") { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        startActivity(intent)
+                    }
+                }
+                .setNegativeButton("Просто открыть") { _, _ ->
+                    startActivity(intent)
+                }
+                .show()
         }
     }
 
@@ -303,37 +355,43 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun updatePlayingAnimations(playing: Boolean) {
+    private fun updatePlayingState(playing: Boolean) {
         topLogoWave.setAnimating(playing)
-        if (coverWaveFallback.visibility == View.VISIBLE) {
-            coverWaveFallback.setAnimating(playing)
-        } else {
-            coverWaveFallback.setAnimating(false)
-        }
         stationAdapter.isPlaying = playing
+        btnPlayPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        tvCoverOnline.text = if (playing) "ONLINE" else "PAUSED"
+        tvCoverOnline.setTextColor(
+            if (playing) Color.parseColor("#76FF03") else Color.parseColor("#CBD5E1")
+        )
     }
 
     private fun updateUiForStation(index: Int) {
         if (index !in stations.indices) return
         val station = stations[index]
-        val isPlaying = mediaController?.isPlaying == true
 
         stationAdapter.activeIndex = index
-        rvStations.post { if (index in stations.indices) rvStations.smoothScrollToPosition(index) }
+        centerStationInCarousel(index)
         tvStationTitle.text = station.name
         tvTrackTitle.text = station.subtitle
 
+        val bg = GradientDrawable().apply {
+            cornerRadius = (26 * resources.displayMetrics.density)
+            setColor(station.accentColorInt())
+        }
+        coverBox.background = bg
+
         ivCoverLogo.tag = station.id
         ivCoverLogo.visibility = View.GONE
-        coverWaveFallback.visibility = View.VISIBLE
-        coverWaveFallback.setAnimating(isPlaying)
+        tvCoverMark.visibility = View.VISIBLE
+        tvCoverMark.text = station.displayMark()
+        tvCoverFm.visibility = if (station.isFrequencyMark()) View.VISIBLE else View.GONE
 
         LogoLoader.load(this, station) { bmp ->
             if (ivCoverLogo.tag == station.id && bmp != null) {
                 ivCoverLogo.setImageBitmap(bmp)
                 ivCoverLogo.visibility = View.VISIBLE
-                coverWaveFallback.visibility = View.GONE
-                coverWaveFallback.setAnimating(false)
+                tvCoverMark.visibility = View.GONE
+                tvCoverFm.visibility = View.GONE
             }
         }
     }
@@ -348,11 +406,7 @@ class MainActivity : AppCompatActivity() {
 
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    btnPlayPause.setImageResource(
-                        if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-                    )
-                    tvLiveBadge.text = if (isPlaying) "● В ЭФИРЕ" else "ПАУЗА"
-                    updatePlayingAnimations(isPlaying)
+                    updatePlayingState(isPlaying)
                 }
 
                 override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -368,11 +422,7 @@ class MainActivity : AppCompatActivity() {
             })
 
             updateUiForStation(controller.currentMediaItemIndex)
-            btnPlayPause.setImageResource(
-                if (controller.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
-            )
-            tvLiveBadge.text = if (controller.isPlaying) "● В ЭФИРЕ" else "ПАУЗА"
-            updatePlayingAnimations(controller.isPlaying)
+            updatePlayingState(controller.isPlaying)
 
             if (prefs.autoPlayOnStart && !controller.isPlaying) {
                 controller.prepare()

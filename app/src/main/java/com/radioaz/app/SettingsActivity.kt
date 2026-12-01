@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.RadioGroup
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -18,7 +19,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
-    private lateinit var tvSplitStatus: TextView
+    private lateinit var tvOverlayStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
@@ -33,8 +34,12 @@ class SettingsActivity : AppCompatActivity() {
         val rgNav = findViewById<RadioGroup>(R.id.rgNavFocus)
         val swAutoPlay = findViewById<MaterialSwitch>(R.id.swAutoPlay)
         val swOpenOnBoot = findViewById<MaterialSwitch>(R.id.swOpenOnBoot)
-        val btnSplitSetup = findViewById<View>(R.id.btnSplitSetup)
-        tvSplitStatus = findViewById(R.id.tvSplitStatus)
+        val swAutoLevel = findViewById<MaterialSwitch>(R.id.swAutoVolumeLevel)
+        val swPanelLock = findViewById<MaterialSwitch>(R.id.swPanelLock)
+        val btnOverlaySetup = findViewById<View>(R.id.btnOverlaySetup)
+        tvOverlayStatus = findViewById(R.id.tvOverlayStatus)
+        val tvAlphaLabel = findViewById<TextView>(R.id.tvPanelAlphaLabel)
+        val sbAlpha = findViewById<SeekBar>(R.id.sbPanelAlpha)
         val tvNowStation = findViewById<TextView>(R.id.tvNowStation)
         val tvNowBitrate = findViewById<TextView>(R.id.tvNowBitrate)
         val tvNowTraffic = findViewById<TextView>(R.id.tvNowTraffic)
@@ -91,6 +96,13 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // Audio leveling
+        swAutoLevel.isChecked = prefs.autoVolumeLeveling
+        swAutoLevel.setOnCheckedChangeListener { _, isChecked ->
+            prefs.autoVolumeLeveling = isChecked
+            RadioService.refreshAudioLeveling()
+        }
+
         // Car switches
         swAutoPlay.isChecked = prefs.autoPlayOnStart
         swAutoPlay.setOnCheckedChangeListener { _, isChecked ->
@@ -102,12 +114,40 @@ class SettingsActivity : AppCompatActivity() {
             prefs.openOnBoot = isChecked
         }
 
-        btnSplitSetup.setOnClickListener {
+        // Floating panel overlay permission
+        btnOverlaySetup.setOnClickListener {
             try {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
             } catch (_: Exception) {
-                Toast.makeText(this, "Откройте Настройки → Спецвозможности → RadioAz", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Разрешите «Поверх других окон» для RadioAz в настройках", Toast.LENGTH_LONG).show()
             }
+        }
+
+        // Panel Transparency (30..100%)
+        val curAlpha = prefs.panelAlphaPercent
+        tvAlphaLabel.text = "Непрозрачность фона панели: $curAlpha%"
+        sbAlpha.max = 70
+        sbAlpha.progress = (curAlpha - 30).coerceIn(0, 70)
+        sbAlpha.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                val pct = p + 30
+                tvAlphaLabel.text = "Непрозрачность фона панели: $pct%"
+                if (fromUser) {
+                    prefs.panelAlphaPercent = pct
+                    FloatingPanelService.updateTransparency()
+                }
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+
+        swPanelLock.isChecked = prefs.panelLocked
+        swPanelLock.setOnCheckedChangeListener { _, isChecked ->
+            prefs.panelLocked = isChecked
         }
 
         // Navigator / Reverse focus mode
@@ -162,6 +202,6 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        tvSplitStatus.text = if (SplitScreenService.isRunning()) "Включено" else "Выключено"
+        tvOverlayStatus.text = if (Settings.canDrawOverlays(this)) "Разрешено" else "Включить"
     }
 }

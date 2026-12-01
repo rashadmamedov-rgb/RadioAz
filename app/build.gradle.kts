@@ -11,13 +11,26 @@ android {
         applicationId = "com.radioaz.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("radioaz.keystore")
+            storePassword = "radioaz2026"
+            keyAlias = "radioaz"
+            keyPassword = "radioaz2026"
+        }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

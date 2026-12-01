@@ -9,8 +9,10 @@
     android:padding="12dp">
 
     <FrameLayout
+        android:id="@+id/editLogoBox"
         android:layout_width="46dp"
-        android:layout_height="46dp">
+        android:layout_height="46dp"
+        android:padding="4dp">
 
         <ImageView
             android:id="@+id/ivEditLogo"
@@ -19,11 +21,17 @@
             android:scaleType="fitCenter"
             android:visibility="gone" />
 
-        <com.radioaz.app.AzWaveView
-            android:id="@+id/waveEditFallback"
-            android:layout_width="34dp"
-            android:layout_height="28dp"
-            android:layout_gravity="center" />
+        <TextView
+            android:id="@+id/tvEditMark"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="107"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
     </FrameLayout>
 
     <LinearLayout

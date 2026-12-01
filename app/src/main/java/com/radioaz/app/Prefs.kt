@@ -35,15 +35,45 @@ class Prefs(context: Context) {
         get() = sp.getString("language_code", "ru") ?: "ru"
         set(value) = sp.edit().putString("language_code", value).apply()
 
-    // 0 = Всегда полное качество, 1 = Экономить на мобильном интернете
+    // 0 = Full quality, 1 = Save on mobile data
     var mobileDataMode: Int
         get() = sp.getInt("mobile_data_mode", 0)
         set(value) = sp.edit().putInt("mobile_data_mode", value).apply()
 
-    // 0 = Duck (приглушать), 1 = Pause (пауза), 2 = Ignore (игнорировать)
+    // 0 = Duck, 1 = Pause, 2 = Ignore
     var navFocusMode: Int
         get() = sp.getInt("nav_focus_mode", 0)
         set(value) = sp.edit().putInt("nav_focus_mode", value).apply()
+
+    // Audio leveling
+    var autoVolumeLeveling: Boolean
+        get() = sp.getBoolean("auto_volume_leveling", true)
+        set(value) = sp.edit().putBoolean("auto_volume_leveling", value).apply()
+
+    // Floating Panel settings
+    var panelAlphaPercent: Int
+        get() = sp.getInt("panel_alpha_percent", 85).coerceIn(30, 100)
+        set(value) = sp.edit().putInt("panel_alpha_percent", value.coerceIn(30, 100)).apply()
+
+    var panelLocked: Boolean
+        get() = sp.getBoolean("panel_locked", false)
+        set(value) = sp.edit().putBoolean("panel_locked", value).apply()
+
+    var panelX: Int
+        get() = sp.getInt("panel_x", 24)
+        set(value) = sp.edit().putInt("panel_x", value).apply()
+
+    var panelY: Int
+        get() = sp.getInt("panel_y", 70)
+        set(value) = sp.edit().putInt("panel_y", value).apply()
+
+    var panelWidthDp: Int
+        get() = sp.getInt("panel_width_dp", 220).coerceIn(170, 420)
+        set(value) = sp.edit().putInt("panel_width_dp", value.coerceIn(170, 420)).apply()
+
+    var panelHeightDp: Int
+        get() = sp.getInt("panel_height_dp", 360).coerceIn(280, 640)
+        set(value) = sp.edit().putInt("panel_height_dp", value.coerceIn(280, 640)).apply()
 
     var shortcut1Package: String?
         get() = sp.getString("shortcut_1_pkg", null)

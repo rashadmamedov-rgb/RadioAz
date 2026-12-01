@@ -5,6 +5,7 @@ import android.media.AudioAttributes as SysAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -21,6 +22,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import java.util.concurrent.CopyOnWriteArrayList
 
 class RadioService : MediaSessionService() {
 
@@ -30,8 +32,9 @@ class RadioService : MediaSessionService() {
     private lateinit var audioManager: AudioManager
     private var focusRequest: AudioFocusRequest? = null
     private var resumeOnFocusGain = false
+    private var isDucked = false
     private val reconnectHandler = Handler(Looper.getMainLooper())
-    private var stations: List<Station> = emptyList()
+    private var loudnessEnhancer: LoudnessEnhancer? = null
 
     companion object {
         var instance: RadioService? = null
@@ -39,9 +42,59 @@ class RadioService : MediaSessionService() {
         var currentAudioSessionId: Int = 0
         var currentBitrateKbps: Int = 0
         var currentStationName: String = "106.3 FM"
+        var currentStationIndex: Int = 0
+        var isPlayingNow: Boolean = false
+        var currentStations: List<Station> = emptyList()
+
+        private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
+
+        fun addStateListener(l: () -> Unit) {
+            stateListeners.addIfAbsent(l)
+        }
+
+        fun removeStateListener(l: () -> Unit) {
+            stateListeners.remove(l)
+        }
+
+        private fun notifyListeners() {
+            Handler(Looper.getMainLooper()).post {
+                stateListeners.forEach { it.invoke() }
+            }
+        }
 
         fun reloadPlaylist(context: Context) {
             instance?.loadStationsIntoPlayer(keepCurrent = true)
+        }
+
+        fun refreshAudioLeveling() {
+            instance?.applyCurrentStationVolume()
+        }
+
+        fun playPause() {
+            val svc = instance ?: return
+            if (svc.player.isPlaying) {
+                svc.player.pause()
+            } else {
+                svc.player.prepare()
+                svc.player.play()
+            }
+        }
+
+        fun nextStation() {
+            instance?.player?.seekToNextMediaItem()
+        }
+
+        fun prevStation() {
+            instance?.player?.seekToPreviousMediaItem()
+        }
+
+        fun selectStation(index: Int) {
+            val svc = instance ?: return
+            if (index in currentStations.indices) {
+                svc.player.seekTo(index, C.TIME_UNSET)
+                svc.player.prepare()
+                svc.player.play()
+            }
         }
     }
 
@@ -63,18 +116,21 @@ class RadioService : MediaSessionService() {
                     }
                     2 -> {}
                     else -> {
-                        player.volume = 0.2f
+                        isDucked = true
+                        applyCurrentStationVolume()
                     }
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                player.volume = 1.0f
+                isDucked = false
+                applyCurrentStationVolume()
                 if (resumeOnFocusGain) {
                     resumeOnFocusGain = false
                     player.play()
                 }
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
+                isDucked = false
                 resumeOnFocusGain = false
                 player.pause()
             }
@@ -147,25 +203,31 @@ class RadioService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                initEqualizer(audioSessionId)
+                initAudioEffects(audioSessionId)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isPlayingNow = isPlaying
                 if (isPlaying) {
                     requestAudioFocus()
                     prefs.wasPlayingLast = true
+                    applyCurrentStationVolume()
                 } else if (!resumeOnFocusGain) {
                     prefs.wasPlayingLast = false
                 }
+                notifyListeners()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val idx = player.currentMediaItemIndex
+                currentStationIndex = idx
                 prefs.lastStationIndex = idx
-                if (idx in stations.indices) {
-                    currentStationName = stations[idx].name
-                    currentBitrateKbps = stations[idx].audioKbps
+                if (idx in currentStations.indices) {
+                    currentStationName = currentStations[idx].name
+                    currentBitrateKbps = currentStations[idx].audioKbps
+                    applyCurrentStationVolume()
                 }
+                notifyListeners()
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -190,18 +252,41 @@ class RadioService : MediaSessionService() {
             }
         })
 
-        initEqualizer(player.audioSessionId)
+        initAudioEffects(player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
+    }
+
+    fun applyCurrentStationVolume() {
+        val st = currentStations.getOrNull(currentStationIndex)
+        val pct = st?.volumePercent ?: 100
+        val duckMult = if (isDucked) 0.2f else 1.0f
+
+        val baseVol = if (pct <= 100) (pct / 100f) else 1.0f
+        player.volume = (baseVol * duckMult).coerceIn(0f, 1f)
+
+        val extraGainMb = if (pct > 100) (pct - 100) * 14 else 0
+        val levelingGainMb = if (prefs.autoVolumeLeveling) 250 else 0
+        val totalGainMb = extraGainMb + levelingGainMb
+
+        try {
+            loudnessEnhancer?.let { le ->
+                le.enabled = totalGainMb > 0
+                if (totalGainMb > 0) {
+                    le.setTargetGain(totalGainMb)
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 
     fun loadStationsIntoPlayer(keepCurrent: Boolean) {
         val wasPlaying = if (keepCurrent) player.isPlaying else false
         val currentId = if (keepCurrent) player.currentMediaItem?.mediaId else null
 
-        stations = StationRepository.loadStations(this)
+        currentStations = StationRepository.loadStations(this)
         val saveData = prefs.mobileDataMode == 1 && isOnMobileData()
 
-        val mediaItems = stations.map { station ->
+        val mediaItems = currentStations.map { station ->
             val targetUrl = if (saveData && !station.lowUrl.isNullOrBlank()) {
                 station.lowUrl
             } else {
@@ -224,23 +309,26 @@ class RadioService : MediaSessionService() {
         player.repeatMode = Player.REPEAT_MODE_ALL
 
         val newIndex = if (currentId != null) {
-            stations.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
+            currentStations.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
         } else {
             prefs.lastStationIndex.coerceIn(0, mediaItems.lastIndex.coerceAtLeast(0))
         }
 
+        currentStationIndex = newIndex
         if (mediaItems.isNotEmpty()) {
             player.seekTo(newIndex, C.TIME_UNSET)
-            currentStationName = stations[newIndex].name
-            currentBitrateKbps = stations[newIndex].audioKbps
+            currentStationName = currentStations[newIndex].name
+            currentBitrateKbps = currentStations[newIndex].audioKbps
+            applyCurrentStationVolume()
         }
         if (wasPlaying) {
             player.prepare()
             player.play()
         }
+        notifyListeners()
     }
 
-    private fun initEqualizer(sessionId: Int) {
+    private fun initAudioEffects(sessionId: Int) {
         if (sessionId == 0) return
         currentAudioSessionId = sessionId
         try {
@@ -255,6 +343,13 @@ class RadioService : MediaSessionService() {
             currentEqualizer = eq
         } catch (_: Exception) {
         }
+
+        try {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = LoudnessEnhancer(sessionId)
+            applyCurrentStationVolume()
+        } catch (_: Exception) {
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -267,6 +362,8 @@ class RadioService : MediaSessionService() {
         abandonAudioFocus()
         currentEqualizer?.release()
         currentEqualizer = null
+        loudnessEnhancer?.release()
+        loudnessEnhancer = null
         mediaSession?.run {
             player.release()
             release()

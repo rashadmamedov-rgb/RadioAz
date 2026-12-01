@@ -1,5 +1,6 @@
 package com.radioaz.app
 
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -8,6 +9,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -19,7 +21,6 @@ class EditStationsActivity : AppCompatActivity() {
 
     private lateinit var stations: MutableList<Station>
     private lateinit var adapter: EditAdapter
-    private var changed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Prefs(this).applyTheme()
@@ -59,7 +60,6 @@ class EditStationsActivity : AppCompatActivity() {
     }
 
     private fun saveChanges() {
-        changed = true
         StationRepository.saveStations(this, stations)
         RadioService.reloadPlaylist(this)
     }
@@ -82,9 +82,31 @@ class EditStationsActivity : AppCompatActivity() {
             hint = "Ссылка на поток (URL)"
             setText(st.streamUrl)
         }
+
+        var selectedVol = st.volumePercent
+        val tvVol = TextView(this).apply {
+            text = "Громкость канала: $selectedVol%"
+            setPadding(0, 24, 0, 8)
+            textSize = 15f
+        }
+        val sbVol = SeekBar(this).apply {
+            max = 100 // 50%..150%
+            progress = (selectedVol - 50).coerceIn(0, 100)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    selectedVol = p + 50
+                    tvVol.text = "Громкость канала: $selectedVol%"
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+
         container.addView(etName)
         container.addView(etSub)
         container.addView(etUrl)
+        container.addView(tvVol)
+        container.addView(sbVol)
 
         AlertDialog.Builder(this)
             .setTitle("Изменить станцию")
@@ -96,8 +118,10 @@ class EditStationsActivity : AppCompatActivity() {
                     st.name = newName
                     st.subtitle = etSub.text.toString().trim()
                     st.streamUrl = newUrl
+                    st.volumePercent = selectedVol
                     adapter.notifyItemChanged(position)
                     saveChanges()
+                    RadioService.refreshAudioLeveling()
                 }
             }
             .setNegativeButton("Отмена", null)
@@ -112,8 +136,9 @@ class EditStationsActivity : AppCompatActivity() {
     ) : RecyclerView.Adapter<EditAdapter.VH>() {
 
         class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val logoBox: View = v.findViewById(R.id.editLogoBox)
             val ivLogo: ImageView = v.findViewById(R.id.ivEditLogo)
-            val wave: AzWaveView = v.findViewById(R.id.waveEditFallback)
+            val tvMark: TextView = v.findViewById(R.id.tvEditMark)
             val tvName: TextView = v.findViewById(R.id.tvEditName)
             val tvSub: TextView = v.findViewById(R.id.tvEditSubtitle)
             val btnEdit: ImageButton = v.findViewById(R.id.btnEditItem)
@@ -130,17 +155,25 @@ class EditStationsActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val st = stations[position]
             holder.tvName.text = st.name
-            holder.tvSub.text = st.subtitle
+            val volNote = if (st.volumePercent != 100) " • ${st.volumePercent}%" else ""
+            holder.tvSub.text = "${st.subtitle}$volNote"
+
+            val bg = GradientDrawable().apply {
+                cornerRadius = 18f
+                setColor(st.accentColorInt())
+            }
+            holder.logoBox.background = bg
 
             holder.ivLogo.tag = st.id
             holder.ivLogo.visibility = View.GONE
-            holder.wave.visibility = View.VISIBLE
+            holder.tvMark.visibility = View.VISIBLE
+            holder.tvMark.text = st.displayMark()
 
             LogoLoader.load(holder.itemView.context, st) { bmp ->
                 if (holder.ivLogo.tag == st.id && bmp != null) {
                     holder.ivLogo.setImageBitmap(bmp)
                     holder.ivLogo.visibility = View.VISIBLE
-                    holder.wave.visibility = View.GONE
+                    holder.tvMark.visibility = View.GONE
                 }
             }
 

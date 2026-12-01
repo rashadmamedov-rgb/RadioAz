@@ -1,12 +1,12 @@
 package com.radioaz.app
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 
@@ -19,14 +19,14 @@ class StationAdapter(
         set(value) {
             val old = field
             field = value
-            notifyItemChanged(old)
-            notifyItemChanged(value)
+            if (old in stations.indices) notifyItemChanged(old)
+            if (value in stations.indices) notifyItemChanged(value)
         }
 
     var isPlaying: Boolean = false
         set(value) {
             field = value
-            notifyItemChanged(activeIndex)
+            if (activeIndex in stations.indices) notifyItemChanged(activeIndex)
         }
 
     fun updateStations(newStations: List<Station>) {
@@ -36,8 +36,11 @@ class StationAdapter(
 
     class VH(view: View) : RecyclerView.ViewHolder(view) {
         val card: MaterialCardView = view.findViewById(R.id.stationCard)
+        val tileBg: View = view.findViewById(R.id.stationTileBg)
         val ivLogo: ImageView = view.findViewById(R.id.ivStationLogo)
-        val waveFallback: AzWaveView = view.findViewById(R.id.waveStationFallback)
+        val tvMark: TextView = view.findViewById(R.id.tvStationMark)
+        val tvFm: TextView = view.findViewById(R.id.tvStationFm)
+        val miniWave: AzWaveView = view.findViewById(R.id.miniStationWave)
         val nameText: TextView = view.findViewById(R.id.stationName)
     }
 
@@ -49,28 +52,34 @@ class StationAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val station = stations[position]
-        holder.nameText.text = station.name
-
         val isSelected = position == activeIndex
-        val strokeColor = if (isSelected) {
-            ContextCompat.getColor(holder.itemView.context, R.color.accent_blue)
-        } else {
-            Color.TRANSPARENT
-        }
-        holder.card.strokeColor = strokeColor
+        val accentColor = station.accentColorInt()
+
+        holder.nameText.text = station.name
+        holder.card.strokeColor = if (isSelected) accentColor else Color.TRANSPARENT
         holder.card.strokeWidth = if (isSelected) 6 else 0
+
+        holder.miniWave.visibility = if (isSelected) View.VISIBLE else View.GONE
+        holder.miniWave.setAnimating(isSelected && isPlaying)
+
+        val bg = GradientDrawable().apply {
+            cornerRadius = 28f
+            setColor(accentColor)
+        }
+        holder.tileBg.background = bg
 
         holder.ivLogo.tag = station.id
         holder.ivLogo.visibility = View.GONE
-        holder.waveFallback.visibility = View.VISIBLE
-        holder.waveFallback.setAnimating(isSelected && isPlaying)
+        holder.tvMark.visibility = View.VISIBLE
+        holder.tvMark.text = station.displayMark()
+        holder.tvFm.visibility = if (station.isFrequencyMark()) View.VISIBLE else View.GONE
 
         LogoLoader.load(holder.itemView.context, station) { bmp ->
             if (holder.ivLogo.tag == station.id && bmp != null) {
                 holder.ivLogo.setImageBitmap(bmp)
                 holder.ivLogo.visibility = View.VISIBLE
-                holder.waveFallback.visibility = View.GONE
-                holder.waveFallback.setAnimating(false)
+                holder.tvMark.visibility = View.GONE
+                holder.tvFm.visibility = View.GONE
             }
         }
 
