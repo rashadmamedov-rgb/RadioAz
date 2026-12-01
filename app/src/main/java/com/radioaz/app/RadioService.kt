@@ -20,12 +20,16 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.ByteArrayOutputStream
@@ -44,6 +48,9 @@ class RadioService : MediaSessionService() {
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var lastLiveTrackTitle: String? = null
     private val artworkBytesCache = mutableMapOf<String, ByteArray>()
+
+    @Volatile
+    private var activeMetadata: MediaMetadata = MediaMetadata.EMPTY
 
     companion object {
         var instance: RadioService? = null
@@ -84,22 +91,35 @@ class RadioService : MediaSessionService() {
             if (svc.player.isPlaying) {
                 svc.player.pause()
             } else {
+                svc.reconnectHandler.removeCallbacksAndMessages(null)
+                if (svc.player.playerError != null) {
+                    svc.player.seekTo(svc.player.currentMediaItemIndex, C.TIME_UNSET)
+                }
                 svc.player.prepare()
                 svc.player.play()
             }
         }
 
         fun nextStation() {
-            instance?.player?.seekToNextMediaItem()
+            val svc = instance ?: return
+            svc.reconnectHandler.removeCallbacksAndMessages(null)
+            svc.player.seekToNextMediaItem()
+            svc.player.prepare()
+            svc.player.play()
         }
 
         fun prevStation() {
-            instance?.player?.seekToPreviousMediaItem()
+            val svc = instance ?: return
+            svc.reconnectHandler.removeCallbacksAndMessages(null)
+            svc.player.seekToPreviousMediaItem()
+            svc.player.prepare()
+            svc.player.play()
         }
 
         fun selectStation(index: Int) {
             val svc = instance ?: return
             if (index in currentStations.indices) {
+                svc.reconnectHandler.removeCallbacksAndMessages(null)
                 svc.player.seekTo(index, C.TIME_UNSET)
                 svc.player.prepare()
                 svc.player.play()
@@ -135,6 +155,7 @@ class RadioService : MediaSessionService() {
                 applyCurrentStationVolume()
                 if (resumeOnFocusGain) {
                     resumeOnFocusGain = false
+                    player.prepare()
                     player.play()
                 }
             }
@@ -271,19 +292,20 @@ class RadioService : MediaSessionService() {
         val existingArt = artworkBytes ?: artworkBytesCache["logo_${station.id}"]
         val meta = buildMetadataForStation(station, existingArt, liveTitle)
 
-        if (::player.isInitialized && index < player.mediaItemCount) {
+        if (index == currentStationIndex) {
+            activeMetadata = meta
+        }
+
+        // Update cached item in playlist ONLY when it is not the currently active item,
+        // so live stream buffering is never interrupted or delayed by replaceMediaItem().
+        if (::player.isInitialized && index < player.mediaItemCount && index != player.currentMediaItemIndex) {
             val curItem = player.getMediaItemAt(index)
             val updatedItem = curItem.buildUpon()
                 .setMediaMetadata(meta)
                 .build()
             player.replaceMediaItem(index, updatedItem)
         }
-        mediaSession?.player?.let { sessionPlayer ->
-            if (sessionPlayer.currentMediaItemIndex == index) {
-                // Keep mediaMetadata in sync via media item & session update
-                notifyListeners()
-            }
-        }
+        notifyListeners()
     }
 
     private fun fetchArtworkAndPush(index: Int) {
@@ -312,10 +334,20 @@ class RadioService : MediaSessionService() {
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .setContentType(C.CONTENT_TYPE_MUSIC)
             .build()
 
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android 13; BYD) AppleWebKit/537.36 RadioAz/1.4.7")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(15_000)
+
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, false)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -382,15 +414,32 @@ class RadioService : MediaSessionService() {
                 reconnectHandler.removeCallbacksAndMessages(null)
                 reconnectHandler.postDelayed({
                     if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
+                        player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
                         player.prepare()
                         player.play()
                     }
-                }, 3000)
+                }, 2500)
             }
         })
 
         initAudioEffects(player.audioSessionId)
-        mediaSession = MediaSession.Builder(this, player).build()
+
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun getMediaMetadata(): MediaMetadata {
+                return if (activeMetadata != MediaMetadata.EMPTY) activeMetadata else super.getMediaMetadata()
+            }
+
+            override fun play() {
+                reconnectHandler.removeCallbacksAndMessages(null)
+                if (player.playerError != null || player.playbackState == Player.STATE_IDLE) {
+                    player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
+                    player.prepare()
+                }
+                super.play()
+            }
+        }
+
+        mediaSession = MediaSession.Builder(this, sessionPlayer).build()
         if (currentStations.isNotEmpty()) {
             fetchArtworkAndPush(currentStationIndex)
         }
