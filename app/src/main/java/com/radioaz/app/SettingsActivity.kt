@@ -86,6 +86,8 @@ class SettingsActivity : AppCompatActivity() {
             if (newLang != prefs.languageCode) {
                 prefs.languageCode = newLang
                 prefs.applyLanguage()
+                val cIdx = prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
+                tvWeatherCityValue.text = WeatherHelper.cities[cIdx].localizedName(newLang)
             }
         }
 
@@ -109,18 +111,29 @@ class SettingsActivity : AppCompatActivity() {
             prefs.weatherEnabled = isChecked
         }
         val curCityIdx = prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
-        tvWeatherCityValue.text = WeatherHelper.cities[curCityIdx].name
+        tvWeatherCityValue.text = WeatherHelper.cities[curCityIdx].localizedName(prefs.languageCode)
         btnWeatherCity.setOnClickListener {
-            val names = WeatherHelper.cities.map { it.name }.toTypedArray()
+            val lang = prefs.languageCode
+            val names = WeatherHelper.cities.map { it.localizedName(lang) }.toTypedArray()
+            val dlgTitle = when (lang) {
+                "az" -> "Şəhəri seçin"
+                "en" -> "Select city"
+                else -> "Выберите город"
+            }
+            val cancelTxt = when (lang) {
+                "az" -> "Ləğv et"
+                "en" -> "Cancel"
+                else -> "Отмена"
+            }
             AlertDialog.Builder(this)
-                .setTitle("Выберите город")
+                .setTitle(dlgTitle)
                 .setSingleChoiceItems(names, prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)) { dlg, which ->
                     prefs.weatherCityIndex = which
-                    tvWeatherCityValue.text = WeatherHelper.cities[which].name
+                    tvWeatherCityValue.text = WeatherHelper.cities[which].localizedName(lang)
                     WeatherHelper.clearCache()
                     dlg.dismiss()
                 }
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton(cancelTxt, null)
                 .show()
         }
 

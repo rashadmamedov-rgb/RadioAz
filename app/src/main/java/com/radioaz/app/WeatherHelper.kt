@@ -7,25 +7,39 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 data class WeatherCity(
-    val name: String,
+    val nameAz: String,
+    val nameRu: String,
+    val nameEn: String,
     val lat: Double,
     val lon: Double
-)
+) {
+    fun localizedName(lang: String): String = when (lang) {
+        "az" -> nameAz
+        "en" -> nameEn
+        else -> nameRu
+    }
+}
 
 data class WeatherInfo(
-    val cityName: String,
+    val cityIndex: Int,
     val tempC: Int,
     val feelsLikeC: Int,
     val windKmh: Int,
     val weatherCode: Int,
     val fetchedAtMs: Long
 ) {
+    fun cityName(lang: String): String {
+        val idx = cityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
+        return WeatherHelper.cities[idx].localizedName(lang)
+    }
+
     fun emoji(): String = when (weatherCode) {
         0 -> "☀️"
         1, 2 -> "⛅"
@@ -37,18 +51,46 @@ data class WeatherInfo(
         else -> "🌤️"
     }
 
-    fun description(): String = when (weatherCode) {
-        0 -> "Ясно"
-        1 -> "Преимущественно ясно"
-        2 -> "Переменная облачность"
-        3 -> "Пасмурно"
-        45, 48 -> "Туман"
-        51, 53, 55 -> "Морось"
-        61, 63, 65 -> "Дождь"
-        71, 73, 75 -> "Снег"
-        80, 81, 82 -> "Ливень"
-        95, 96, 99 -> "Гроза"
-        else -> "Облачно"
+    fun description(lang: String): String = when (lang) {
+        "az" -> when (weatherCode) {
+            0 -> "Açıq"
+            1 -> "Əsasən açıq"
+            2 -> "Dəyişkən buludlu"
+            3 -> "Tutqun"
+            45, 48 -> "Duman"
+            51, 53, 55, 56, 57 -> "Çiskin"
+            61, 63, 65, 66, 67 -> "Yağış"
+            71, 73, 75, 77, 85, 86 -> "Qar"
+            80, 81, 82 -> "Leysan"
+            95, 96, 99 -> "Şimşək"
+            else -> "Buludlu"
+        }
+        "en" -> when (weatherCode) {
+            0 -> "Clear"
+            1 -> "Mainly clear"
+            2 -> "Partly cloudy"
+            3 -> "Overcast"
+            45, 48 -> "Fog"
+            51, 53, 55, 56, 57 -> "Drizzle"
+            61, 63, 65, 66, 67 -> "Rain"
+            71, 73, 75, 77, 85, 86 -> "Snow"
+            80, 81, 82 -> "Showers"
+            95, 96, 99 -> "Thunderstorm"
+            else -> "Cloudy"
+        }
+        else -> when (weatherCode) {
+            0 -> "Ясно"
+            1 -> "Преимущественно ясно"
+            2 -> "Переменная облачность"
+            3 -> "Пасмурно"
+            45, 48 -> "Туман"
+            51, 53, 55, 56, 57 -> "Морось"
+            61, 63, 65, 66, 67 -> "Дождь"
+            71, 73, 75, 77, 85, 86 -> "Снег"
+            80, 81, 82 -> "Ливень"
+            95, 96, 99 -> "Гроза"
+            else -> "Облачно"
+        }
     }
 
     fun compactText(): String {
@@ -56,29 +98,62 @@ data class WeatherInfo(
         return "${emoji()} $sign${tempC}°"
     }
 
-    fun shortLine(): String {
+    fun shortLine(lang: String): String {
         val sign = if (tempC > 0) "+" else ""
-        return "${emoji()} $sign${tempC}°C, ${description().lowercase()}"
+        return "${emoji()} $sign${tempC}°C, ${description(lang).lowercase()}"
     }
 
-    fun detailedLine(): String {
+    fun detailedLine(lang: String): String {
         val sign = if (tempC > 0) "+" else ""
         val feelSign = if (feelsLikeC > 0) "+" else ""
-        return "${emoji()} $sign${tempC}°C, ощущается $feelSign${feelsLikeC}°C, ${description().lowercase()}, ветер ${windKmh} км/ч"
+        val desc = description(lang).lowercase()
+        return when (lang) {
+            "az" -> "${emoji()} $sign${tempC}°C, hiss olunur $feelSign${feelsLikeC}°C, $desc, külək ${windKmh} km/s"
+            "en" -> "${emoji()} $sign${tempC}°C, feels like $feelSign${feelsLikeC}°C, $desc, wind ${windKmh} km/h"
+            else -> "${emoji()} $sign${tempC}°C, ощущается $feelSign${feelsLikeC}°C, $desc, ветер ${windKmh} км/ч"
+        }
+    }
+
+    fun dialogBody(lang: String): String {
+        val sign = if (tempC > 0) "+" else ""
+        val feelSign = if (feelsLikeC > 0) "+" else ""
+        val desc = description(lang)
+        return when (lang) {
+            "az" -> "${emoji()} $desc
+Temperatur: $sign${tempC}°C
+Hiss olunur: $feelSign${feelsLikeC}°C
+Külək: ${windKmh} km/s"
+            "en" -> "${emoji()} $desc
+Temperature: $sign${tempC}°C
+Feels like: $feelSign${feelsLikeC}°C
+Wind: ${windKmh} km/h"
+            else -> "${emoji()} $desc
+Температура: $sign${tempC}°C
+Ощущается как: $feelSign${feelsLikeC}°C
+Ветер: ${windKmh} км/ч"
+        }
     }
 }
 
 object WeatherHelper {
     val cities = listOf(
-        WeatherCity("Баку", 40.4093, 49.8671),
-        WeatherCity("Сумгаит", 40.5897, 49.6686),
-        WeatherCity("Гянджа", 40.6828, 46.3606),
-        WeatherCity("Губа", 41.3611, 48.5134),
-        WeatherCity("Габала", 40.9814, 47.8458),
-        WeatherCity("Шемаха", 40.6314, 48.6414),
-        WeatherCity("Шеки", 41.1919, 47.1706),
-        WeatherCity("Ленкорань", 38.7543, 48.8506)
+        WeatherCity("Bakı", "Баку", "Baku", 40.4093, 49.8671),
+        WeatherCity("Sumqayıt", "Сумгаит", "Sumgait", 40.5897, 49.6686),
+        WeatherCity("Gəncə", "Гянджа", "Ganja", 40.6828, 46.3606),
+        WeatherCity("Quba", "Губа", "Quba", 41.3611, 48.5134),
+        WeatherCity("Qəbələ", "Габала", "Gabala", 40.9814, 47.8458),
+        WeatherCity("Şamaxı", "Шемаха", "Shamakhi", 40.6314, 48.6414),
+        WeatherCity("Şəki", "Шеки", "Sheki", 41.1919, 47.1706),
+        WeatherCity("Lənkəran", "Ленкорань", "Lankaran", 38.7543, 48.8506)
     )
+
+    private val daysAz = arrayOf("B", "B.e", "Ç.a", "Ç", "C.a", "C", "Ş")
+    private val daysRu = arrayOf("Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+    private val daysEn = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+
+    private val monthsAz = arrayOf("yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avq", "sen", "okt", "noy", "dek")
+    private val monthsRu = arrayOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+    private val monthsEn = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -89,15 +164,28 @@ object WeatherHelper {
     @Volatile
     private var cachedCityIdx: Int = -1
 
-
     fun currentCityName(context: Context): String {
-        val idx = Prefs(context).weatherCityIndex.coerceIn(0, cities.lastIndex)
-        return cities[idx].name
+        val prefs = Prefs(context)
+        val idx = prefs.weatherCityIndex.coerceIn(0, cities.lastIndex)
+        return cities[idx].localizedName(prefs.languageCode)
     }
 
-    fun formatDateShort(): String {
-        val raw = SimpleDateFormat("EEE, d MMM", Locale("ru")).format(Date())
-        return raw.replaceFirstChar { it.uppercase() }.replace(".", "")
+    fun formatDateShort(lang: String): String {
+        val cal = Calendar.getInstance()
+        val dowIdx = (cal.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)
+        val dayNum = cal.get(Calendar.DAY_OF_MONTH)
+        val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
+        val dayStr = when (lang) {
+            "az" -> daysAz[dowIdx]
+            "en" -> daysEn[dowIdx]
+            else -> daysRu[dowIdx]
+        }
+        val monthStr = when (lang) {
+            "az" -> monthsAz[monthIdx]
+            "en" -> monthsEn[monthIdx]
+            else -> monthsRu[monthIdx]
+        }
+        return "$dayStr, $dayNum $monthStr"
     }
 
     fun formatTime(): String {
@@ -105,11 +193,13 @@ object WeatherHelper {
     }
 
     fun formatCityDateTime(context: Context): String {
-        return "${currentCityName(context)} • ${formatDateShort()} ${formatTime()}"
+        val lang = Prefs(context).languageCode
+        return "${currentCityName(context)} • ${formatDateShort(lang)} ${formatTime()}"
     }
 
     fun formatCityDate(context: Context): String {
-        return "${currentCityName(context)} • ${formatDateShort()}"
+        val lang = Prefs(context).languageCode
+        return "${currentCityName(context)} • ${formatDateShort(lang)}"
     }
 
     fun clearCache() {
@@ -148,7 +238,7 @@ object WeatherHelper {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     val cur = JSONObject(body).getJSONObject("current")
                     result = WeatherInfo(
-                        cityName = city.name,
+                        cityIndex = cityIdx,
                         tempC = cur.getDouble("temperature_2m").roundToInt(),
                         feelsLikeC = cur.optDouble("apparent_temperature", cur.getDouble("temperature_2m")).roundToInt(),
                         windKmh = cur.optDouble("wind_speed_10m", 0.0).roundToInt(),

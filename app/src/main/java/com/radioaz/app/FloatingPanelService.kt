@@ -387,7 +387,7 @@ class FloatingPanelService : Service() {
         if (prefs.weatherEnabled) {
             WeatherHelper.fetchWeather(this) { info ->
                 if (info != null) {
-                    tvWeather.text = info.shortLine()
+                    tvWeather.text = info.shortLine(prefs.languageCode)
                     tvWeather.visibility = View.VISIBLE
                 } else {
                     tvWeather.visibility = View.GONE

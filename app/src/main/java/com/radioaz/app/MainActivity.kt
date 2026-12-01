@@ -223,35 +223,57 @@ class MainActivity : AppCompatActivity() {
         }
         weatherWidgetBox.visibility = View.VISIBLE
         tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this)
+        val lang = prefs.languageCode
         WeatherHelper.fetchWeather(this, force = force) { info ->
             latestWeather = info
             if (info != null) {
-                tvWeatherDetails.text = info.detailedLine()
+                tvWeatherDetails.text = info.detailedLine(lang)
             } else {
-                tvWeatherDetails.text = "Нет данных о погоде"
+                tvWeatherDetails.text = when (lang) {
+                    "az" -> "Hava məlumatı yoxdur"
+                    "en" -> "No weather data"
+                    else -> "Нет данных о погоде"
+                }
             }
         }
     }
 
     private fun showWeatherDialog() {
+        val lang = prefs.languageCode
         val info = latestWeather
-        val msg = if (info != null) {
-            val sign = if (info.tempC > 0) "+" else ""
-            val feelSign = if (info.feelsLikeC > 0) "+" else ""
-            "${info.emoji()} ${info.description()}\n" +
-                "Температура: $sign${info.tempC}°C\n" +
-                "Ощущается как: $feelSign${info.feelsLikeC}°C\n" +
-                "Ветер: ${info.windKmh} км/ч"
-        } else {
-            "Загрузка данных о погоде..."
+        val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
+        val titlePrefix = when (lang) {
+            "az" -> "Hava"
+            "en" -> "Weather"
+            else -> "Погода"
+        }
+        val msg = info?.dialogBody(lang) ?: when (lang) {
+            "az" -> "Hava məlumatı yüklənir..."
+            "en" -> "Loading weather data..."
+            else -> "Загрузка данных о погоде..."
+        }
+        val closeBtn = when (lang) {
+            "az" -> "Bağla"
+            "en" -> "Close"
+            else -> "Закрыть"
+        }
+        val refreshBtn = when (lang) {
+            "az" -> "Yenilə"
+            "en" -> "Refresh"
+            else -> "Обновить"
+        }
+        val refreshingMsg = when (lang) {
+            "az" -> "Hava yenilənir..."
+            "en" -> "Updating weather..."
+            else -> "Обновляем погоду..."
         }
         AlertDialog.Builder(this)
-            .setTitle("Погода — ${info?.cityName ?: WeatherHelper.cities[prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)].name}")
+            .setTitle("$titlePrefix — $city")
             .setMessage(msg)
-            .setPositiveButton("Закрыть", null)
-            .setNeutralButton("Обновить") { _, _ ->
+            .setPositiveButton(closeBtn, null)
+            .setNeutralButton(refreshBtn) { _, _ ->
                 refreshWeather(force = true)
-                Toast.makeText(this, "Обновляем погоду...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, refreshingMsg, Toast.LENGTH_SHORT).show()
             }
             .show()
     }
