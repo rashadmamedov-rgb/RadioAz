@@ -1,6 +1,12 @@
 package com.radioaz.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.media.AudioAttributes as SysAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -22,6 +28,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 
 class RadioService : MediaSessionService() {
@@ -35,6 +42,8 @@ class RadioService : MediaSessionService() {
     private var isDucked = false
     private val reconnectHandler = Handler(Looper.getMainLooper())
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var lastLiveTrackTitle: String? = null
+    private val artworkBytesCache = mutableMapOf<String, ByteArray>()
 
     companion object {
         var instance: RadioService? = null
@@ -182,6 +191,118 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private fun bitmapToJpegBytes(bmp: Bitmap): ByteArray {
+        val scaled = if (bmp.width > 512 || bmp.height > 512) {
+            Bitmap.createScaledBitmap(bmp, 512, 512, true)
+        } else {
+            bmp
+        }
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
+        return out.toByteArray()
+    }
+
+    private fun generateFallbackArtworkBytes(station: Station): ByteArray {
+        val cacheKey = "fallback_${station.id}_${station.accent}_${station.displayMark()}"
+        artworkBytesCache[cacheKey]?.let { return it }
+
+        val size = 360
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(station.accentColorInt())
+
+        val markText = station.displayMark()
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            textSize = if (markText.length <= 4) 108f else 74f
+        }
+        val bounds = Rect()
+        textPaint.getTextBounds(markText, 0, markText.length, bounds)
+        val yCenter = size * 0.48f - bounds.exactCenterY()
+        canvas.drawText(markText, size / 2f, yCenter, textPaint)
+
+        if (station.isFrequencyMark()) {
+            val fmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#E2E8F0")
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+                textSize = 36f
+                letterSpacing = 0.2f
+            }
+            canvas.drawText("FM", size / 2f, size * 0.72f, fmPaint)
+        }
+
+        val bytes = bitmapToJpegBytes(bmp)
+        bmp.recycle()
+        artworkBytesCache[cacheKey] = bytes
+        return bytes
+    }
+
+    private fun buildMetadataForStation(
+        station: Station,
+        artworkBytes: ByteArray?,
+        liveTitle: String? = null
+    ): MediaMetadata {
+        val displayTitle = if (!liveTitle.isNullOrBlank()) {
+            "${station.name} • $liveTitle"
+        } else {
+            station.name
+        }
+        val displayArtist = if (!liveTitle.isNullOrBlank()) {
+            liveTitle
+        } else {
+            station.subtitle
+        }
+        val art = artworkBytes ?: generateFallbackArtworkBytes(station)
+        return MediaMetadata.Builder()
+            .setTitle(displayTitle)
+            .setArtist(displayArtist)
+            .setAlbumTitle(station.name)
+            .setStation(station.name)
+            .setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .build()
+    }
+
+    private fun pushStationMetadata(index: Int, artworkBytes: ByteArray? = null, liveTitle: String? = null) {
+        if (index !in currentStations.indices) return
+        val station = currentStations[index]
+        val existingArt = artworkBytes ?: artworkBytesCache["logo_${station.id}"]
+        val meta = buildMetadataForStation(station, existingArt, liveTitle)
+
+        if (::player.isInitialized && index < player.mediaItemCount) {
+            val curItem = player.getMediaItemAt(index)
+            val updatedItem = curItem.buildUpon()
+                .setMediaMetadata(meta)
+                .build()
+            player.replaceMediaItem(index, updatedItem)
+        }
+        mediaSession?.player?.let { sessionPlayer ->
+            if (sessionPlayer.currentMediaItemIndex == index) {
+                // Keep mediaMetadata in sync via media item & session update
+                notifyListeners()
+            }
+        }
+    }
+
+    private fun fetchArtworkAndPush(index: Int) {
+        if (index !in currentStations.indices) return
+        val station = currentStations[index]
+        val cached = artworkBytesCache["logo_${station.id}"]
+        pushStationMetadata(index, cached, lastLiveTrackTitle)
+
+        LogoLoader.load(this, station) { bmp ->
+            if (bmp != null) {
+                val jpeg = bitmapToJpegBytes(bmp)
+                artworkBytesCache["logo_${station.id}"] = jpeg
+                if (currentStationIndex == index) {
+                    pushStationMetadata(index, jpeg, lastLiveTrackTitle)
+                }
+            }
+        }
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -212,6 +333,7 @@ class RadioService : MediaSessionService() {
                     requestAudioFocus()
                     prefs.wasPlayingLast = true
                     applyCurrentStationVolume()
+                    pushStationMetadata(currentStationIndex, null, lastLiveTrackTitle)
                 } else if (!resumeOnFocusGain) {
                     prefs.wasPlayingLast = false
                 }
@@ -222,12 +344,27 @@ class RadioService : MediaSessionService() {
                 val idx = player.currentMediaItemIndex
                 currentStationIndex = idx
                 prefs.lastStationIndex = idx
+                lastLiveTrackTitle = null
                 if (idx in currentStations.indices) {
                     currentStationName = currentStations[idx].name
                     currentBitrateKbps = currentStations[idx].audioKbps
                     applyCurrentStationVolume()
+                    fetchArtworkAndPush(idx)
                 }
                 notifyListeners()
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                val incomingTitle = mediaMetadata.title?.toString()?.trim()
+                val curStation = currentStations.getOrNull(currentStationIndex)
+                if (!incomingTitle.isNullOrBlank() &&
+                    curStation != null &&
+                    incomingTitle != curStation.name &&
+                    !incomingTitle.startsWith("${curStation.name} •")
+                ) {
+                    lastLiveTrackTitle = incomingTitle
+                    pushStationMetadata(currentStationIndex, null, lastLiveTrackTitle)
+                }
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
@@ -254,6 +391,9 @@ class RadioService : MediaSessionService() {
 
         initAudioEffects(player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
+        if (currentStations.isNotEmpty()) {
+            fetchArtworkAndPush(currentStationIndex)
+        }
     }
 
     fun applyCurrentStationVolume() {
@@ -292,16 +432,15 @@ class RadioService : MediaSessionService() {
             } else {
                 station.streamUrl
             }
+            val initialMeta = buildMetadataForStation(
+                station = station,
+                artworkBytes = artworkBytesCache["logo_${station.id}"],
+                liveTitle = null
+            )
             MediaItem.Builder()
                 .setMediaId(station.id)
                 .setUri(targetUrl)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(station.name)
-                        .setArtist(station.subtitle)
-                        .setStation(station.name)
-                        .build()
-                )
+                .setMediaMetadata(initialMeta)
                 .build()
         }
 
@@ -315,11 +454,13 @@ class RadioService : MediaSessionService() {
         }
 
         currentStationIndex = newIndex
+        lastLiveTrackTitle = null
         if (mediaItems.isNotEmpty()) {
             player.seekTo(newIndex, C.TIME_UNSET)
             currentStationName = currentStations[newIndex].name
             currentBitrateKbps = currentStations[newIndex].audioKbps
             applyCurrentStationVolume()
+            fetchArtworkAndPush(newIndex)
         }
         if (wasPlaying) {
             player.prepare()
