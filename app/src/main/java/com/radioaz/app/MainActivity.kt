@@ -172,20 +172,9 @@ class MainActivity : AppCompatActivity() {
         rvStations.layoutManager = layoutManager
         rvStations.adapter = stationAdapter
 
-        val snapHelper = LinearSnapHelper()
-        snapHelper.attachToRecyclerView(rvStations)
-
-        // Add side padding so the first and last items can sit dead-center
-        rvStations.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            val width = right - left
-            val oldWidth = oldRight - oldLeft
-            if (width > 0 && width != oldWidth) {
-                val itemW = (114 * resources.displayMetrics.density).toInt()
-                val sidePad = ((width - itemW) / 2).coerceAtLeast(0)
-                rvStations.setPadding(sidePad, 0, sidePad, 0)
-                centerStationInCarousel(stationAdapter.activeIndex)
-            }
-        }
+        rvStations.overScrollMode = View.OVER_SCROLL_NEVER
+        val padPx = (4 * resources.displayMetrics.density).toInt()
+        rvStations.setPadding(padPx, 0, padPx, 0)
 
         val startIdx = prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0))
         updateUiForStation(startIdx)

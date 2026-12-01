@@ -51,6 +51,7 @@ class RadioService : MediaSessionService() {
 
     @Volatile
     private var activeMetadata: MediaMetadata = MediaMetadata.EMPTY
+    private val sessionPlayerListeners = CopyOnWriteArrayList<Player.Listener>()
 
     companion object {
         var instance: RadioService? = null
@@ -294,6 +295,14 @@ class RadioService : MediaSessionService() {
 
         if (index == currentStationIndex) {
             activeMetadata = meta
+            Handler(Looper.getMainLooper()).post {
+                sessionPlayerListeners.forEach { l ->
+                    try {
+                        l.onMediaMetadataChanged(meta)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         }
 
         // Update cached item in playlist ONLY when it is not the currently active item,
@@ -425,6 +434,16 @@ class RadioService : MediaSessionService() {
         initAudioEffects(player.audioSessionId)
 
         val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun addListener(listener: Player.Listener) {
+                sessionPlayerListeners.addIfAbsent(listener)
+                super.addListener(listener)
+            }
+
+            override fun removeListener(listener: Player.Listener) {
+                sessionPlayerListeners.remove(listener)
+                super.removeListener(listener)
+            }
+
             override fun getMediaMetadata(): MediaMetadata {
                 return if (activeMetadata != MediaMetadata.EMPTY) activeMetadata else super.getMediaMetadata()
             }
