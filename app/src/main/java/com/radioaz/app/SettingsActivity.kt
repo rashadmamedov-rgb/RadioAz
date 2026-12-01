@@ -49,6 +49,8 @@ class SettingsActivity : AppCompatActivity() {
         val tvNowBitrate = findViewById<TextView>(R.id.tvNowBitrate)
         val tvNowTraffic = findViewById<TextView>(R.id.tvNowTraffic)
         val btnAuthorEmail = findViewById<View>(R.id.btnAuthorEmail)
+        val btnSoundHelp = findViewById<View>(R.id.btnSoundHelp)
+        val btnPanelHelp = findViewById<View>(R.id.btnPanelHelp)
 
         // Theme
         when (prefs.themeMode) {
@@ -234,6 +236,35 @@ class SettingsActivity : AppCompatActivity() {
                     }
                 }
                 .setNegativeButton("Закрыть", null)
+                .show()
+        }
+
+        // Help dialogs
+        btnSoundHelp.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Как настроить звук")
+                .setMessage(
+                    "• Автовыравнивание (0–100%): подтягивает тихие станции, чтобы громкость была ровной на всех каналах.\n\n" +
+                    "• Громкость отдельной станции (50–150%): откройте «Изменить» на главном экране и нажмите карандаш напротив нужной станции.\n\n" +
+                    "• Пресеты эквалайзера: нажмите иконку эквалайзера вверху главного экрана — доступны готовые профили (Рок, Поп, Бас, Вокал) и ручная настройка.\n\n" +
+                    "• Реакция на навигатор: выберите ниже, приглушать ли радио или ставить на паузу во время подсказок Waze."
+                )
+                .setPositiveButton("Понятно", null)
+                .show()
+        }
+
+        btnPanelHelp.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Как пользоваться плавающей панелью")
+                .setMessage(
+                    "• Запуск: нажмите на ярлык Waze (или другой программы) справа на главном экране — откроется приложение, а поверх него появится панель RadioAz.\n\n" +
+                    "• Перемещение: потяните пальцем за верхнюю шапку с часами и погодой.\n\n" +
+                    "• Изменение размера: потяните за правый нижний уголок панели (размер и место сохраняются автоматически).\n\n" +
+                    "• Замок (🔒): удерживайте верхнюю шапку 1 секунду, чтобы зафиксировать панель в дороге.\n\n" +
+                    "• Кнопки внизу: ⤢ — развернуть RadioAz на весь экран, — — свернуть в плавающий кружок, ✕ — закрыть панель (радио продолжит играть).\n\n" +
+                    "• Если панель не появляется на телефоне (Android 14 / HyperOS): откройте Настройки телефона → Приложения → RadioAz → ⋮ → «Разрешить ограниченные настройки», затем включите «Поверх других окон» и «Всплывающие окна в фоне»."
+                )
+                .setPositiveButton("Понятно", null)
                 .show()
         }
 

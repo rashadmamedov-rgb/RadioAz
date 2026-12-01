@@ -239,7 +239,50 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:max="100" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/divider_color" />
+
+                <LinearLayout
+                    android:id="@+id/btnSoundHelp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Как настроить звук?"
+                        android:textColor="@color/accent_blue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/accent_blue"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginTop="-12dp"
+                android:layout_marginBottom="20dp"
+                android:text="Индивидуальная громкость каждой станции (50–150%) настраивается в экране «Изменить», а пресеты — в эквалайзере."
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <!-- МОБИЛЬНЫЙ ИНТЕРНЕТ -->
             <TextView
@@ -356,7 +399,50 @@
                     android:text="Зафиксировать размер и место панели"
                     android:textColor="@color/text_primary"
                     android:textSize="15sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/divider_color" />
+
+                <LinearLayout
+                    android:id="@+id/btnPanelHelp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Как пользоваться панелью?"
+                        android:textColor="@color/accent_blue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="@color/accent_blue"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginTop="-12dp"
+                android:layout_marginBottom="20dp"
+                android:text="Перетаскивайте панель за верхнюю шапку, меняйте размер за правый нижний уголок; долгое нажатие на шапку включает замок."
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <!-- АВТОМОБИЛЬ -->
             <TextView
@@ -611,7 +697,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="24dp"
                 android:gravity="center"
-                android:text="Версия 1.4.2"
+                android:text="Версия 1.4.3"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
