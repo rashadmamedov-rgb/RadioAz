@@ -321,6 +321,7 @@ class RadioService : MediaSessionService() {
         if (index !in currentStations.indices) return
         val station = currentStations[index]
         val cached = artworkBytesCache["logo_${station.id}"]
+        // Push text + any cached artwork immediately so instrument cluster text appears right away
         pushStationMetadata(index, cached, lastLiveTrackTitle)
 
         LogoLoader.load(this, station) { bmp ->
@@ -328,7 +329,11 @@ class RadioService : MediaSessionService() {
                 val jpeg = bitmapToJpegBytes(bmp)
                 artworkBytesCache["logo_${station.id}"] = jpeg
                 if (currentStationIndex == index) {
-                    pushStationMetadata(index, jpeg, lastLiveTrackTitle)
+                    reconnectHandler.postDelayed({
+                        if (currentStationIndex == index) {
+                            pushStationMetadata(index, jpeg, lastLiveTrackTitle)
+                        }
+                    }, 350L)
                 }
             }
         }
@@ -486,7 +491,7 @@ class RadioService : MediaSessionService() {
                 reconnectHandler.postDelayed(this, 2000L)
             }
         }
-        reconnectHandler.postDelayed(syncPulse, 2000L)
+        reconnectHandler.postDelayed(syncPulse, 1000L)
     }
 
     fun applyCurrentStationVolume() {

@@ -214,11 +214,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateResponsiveDashboardVisibility() {
-        val dash = rightDashboardBox ?: return
         val screenWidthDp = resources.configuration.screenWidthDp
-        // In fullscreen landscape on BYD (typically 1024-1280dp), show right dashboard;
-        // in split-screen (typically <= 640dp), hide it to keep layout clean.
-        dash.visibility = if (screenWidthDp >= 720) View.VISIBLE else View.GONE
+        val isWideLandscape = rightDashboardBox != null && screenWidthDp >= 720
+        rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
+        // On fullscreen landscape, weather/date/time/forecast lives in rightDashboardBox,
+        // so hide the top weatherWidgetBox; in split-screen (< 720dp), keep top weatherWidgetBox visible.
+        if (isWideLandscape) {
+            weatherWidgetBox.visibility = View.GONE
+        } else if (prefs.weatherEnabled) {
+            weatherWidgetBox.visibility = View.VISIBLE
+        }
         updateRightDashboardClockAndTelemetry()
     }
 
@@ -426,54 +431,25 @@ class MainActivity : AppCompatActivity() {
         tvStationCount.text = stations.size.toString()
 
         stationAdapter = StationAdapter(stations) { index ->
-            val c = mediaController ?: return@StationAdapter
-            c.seekTo(index, 0)
-            c.prepare()
-            c.play()
             updateUiForStation(index)
+            val c = mediaController
+            if (c != null) {
+                c.seekTo(index, 0)
+                c.prepare()
+                c.play()
+            } else {
+                RadioService.selectStation(index)
+            }
         }
 
         layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         rvStations.layoutManager = layoutManager
         rvStations.adapter = stationAdapter
         rvStations.overScrollMode = View.OVER_SCROLL_NEVER
-
-        val snapHelper = LinearSnapHelper()
-        snapHelper.attachToRecyclerView(rvStations)
-
-        rvStations.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            val width = right - left
-            val oldWidth = oldRight - oldLeft
-            if (width > 0 && width != oldWidth) {
-                val itemW = (114 * resources.displayMetrics.density).toInt()
-                val sidePad = ((width - itemW) / 2).coerceAtLeast(0)
-                rvStations.setPadding(sidePad, 0, sidePad, 0)
-                centerStationInCarousel(stationAdapter.activeIndex, instant = true)
-            }
-        }
-
-        // When user manually scrolls the carousel and releases, snap & switch to centered station
-        rvStations.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (isSyncingScroll) return
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    val snapped = snapHelper.findSnapView(layoutManager) ?: return
-                    val pos = layoutManager.getPosition(snapped)
-                    if (pos in stations.indices && pos != stationAdapter.activeIndex) {
-                        val c = mediaController
-                        if (c != null) {
-                            c.seekTo(pos, 0)
-                            c.prepare()
-                            c.play()
-                        }
-                        updateUiForStation(pos)
-                    }
-                }
-            }
-        })
+        rvStations.setPadding(0, 0, 0, 0)
 
         val startIdx = prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0))
-        updateUiForStation(startIdx)
+        updateUiForStation(startIdx, instantScroll = true)
         refreshGroupButtonsUi()
     }
 
@@ -486,13 +462,8 @@ class MainActivity : AppCompatActivity() {
                 return@post
             }
             val itemW = (114 * resources.displayMetrics.density).toInt()
-            val sidePad = ((width - itemW) / 2).coerceAtLeast(0)
-            if (rvStations.paddingStart != sidePad || rvStations.paddingEnd != sidePad) {
-                rvStations.setPadding(sidePad, 0, sidePad, 0)
-            }
-            isSyncingScroll = true
-            layoutManager.scrollToPositionWithOffset(index, 0)
-            rvStations.postDelayed({ isSyncingScroll = false }, 180L)
+            val targetOffset = ((width - itemW) / 2).coerceAtLeast(0)
+            layoutManager.scrollToPositionWithOffset(index, targetOffset)
         }
     }
 
@@ -518,7 +489,8 @@ class MainActivity : AppCompatActivity() {
             weatherWidgetBox.visibility = View.GONE
             return
         }
-        weatherWidgetBox.visibility = View.VISIBLE
+        val isWideLandscape = rightDashboardBox != null && resources.configuration.screenWidthDp >= 720
+        weatherWidgetBox.visibility = if (isWideLandscape) View.GONE else View.VISIBLE
         tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this)
         val lang = prefs.languageCode
         WeatherHelper.fetchWeather(this, force = force) { info ->
@@ -807,13 +779,13 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun updateUiForStation(index: Int) {
+    private fun updateUiForStation(index: Int, instantScroll: Boolean = false) {
         if (index !in stations.indices) return
         val station = stations[index]
         val accentInt = station.accentColorInt()
 
         stationAdapter.activeIndex = index
-        centerStationInCarousel(index)
+        centerStationInCarousel(index, instant = instantScroll)
         refreshGroupButtonsUi()
         applyAmbientBackground(accentInt, animate = true)
         updateRightDashboardClockAndTelemetry()
