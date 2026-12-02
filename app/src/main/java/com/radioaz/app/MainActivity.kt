@@ -13,6 +13,8 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -79,19 +81,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWeatherLocationDate: TextView
     private lateinit var tvWeatherDetails: TextView
 
-    // Fullscreen right dashboard views (present in layout-land, hidden in split-screen)
+    // Fullscreen right telemetry views (present in layout-land, hidden in split-screen)
     private var rightDashboardBox: View? = null
-    private var tvDashClock: TextView? = null
-    private var tvDashCityDate: TextView? = null
-    private var tvDashWeatherMain: TextView? = null
-    private var tvDashHourlyForecast: TextView? = null
     private var tvDashSpeedValue: TextView? = null
-    private var tvDashStreamInfo: TextView? = null
-    private var tvDashGroupStatus: TextView? = null
+    private var tvDashGpsHint: TextView? = null
+    private var tvDashCourseLabel: TextView? = null
+    private var tvDashCourseValue: TextView? = null
+    private var tvDashTripLabel: TextView? = null
+    private var tvDashTripTimer: TextView? = null
+    private var tvDashAirTimer: TextView? = null
+    private var tvDashNetStatus: TextView? = null
+    private var tvDashBitrateStatus: TextView? = null
 
     private var locationManager: LocationManager? = null
     private var currentSpeedKmh: Int? = null
+    private var currentBearingDeg: Float? = null
     private var gpsTrackingActive = false
+
+    private val sessionStartMs: Long = System.currentTimeMillis()
+    private var airTimeMs: Long = 0L
+    private var lastAirTickMs: Long = 0L
 
     private var currentAmbientTopColor: Int = Color.parseColor("#140C18")
     private var ambientAnimator: ValueAnimator? = null
@@ -101,11 +110,21 @@ class MainActivity : AppCompatActivity() {
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
         override fun run() {
+            val now = System.currentTimeMillis()
+            if (lastAirTickMs > 0L) {
+                val delta = (now - lastAirTickMs).coerceIn(0L, 5_000L)
+                val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
+                if (playing) {
+                    airTimeMs += delta
+                }
+            }
+            lastAirTickMs = now
+
             if (::tvWeatherLocationDate.isInitialized) {
                 tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this@MainActivity)
             }
             updateRightDashboardClockAndTelemetry()
-            clockHandler.postDelayed(this, 15_000L)
+            clockHandler.postDelayed(this, 1_000L)
         }
     }
 
@@ -116,6 +135,9 @@ class MainActivity : AppCompatActivity() {
                 currentSpeedKmh = if (kmh < 2) 0 else kmh
             } else {
                 currentSpeedKmh = 0
+            }
+            if (location.hasBearing() && (currentSpeedKmh ?: 0) >= 3) {
+                currentBearingDeg = ((location.bearing % 360f) + 360f) % 360f
             }
             updateRightDashboardClockAndTelemetry()
         }
@@ -217,50 +239,105 @@ class MainActivity : AppCompatActivity() {
         val screenWidthDp = resources.configuration.screenWidthDp
         val isWideLandscape = rightDashboardBox != null && screenWidthDp >= 720
         rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
-        // On fullscreen landscape, weather/date/time/forecast lives in rightDashboardBox,
-        // so hide the top weatherWidgetBox; in split-screen (< 720dp), keep top weatherWidgetBox visible.
-        if (isWideLandscape) {
-            weatherWidgetBox.visibility = View.GONE
-        } else if (prefs.weatherEnabled) {
-            weatherWidgetBox.visibility = View.VISIBLE
-        }
+        weatherWidgetBox.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
         updateRightDashboardClockAndTelemetry()
     }
 
-    private fun updateRightDashboardClockAndTelemetry() {
-        tvDashClock?.text = WeatherHelper.formatTime()
-        tvDashCityDate?.text = WeatherHelper.formatCityDate(this)
+    private fun formatCourseDir(deg: Float?, lang: String): String {
+        if (deg == null) return "—"
+        val dirsRu = arrayOf("С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ")
+        val dirsAz = arrayOf("Ş", "ŞŞ", "Şq", "CŞ", "C", "CQ", "Q", "ŞQ")
+        val dirsEn = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        val idx = (((deg + 22.5f) % 360f) / 45f).toInt().coerceIn(0, 7)
+        val label = when (lang) {
+            "az" -> dirsAz[idx]
+            "en" -> dirsEn[idx]
+            else -> dirsRu[idx]
+        }
+        return "$label (${deg.roundToInt()}°)"
+    }
 
-        val speedStr = currentSpeedKmh?.toString() ?: "—"
-        tvDashSpeedValue?.text = speedStr
+    private fun formatHms(durationMs: Long): String {
+        val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
+    }
+
+    private fun currentNetworkLabel(lang: String): String {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = cm.activeNetwork
+            val caps = if (net != null) cm.getNetworkCapabilities(net) else null
+            when {
+                caps == null -> when (lang) {
+                    "az" -> "Şəbəkə yoxdur"
+                    "en" -> "No network"
+                    else -> "Нет сети"
+                }
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> when (lang) {
+                    "az" -> "Mobil internet"
+                    "en" -> "Mobile data"
+                    else -> "Мобильный интернет"
+                }
+                else -> when (lang) {
+                    "az" -> "Şəbəkə"
+                    "en" -> "Network"
+                    else -> "Сеть"
+                }
+            }
+        } catch (_: Exception) {
+            "—"
+        }
+    }
+
+    private fun updateRightDashboardClockAndTelemetry() {
+        val lang = prefs.languageCode
+        tvDashSpeedValue?.text = currentSpeedKmh?.toString() ?: "—"
+        tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else "GPS off"
+
+        tvDashCourseLabel?.text = when (lang) {
+            "az" -> "İSTİQAMƏT"
+            "en" -> "COURSE"
+            else -> "КУРС"
+        }
+        tvDashCourseValue?.text = formatCourseDir(currentBearingDeg, lang)
+
+        val tripElapsedMs = System.currentTimeMillis() - sessionStartMs
+        tvDashTripLabel?.text = when (lang) {
+            "az" -> "YOL VAXTI"
+            "en" -> "TRIP TIME"
+            else -> "ВРЕМЯ В ПОЕЗДКЕ"
+        }
+        tvDashTripTimer?.text = formatHms(tripElapsedMs)
+        tvDashAirTimer?.text = when (lang) {
+            "az" -> "Efirdə: ${formatHms(airTimeMs)}"
+            "en" -> "On air: ${formatHms(airTimeMs)}"
+            else -> "В эфире: ${formatHms(airTimeMs)}"
+        }
+
+        val netName = currentNetworkLabel(lang)
+        val saveLabel = if (prefs.mobileDataMode == 1) {
+            when (lang) {
+                "az" -> " • Qənaət"
+                "en" -> " • Saver"
+                else -> " • Эконом"
+            }
+        } else ""
+        tvDashNetStatus?.text = when (lang) {
+            "az" -> "Şəbəkə: $netName$saveLabel"
+            "en" -> "Network: $netName$saveLabel"
+            else -> "Сеть: $netName$saveLabel"
+        }
 
         val br = RadioService.currentBitrateKbps.takeIf { it > 0 } ?: 128
-        val lang = prefs.languageCode
-        tvDashStreamInfo?.text = when (lang) {
-            "az" -> "Canlı yayım • $br kbit/s"
-            "en" -> "Live stream • $br kbps"
-            else -> "Прямой эфир • $br кбит/с"
+        tvDashBitrateStatus?.text = when (lang) {
+            "az" -> "Yayım: $br kbit/s"
+            "en" -> "Stream: $br kbps"
+            else -> "Поток: $br кбит/с"
         }
-
-        val modeLabel = when {
-            prefs.showFavoritesOnly -> when (lang) {
-                "az" -> "Seçilmişlər"
-                "en" -> "Favorites"
-                else -> "Избранные"
-            }
-            prefs.showExtraStations -> when (lang) {
-                "az" -> "Əsas + Əlavə"
-                "en" -> "Main + Extra"
-                else -> "Основные + Доп."
-            }
-            else -> when (lang) {
-                "az" -> "Əsas kanallar"
-                "en" -> "Main channels"
-                else -> "Основные каналы"
-            }
-        }
-        val gpsNote = if (gpsTrackingActive) "GPS" else "GPS off"
-        tvDashGroupStatus?.text = "$modeLabel • $gpsNote"
     }
 
     private fun startGpsSpeedUpdates() {
@@ -340,16 +417,17 @@ class MainActivity : AppCompatActivity() {
         tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
 
         rightDashboardBox = findViewById(R.id.rightDashboardBox)
-        tvDashClock = findViewById(R.id.tvDashClock)
-        tvDashCityDate = findViewById(R.id.tvDashCityDate)
-        tvDashWeatherMain = findViewById(R.id.tvDashWeatherMain)
-        tvDashHourlyForecast = findViewById(R.id.tvDashHourlyForecast)
         tvDashSpeedValue = findViewById(R.id.tvDashSpeedValue)
-        tvDashStreamInfo = findViewById(R.id.tvDashStreamInfo)
-        tvDashGroupStatus = findViewById(R.id.tvDashGroupStatus)
+        tvDashGpsHint = findViewById(R.id.tvDashGpsHint)
+        tvDashCourseLabel = findViewById(R.id.tvDashCourseLabel)
+        tvDashCourseValue = findViewById(R.id.tvDashCourseValue)
+        tvDashTripLabel = findViewById(R.id.tvDashTripLabel)
+        tvDashTripTimer = findViewById(R.id.tvDashTripTimer)
+        tvDashAirTimer = findViewById(R.id.tvDashAirTimer)
+        tvDashNetStatus = findViewById(R.id.tvDashNetStatus)
+        tvDashBitrateStatus = findViewById(R.id.tvDashBitrateStatus)
 
         weatherWidgetBox.setOnClickListener { showWeatherDialog() }
-        findViewById<View?>(R.id.dashWeatherCard)?.setOnClickListener { showWeatherDialog() }
 
         btnPlayPause.setOnClickListener {
             val c = mediaController ?: return@setOnClickListener
@@ -489,24 +567,14 @@ class MainActivity : AppCompatActivity() {
             weatherWidgetBox.visibility = View.GONE
             return
         }
-        val isWideLandscape = rightDashboardBox != null && resources.configuration.screenWidthDp >= 720
-        weatherWidgetBox.visibility = if (isWideLandscape) View.GONE else View.VISIBLE
+        weatherWidgetBox.visibility = View.VISIBLE
         tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this)
         val lang = prefs.languageCode
         WeatherHelper.fetchWeather(this, force = force) { info ->
             latestWeather = info
             if (info != null) {
                 tvWeatherDetails.text = info.detailedLine(lang)
-                val sign = if (info.tempC > 0) "+" else ""
-                val feelSign = if (info.feelsLikeC > 0) "+" else ""
-                tvDashWeatherMain?.text = when (lang) {
-                    "az" -> "${info.emoji()} $sign${info.tempC}°C (hiss $feelSign${info.feelsLikeC}°) • külək ${info.windKmh} km/s • yağıntı ${info.precipProb}%"
-                    "en" -> "${info.emoji()} $sign${info.tempC}°C (feels $feelSign${info.feelsLikeC}°) • wind ${info.windKmh} km/h • precip ${info.precipProb}%"
-                    else -> "${info.emoji()} $sign${info.tempC}°C (ощущ. $feelSign${info.feelsLikeC}°) • ветер ${info.windKmh} км/ч • осадки ${info.precipProb}%"
-                }
-                if (info.nextHoursSummary.isNotBlank()) {
-                    tvDashHourlyForecast?.text = info.nextHoursSummary
-                }
+
             } else {
                 tvWeatherDetails.text = when (lang) {
                     "az" -> "Hava məlumatı yoxdur"
@@ -817,6 +885,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        lastAirTickMs = System.currentTimeMillis()
         clockHandler.post(clockRunnable)
         val sessionToken = SessionToken(this, ComponentName(this, RadioService::class.java))
         controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
@@ -860,6 +929,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        lastAirTickMs = 0L
         clockHandler.removeCallbacks(clockRunnable)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onStop()
