@@ -560,9 +560,7 @@ class MainActivity : AppCompatActivity() {
             else -> "Загрузка данных о погоде..."
         }
         val forecastExtra = if (info != null && info.nextHoursSummary.isNotBlank()) {
-            "
-
-${info.nextHoursSummary}"
+            "\n\n${info.nextHoursSummary}"
         } else ""
         val closeBtn = when (lang) {
             "az" -> "Bağla"
