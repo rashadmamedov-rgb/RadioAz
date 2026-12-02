@@ -131,6 +131,42 @@
                     android:textSize="16sp" />
             </RadioGroup>
 
+            <!-- РЕЖИМ УСТРОЙСТВА -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="8dp"
+                android:text="РЕЖИМ УСТРОЙСТВА"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/rgDeviceProfile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_settings_card"
+                android:padding="12dp">
+
+                <RadioButton
+                    android:id="@+id/rbProfilePhone"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Телефон"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp" />
+
+                <RadioButton
+                    android:id="@+id/rbProfileCar"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Автомобиль"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp" />
+            </RadioGroup>
+
             <!-- ПОГОДА -->
             <TextView
                 android:layout_width="wrap_content"
@@ -697,7 +733,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="24dp"
                 android:gravity="center"
-                android:text="Версия 1.5.3"
+                android:text="Версия 1.5.4"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 

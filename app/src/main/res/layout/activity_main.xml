@@ -303,24 +303,24 @@
             android:id="@+id/btnToggleExtra"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_slot_btn"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="6dp"
             android:paddingVertical="3dp"
             android:text="+ Доп."
             android:textColor="@color/text_primary"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnFilterFavorites"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_slot_btn"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="6dp"
             android:paddingVertical="3dp"
-            android:text="★ Избр."
+            android:text="★"
             android:textColor="@color/text_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -329,13 +329,13 @@
             android:id="@+id/btnAddCurrentFav"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:background="@drawable/bg_slot_btn"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="6dp"
             android:paddingVertical="3dp"
             android:text="☆"
             android:textColor="@color/accent_blue"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <View
@@ -348,13 +348,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:drawableStart="@drawable/ic_edit"
-            android:drawablePadding="6dp"
+            android:drawablePadding="4dp"
             android:gravity="center_vertical"
             android:paddingVertical="4dp"
-            android:paddingStart="8dp"
+            android:paddingStart="4dp"
             android:text="Изменить"
             android:textColor="@color/text_secondary"
-            android:textSize="15sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

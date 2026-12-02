@@ -30,6 +30,7 @@ class SettingsActivity : AppCompatActivity() {
         val btnClose = findViewById<TextView>(R.id.btnCloseSettings)
         val rgTheme = findViewById<RadioGroup>(R.id.rgTheme)
         val rgLang = findViewById<RadioGroup>(R.id.rgLanguage)
+        val rgDeviceProfile = findViewById<RadioGroup>(R.id.rgDeviceProfile)
         val rgMobile = findViewById<RadioGroup>(R.id.rgMobileData)
         val rgNav = findViewById<RadioGroup>(R.id.rgNavFocus)
         val swAutoPlay = findViewById<MaterialSwitch>(R.id.swAutoPlay)
@@ -89,6 +90,21 @@ class SettingsActivity : AppCompatActivity() {
                 val cIdx = prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
                 tvWeatherCityValue.text = WeatherHelper.cities[cIdx].localizedName(newLang)
             }
+        }
+
+        // Device Profile ("phone" / "car")
+        if (prefs.deviceProfile == "phone") {
+            rgDeviceProfile.check(R.id.rbProfilePhone)
+        } else {
+            rgDeviceProfile.check(R.id.rbProfileCar)
+        }
+        rgDeviceProfile.setOnCheckedChangeListener { _, checkedId ->
+            prefs.deviceProfile = if (checkedId == R.id.rbProfilePhone) "phone" else "car"
+            Toast.makeText(
+                this,
+                if (prefs.deviceProfile == "phone") "Режим: Телефон" else "Режим: Автомобиль",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         // Mobile Internet

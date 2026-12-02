@@ -35,6 +35,15 @@ class Prefs(context: Context) {
         get() = sp.getString("language_code", "ru") ?: "ru"
         set(value) = sp.edit().putString("language_code", value).apply()
 
+    var firstLaunchDone: Boolean
+        get() = sp.getBoolean("first_launch_done", false)
+        set(value) = sp.edit().putBoolean("first_launch_done", value).apply()
+
+    // "car" or "phone"
+    var deviceProfile: String
+        get() = sp.getString("device_profile", "car") ?: "car"
+        set(value) = sp.edit().putString("device_profile", value).apply()
+
     // 0 = Full quality, 1 = Save on mobile data
     var mobileDataMode: Int
         get() = sp.getInt("mobile_data_mode", 0)

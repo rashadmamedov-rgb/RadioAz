@@ -163,6 +163,7 @@ class MainActivity : AppCompatActivity() {
         setupTopBar()
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
+        maybeRunFirstLaunchSetup()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -237,7 +238,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateResponsiveDashboardVisibility() {
         val screenWidthDp = resources.configuration.screenWidthDp
-        val isWideLandscape = rightDashboardBox != null && screenWidthDp >= 720
+        val isCarMode = prefs.deviceProfile != "phone"
+        val isWideLandscape = isCarMode && rightDashboardBox != null && screenWidthDp >= 720
         rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
         weatherWidgetBox.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
         updateRightDashboardClockAndTelemetry()
@@ -933,5 +935,77 @@ class MainActivity : AppCompatActivity() {
         clockHandler.removeCallbacks(clockRunnable)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onStop()
+    }
+
+    private fun maybeRunFirstLaunchSetup() {
+        if (prefs.firstLaunchDone) return
+        showFirstLaunchLanguageDialog()
+    }
+
+    private fun showFirstLaunchLanguageDialog() {
+        val options = arrayOf("Azərbaycanca", "Русский", "English")
+        val codes = arrayOf("az", "ru", "en")
+        val initialIdx = codes.indexOf(prefs.languageCode).coerceAtLeast(1)
+
+        AlertDialog.Builder(this)
+            .setTitle("Dil seçin / Выберите язык / Language")
+            .setCancelable(false)
+            .setSingleChoiceItems(options, initialIdx) { dlg, which ->
+                val chosenLang = codes.getOrElse(which) { "ru" }
+                prefs.languageCode = chosenLang
+                prefs.applyLanguage()
+                dlg.dismiss()
+                showFirstLaunchProfileDialog(chosenLang)
+            }
+            .setPositiveButton("OK") { dlg, _ ->
+                val checkedPos = (dlg as? AlertDialog)?.listView?.checkedItemPosition ?: initialIdx
+                val chosenLang = codes.getOrElse(checkedPos) { "ru" }
+                prefs.languageCode = chosenLang
+                prefs.applyLanguage()
+                dlg.dismiss()
+                showFirstLaunchProfileDialog(chosenLang)
+            }
+            .show()
+    }
+
+    private fun showFirstLaunchProfileDialog(lang: String) {
+        val title = when (lang) {
+            "az" -> "Cihaz rejimini seçin"
+            "en" -> "Choose device mode"
+            else -> "Выберите режим устройства"
+        }
+        val phoneLabel = when (lang) {
+            "az" -> "Telefon"
+            "en" -> "Phone"
+            else -> "Телефон"
+        }
+        val carLabel = when (lang) {
+            "az" -> "Avtomobil"
+            "en" -> "Car"
+            else -> "Автомобиль"
+        }
+
+        val items = arrayOf(phoneLabel, carLabel)
+        val defaultIdx = if (resources.configuration.screenWidthDp >= 720) 1 else 0
+
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setCancelable(false)
+            .setSingleChoiceItems(items, defaultIdx) { dlg, which ->
+                prefs.deviceProfile = if (which == 0) "phone" else "car"
+                prefs.firstLaunchDone = true
+                updateResponsiveDashboardVisibility()
+                refreshWeather(force = false)
+                dlg.dismiss()
+            }
+            .setPositiveButton("OK") { dlg, _ ->
+                val checkedPos = (dlg as? AlertDialog)?.listView?.checkedItemPosition ?: defaultIdx
+                prefs.deviceProfile = if (checkedPos == 0) "phone" else "car"
+                prefs.firstLaunchDone = true
+                updateResponsiveDashboardVisibility()
+                refreshWeather(force = false)
+                dlg.dismiss()
+            }
+            .show()
     }
 }
