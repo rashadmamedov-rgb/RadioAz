@@ -1,19 +1,25 @@
 package com.radioaz.app
 
+import android.Manifest
+import android.animation.ValueAnimator
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.widget.Button
 import android.provider.Settings
 import android.view.View
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -22,7 +28,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -31,6 +39,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -43,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
 
+    private lateinit var mainRoot: View
     private lateinit var topLogoWave: AzWaveView
     private lateinit var coverBox: View
     private lateinit var ivCoverLogo: ImageView
@@ -61,10 +71,32 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSlot1: ImageButton
     private lateinit var btnSlot2: ImageButton
     private lateinit var tvStationCount: TextView
+    private lateinit var btnToggleExtra: TextView
+    private lateinit var btnFilterFavorites: TextView
+    private lateinit var btnAddCurrentFav: TextView
     private lateinit var btnEditStations: TextView
     private lateinit var weatherWidgetBox: View
     private lateinit var tvWeatherLocationDate: TextView
     private lateinit var tvWeatherDetails: TextView
+
+    // Fullscreen right dashboard views (present in layout-land, hidden in split-screen)
+    private var rightDashboardBox: View? = null
+    private var tvDashClock: TextView? = null
+    private var tvDashCityDate: TextView? = null
+    private var tvDashWeatherMain: TextView? = null
+    private var tvDashHourlyForecast: TextView? = null
+    private var tvDashSpeedValue: TextView? = null
+    private var tvDashStreamInfo: TextView? = null
+    private var tvDashGroupStatus: TextView? = null
+
+    private var locationManager: LocationManager? = null
+    private var currentSpeedKmh: Int? = null
+    private var gpsTrackingActive = false
+
+    private var currentAmbientTopColor: Int = Color.parseColor("#140C18")
+    private var ambientAnimator: ValueAnimator? = null
+    private var isSyncingScroll = false
+
     private var latestWeather: WeatherInfo? = null
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
@@ -72,8 +104,26 @@ class MainActivity : AppCompatActivity() {
             if (::tvWeatherLocationDate.isInitialized) {
                 tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this@MainActivity)
             }
-            clockHandler.postDelayed(this, 30_000L)
+            updateRightDashboardClockAndTelemetry()
+            clockHandler.postDelayed(this, 15_000L)
         }
+    }
+
+    private val gpsListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (location.hasSpeed()) {
+                val kmh = (location.speed * 3.6f).roundToInt().coerceAtLeast(0)
+                currentSpeedKmh = if (kmh < 2) 0 else kmh
+            } else {
+                currentSpeedKmh = 0
+            }
+            updateRightDashboardClockAndTelemetry()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        override fun onProviderEnabled(provider: String) {}
+        override fun onProviderDisabled(provider: String) {}
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,14 +139,22 @@ class MainActivity : AppCompatActivity() {
         setupVolumeControl()
         setupShortcuts()
         setupTopBar()
+        updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateResponsiveDashboardVisibility()
+        centerStationInCarousel(stationAdapter.activeIndex, instant = true)
     }
 
     override fun onResume() {
         super.onResume()
-        // Hide floating panel when returning to full-screen RadioAz
         FloatingPanelService.stop(this)
+        updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
+        startGpsSpeedUpdates()
 
         val updated = StationRepository.loadStations(this)
         if (updated != stations) {
@@ -106,9 +164,150 @@ class MainActivity : AppCompatActivity() {
             val idx = mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex
             updateUiForStation(idx.coerceIn(0, stations.lastIndex.coerceAtLeast(0)))
         }
+        refreshGroupButtonsUi()
+    }
+
+    override fun onPause() {
+        stopGpsSpeedUpdates()
+        super.onPause()
+    }
+
+    private fun isNightThemeActive(): Boolean {
+        return when (prefs.themeMode) {
+            1 -> false
+            2 -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            else -> true
+        }
+    }
+
+    private fun applyAmbientBackground(accentColor: Int, animate: Boolean = true) {
+        val isDark = isNightThemeActive()
+        val baseTop = if (isDark) Color.parseColor("#0B0E17") else Color.parseColor("#F1F5F9")
+        val baseBottom = if (isDark) Color.parseColor("#070910") else Color.parseColor("#E2E8F0")
+        val blendRatio = if (isDark) 0.34f else 0.22f
+        val targetTop = ColorUtils.blendARGB(baseTop, accentColor, blendRatio)
+
+        ambientAnimator?.cancel()
+        if (!animate) {
+            currentAmbientTopColor = targetTop
+            mainRoot.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(targetTop, baseBottom)
+            )
+            return
+        }
+
+        val startTop = currentAmbientTopColor
+        ambientAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 320L
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                val blended = ColorUtils.blendARGB(startTop, targetTop, f)
+                currentAmbientTopColor = blended
+                mainRoot.background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(blended, baseBottom)
+                )
+            }
+            start()
+        }
+    }
+
+    private fun updateResponsiveDashboardVisibility() {
+        val dash = rightDashboardBox ?: return
+        val screenWidthDp = resources.configuration.screenWidthDp
+        // In fullscreen landscape on BYD (typically 1024-1280dp), show right dashboard;
+        // in split-screen (typically <= 640dp), hide it to keep layout clean.
+        dash.visibility = if (screenWidthDp >= 720) View.VISIBLE else View.GONE
+        updateRightDashboardClockAndTelemetry()
+    }
+
+    private fun updateRightDashboardClockAndTelemetry() {
+        tvDashClock?.text = WeatherHelper.formatTime()
+        tvDashCityDate?.text = WeatherHelper.formatCityDate(this)
+
+        val speedStr = currentSpeedKmh?.toString() ?: "—"
+        tvDashSpeedValue?.text = speedStr
+
+        val br = RadioService.currentBitrateKbps.takeIf { it > 0 } ?: 128
+        val lang = prefs.languageCode
+        tvDashStreamInfo?.text = when (lang) {
+            "az" -> "Canlı yayım • $br kbit/s"
+            "en" -> "Live stream • $br kbps"
+            else -> "Прямой эфир • $br кбит/с"
+        }
+
+        val modeLabel = when {
+            prefs.showFavoritesOnly -> when (lang) {
+                "az" -> "Seçilmişlər"
+                "en" -> "Favorites"
+                else -> "Избранные"
+            }
+            prefs.showExtraStations -> when (lang) {
+                "az" -> "Əsas + Əlavə"
+                "en" -> "Main + Extra"
+                else -> "Основные + Доп."
+            }
+            else -> when (lang) {
+                "az" -> "Əsas kanallar"
+                "en" -> "Main channels"
+                else -> "Основные каналы"
+            }
+        }
+        val gpsNote = if (gpsTrackingActive) "GPS" else "GPS off"
+        tvDashGroupStatus?.text = "$modeLabel • $gpsNote"
+    }
+
+    private fun startGpsSpeedUpdates() {
+        if (rightDashboardBox == null) return
+        val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            if (!prefs.spHasAskedLocation()) {
+                prefs.markAskedLocation()
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    401
+                )
+            }
+            return
+        }
+
+        try {
+            val lm = locationManager ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager).also {
+                locationManager = it
+            }
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1500L, 1f, gpsListener, Looper.getMainLooper())
+                gpsTrackingActive = true
+            } else if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000L, 5f, gpsListener, Looper.getMainLooper())
+                gpsTrackingActive = true
+            }
+        } catch (_: Exception) {
+            gpsTrackingActive = false
+        }
+        updateRightDashboardClockAndTelemetry()
+    }
+
+    private fun stopGpsSpeedUpdates() {
+        try {
+            locationManager?.removeUpdates(gpsListener)
+        } catch (_: Exception) {
+        }
+        gpsTrackingActive = false
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 401 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            startGpsSpeedUpdates()
+        }
     }
 
     private fun bindViews() {
+        mainRoot = findViewById(R.id.mainRoot)
         topLogoWave = findViewById(R.id.topLogoWave)
         coverBox = findViewById(R.id.coverBox)
         ivCoverLogo = findViewById(R.id.ivCoverLogo)
@@ -127,11 +326,25 @@ class MainActivity : AppCompatActivity() {
         btnSlot1 = findViewById(R.id.btnSlot1)
         btnSlot2 = findViewById(R.id.btnSlot2)
         tvStationCount = findViewById(R.id.tvStationCount)
+        btnToggleExtra = findViewById(R.id.btnToggleExtra)
+        btnFilterFavorites = findViewById(R.id.btnFilterFavorites)
+        btnAddCurrentFav = findViewById(R.id.btnAddCurrentFav)
         btnEditStations = findViewById(R.id.btnEditStations)
         weatherWidgetBox = findViewById(R.id.weatherWidgetBox)
         tvWeatherLocationDate = findViewById(R.id.tvWeatherLocationDate)
         tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
+
+        rightDashboardBox = findViewById(R.id.rightDashboardBox)
+        tvDashClock = findViewById(R.id.tvDashClock)
+        tvDashCityDate = findViewById(R.id.tvDashCityDate)
+        tvDashWeatherMain = findViewById(R.id.tvDashWeatherMain)
+        tvDashHourlyForecast = findViewById(R.id.tvDashHourlyForecast)
+        tvDashSpeedValue = findViewById(R.id.tvDashSpeedValue)
+        tvDashStreamInfo = findViewById(R.id.tvDashStreamInfo)
+        tvDashGroupStatus = findViewById(R.id.tvDashGroupStatus)
+
         weatherWidgetBox.setOnClickListener { showWeatherDialog() }
+        findViewById<View?>(R.id.dashWeatherCard)?.setOnClickListener { showWeatherDialog() }
 
         btnPlayPause.setOnClickListener {
             val c = mediaController ?: return@setOnClickListener
@@ -151,9 +364,61 @@ class MainActivity : AppCompatActivity() {
             mediaController?.seekToNextMediaItem()
         }
 
+        btnToggleExtra.setOnClickListener {
+            prefs.showFavoritesOnly = false
+            prefs.showExtraStations = !prefs.showExtraStations
+            reloadStationListAndService()
+        }
+
+        btnFilterFavorites.setOnClickListener {
+            if (!prefs.showFavoritesOnly && prefs.favoriteStationIds.isEmpty()) {
+                Toast.makeText(this, "Список избранных пока пуст — нажмите ☆ чтобы добавить канал", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            prefs.showFavoritesOnly = !prefs.showFavoritesOnly
+            reloadStationListAndService()
+        }
+
+        btnAddCurrentFav.setOnClickListener {
+            val cur = stations.getOrNull(stationAdapter.activeIndex) ?: return@setOnClickListener
+            val added = prefs.toggleFavorite(cur.id)
+            refreshGroupButtonsUi()
+            val msg = if (added) "★ ${cur.name} добавлено в избранное" else "Убрано из избранного: ${cur.name}"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            if (prefs.showFavoritesOnly && !added) {
+                reloadStationListAndService()
+            }
+        }
+
         btnEditStations.setOnClickListener {
             startActivity(Intent(this, EditStationsActivity::class.java))
         }
+    }
+
+    private fun reloadStationListAndService() {
+        stations = StationRepository.loadStations(this)
+        tvStationCount.text = stations.size.toString()
+        stationAdapter.updateStations(stations)
+        RadioService.reloadPlaylist(this)
+        val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
+        updateUiForStation(idx)
+        refreshGroupButtonsUi()
+        updateRightDashboardClockAndTelemetry()
+    }
+
+    private fun refreshGroupButtonsUi() {
+        val accent = Color.parseColor("#3B82F6")
+        val normalText = ContextCompat.getColor(this, R.color.text_primary)
+
+        btnToggleExtra.text = if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Доп. каналы" else "+ Доп. каналы"
+        btnToggleExtra.setTextColor(if (prefs.showExtraStations && !prefs.showFavoritesOnly) accent else normalText)
+
+        btnFilterFavorites.text = if (prefs.showFavoritesOnly) "★ Избранные ✓" else "★ Избранные"
+        btnFilterFavorites.setTextColor(if (prefs.showFavoritesOnly) accent else normalText)
+
+        val cur = stations.getOrNull(stationAdapter.activeIndex)
+        val isFav = cur != null && prefs.isFavorite(cur.id)
+        btnAddCurrentFav.text = if (isFav) "★ В избр." else "☆ В избр."
     }
 
     private fun setupStationList() {
@@ -171,19 +436,63 @@ class MainActivity : AppCompatActivity() {
         layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         rvStations.layoutManager = layoutManager
         rvStations.adapter = stationAdapter
-
         rvStations.overScrollMode = View.OVER_SCROLL_NEVER
-        val padPx = (4 * resources.displayMetrics.density).toInt()
-        rvStations.setPadding(padPx, 0, padPx, 0)
+
+        val snapHelper = LinearSnapHelper()
+        snapHelper.attachToRecyclerView(rvStations)
+
+        rvStations.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val width = right - left
+            val oldWidth = oldRight - oldLeft
+            if (width > 0 && width != oldWidth) {
+                val itemW = (114 * resources.displayMetrics.density).toInt()
+                val sidePad = ((width - itemW) / 2).coerceAtLeast(0)
+                rvStations.setPadding(sidePad, 0, sidePad, 0)
+                centerStationInCarousel(stationAdapter.activeIndex, instant = true)
+            }
+        }
+
+        // When user manually scrolls the carousel and releases, snap & switch to centered station
+        rvStations.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (isSyncingScroll) return
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val snapped = snapHelper.findSnapView(layoutManager) ?: return
+                    val pos = layoutManager.getPosition(snapped)
+                    if (pos in stations.indices && pos != stationAdapter.activeIndex) {
+                        val c = mediaController
+                        if (c != null) {
+                            c.seekTo(pos, 0)
+                            c.prepare()
+                            c.play()
+                        }
+                        updateUiForStation(pos)
+                    }
+                }
+            }
+        })
 
         val startIdx = prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0))
         updateUiForStation(startIdx)
+        refreshGroupButtonsUi()
     }
 
-    private fun centerStationInCarousel(index: Int) {
+    private fun centerStationInCarousel(index: Int, instant: Boolean = false) {
         if (index !in stations.indices) return
         rvStations.post {
+            val width = rvStations.width
+            if (width <= 0) {
+                layoutManager.scrollToPosition(index)
+                return@post
+            }
+            val itemW = (114 * resources.displayMetrics.density).toInt()
+            val sidePad = ((width - itemW) / 2).coerceAtLeast(0)
+            if (rvStations.paddingStart != sidePad || rvStations.paddingEnd != sidePad) {
+                rvStations.setPadding(sidePad, 0, sidePad, 0)
+            }
+            isSyncingScroll = true
             layoutManager.scrollToPositionWithOffset(index, 0)
+            rvStations.postDelayed({ isSyncingScroll = false }, 180L)
         }
     }
 
@@ -204,7 +513,6 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-
     private fun refreshWeather(force: Boolean) {
         if (!prefs.weatherEnabled) {
             weatherWidgetBox.visibility = View.GONE
@@ -217,6 +525,16 @@ class MainActivity : AppCompatActivity() {
             latestWeather = info
             if (info != null) {
                 tvWeatherDetails.text = info.detailedLine(lang)
+                val sign = if (info.tempC > 0) "+" else ""
+                val feelSign = if (info.feelsLikeC > 0) "+" else ""
+                tvDashWeatherMain?.text = when (lang) {
+                    "az" -> "${info.emoji()} $sign${info.tempC}°C (hiss $feelSign${info.feelsLikeC}°) • külək ${info.windKmh} km/s • yağıntı ${info.precipProb}%"
+                    "en" -> "${info.emoji()} $sign${info.tempC}°C (feels $feelSign${info.feelsLikeC}°) • wind ${info.windKmh} km/h • precip ${info.precipProb}%"
+                    else -> "${info.emoji()} $sign${info.tempC}°C (ощущ. $feelSign${info.feelsLikeC}°) • ветер ${info.windKmh} км/ч • осадки ${info.precipProb}%"
+                }
+                if (info.nextHoursSummary.isNotBlank()) {
+                    tvDashHourlyForecast?.text = info.nextHoursSummary
+                }
             } else {
                 tvWeatherDetails.text = when (lang) {
                     "az" -> "Hava məlumatı yoxdur"
@@ -236,11 +554,16 @@ class MainActivity : AppCompatActivity() {
             "en" -> "Weather"
             else -> "Погода"
         }
-        val msg = info?.dialogBody(lang) ?: when (lang) {
+        val baseBody = info?.dialogBody(lang) ?: when (lang) {
             "az" -> "Hava məlumatı yüklənir..."
             "en" -> "Loading weather data..."
             else -> "Загрузка данных о погоде..."
         }
+        val forecastExtra = if (info != null && info.nextHoursSummary.isNotBlank()) {
+            "
+
+${info.nextHoursSummary}"
+        } else ""
         val closeBtn = when (lang) {
             "az" -> "Bağla"
             "en" -> "Close"
@@ -258,7 +581,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("$titlePrefix — $city")
-            .setMessage(msg)
+            .setMessage(baseBody + forecastExtra)
             .setPositiveButton(closeBtn, null)
             .setNeutralButton(refreshBtn) { _, _ ->
                 refreshWeather(force = true)
@@ -393,7 +716,6 @@ class MainActivity : AppCompatActivity() {
         val bands = eq.numberOfBands.toInt()
         val seekBars = mutableListOf<SeekBar>()
 
-        // Preset buttons row: Обычный, Рок, Поп, Бас, Вокал
         val presetRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, 16)
@@ -490,15 +812,20 @@ class MainActivity : AppCompatActivity() {
     private fun updateUiForStation(index: Int) {
         if (index !in stations.indices) return
         val station = stations[index]
+        val accentInt = station.accentColorInt()
 
         stationAdapter.activeIndex = index
         centerStationInCarousel(index)
+        refreshGroupButtonsUi()
+        applyAmbientBackground(accentInt, animate = true)
+        updateRightDashboardClockAndTelemetry()
+
         tvStationTitle.text = station.name
         tvTrackTitle.text = station.subtitle
 
         val bg = GradientDrawable().apply {
             cornerRadius = (26 * resources.displayMetrics.density)
-            setColor(station.accentColorInt())
+            setColor(accentInt)
         }
         coverBox.background = bg
 
@@ -537,10 +864,18 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                    val title = mediaMetadata.title?.toString()
-                    if (!title.isNullOrBlank()) {
-                        tvTrackTitle.text = title
+                    val curIdx = controller.currentMediaItemIndex
+                    val st = stations.getOrNull(curIdx)
+                    val artist = mediaMetadata.artist?.toString()?.trim()
+                    val title = mediaMetadata.title?.toString()?.trim()
+                    val liveInfo = when {
+                        !artist.isNullOrBlank() && artist != st?.subtitle -> artist
+                        !title.isNullOrBlank() && st != null && title.startsWith("${st.name} • ") ->
+                            title.removePrefix("${st.name} • ").trim()
+                        !title.isNullOrBlank() && title != st?.name && title != st?.subtitle -> title
+                        else -> null
                     }
+                    tvTrackTitle.text = if (!liveInfo.isNullOrBlank()) liveInfo else (st?.subtitle ?: "")
                 }
             })
 

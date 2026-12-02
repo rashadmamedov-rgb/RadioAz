@@ -104,6 +104,36 @@ class Prefs(context: Context) {
         get() = sp.getString("custom_stations_json", null)
         set(value) = sp.edit().putString("custom_stations_json", value).apply()
 
+    var showExtraStations: Boolean
+        get() = sp.getBoolean("show_extra_stations", false)
+        set(value) = sp.edit().putBoolean("show_extra_stations", value).apply()
+
+    var showFavoritesOnly: Boolean
+        get() = sp.getBoolean("show_favorites_only", false)
+        set(value) = sp.edit().putBoolean("show_favorites_only", value).apply()
+
+    var favoriteStationIds: Set<String>
+        get() = sp.getStringSet("favorite_station_ids", emptySet()) ?: emptySet()
+        set(value) = sp.edit().putStringSet("favorite_station_ids", value).apply()
+
+    fun isFavorite(stationId: String): Boolean = favoriteStationIds.contains(stationId)
+
+    fun toggleFavorite(stationId: String): Boolean {
+        val next = favoriteStationIds.toMutableSet()
+        val added = if (next.contains(stationId)) {
+            next.remove(stationId)
+            false
+        } else {
+            next.add(stationId)
+            true
+        }
+        favoriteStationIds = next
+        return added
+    }
+
+    fun spHasAskedLocation(): Boolean = sp.getBoolean("asked_location_perm", false)
+    fun markAskedLocation() = sp.edit().putBoolean("asked_location_perm", true).apply()
+
     fun saveEqBand(band: Int, level: Int) {
         sp.edit().putInt("eq_band_$band", level).apply()
     }

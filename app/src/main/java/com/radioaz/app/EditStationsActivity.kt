@@ -5,12 +5,14 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -19,20 +21,23 @@ import java.util.Collections
 
 class EditStationsActivity : AppCompatActivity() {
 
+    private lateinit var prefs: Prefs
     private lateinit var stations: MutableList<Station>
     private lateinit var adapter: EditAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Prefs(this).applyTheme()
+        prefs = Prefs(this)
+        prefs.applyTheme()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_edit_stations)
 
-        stations = StationRepository.loadStations(this)
+        stations = StationRepository.loadAllStations(this)
 
         val btnClose = findViewById<TextView>(R.id.btnCloseEdit)
         val rv = findViewById<RecyclerView>(R.id.rvEditStations)
 
         adapter = EditAdapter(
+            prefs = prefs,
             stations = stations,
             onMoveUp = { pos ->
                 if (pos > 0) {
@@ -47,6 +52,22 @@ class EditStationsActivity : AppCompatActivity() {
                     adapter.notifyItemMoved(pos, pos + 1)
                     saveChanges()
                 }
+            },
+            onToggleFav = { pos ->
+                val st = stations[pos]
+                val added = prefs.toggleFavorite(st.id)
+                adapter.notifyItemChanged(pos)
+                val msg = if (added) "Добавлено в избранное: ${st.name}" else "Убрано из избранного: ${st.name}"
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                RadioService.reloadPlaylist(this)
+            },
+            onToggleGroup = { pos ->
+                val st = stations[pos]
+                st.isExtra = !st.isExtra
+                adapter.notifyItemChanged(pos)
+                saveChanges()
+                val msg = if (st.isExtra) "${st.name} → Дополнительные" else "${st.name} → Основные"
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             },
             onEdit = { pos ->
                 showEditDialog(pos)
@@ -83,14 +104,24 @@ class EditStationsActivity : AppCompatActivity() {
             setText(st.streamUrl)
         }
 
+        val cbExtra = CheckBox(this).apply {
+            text = "Дополнительный канал (если снято — основной)"
+            isChecked = st.isExtra
+        }
+
+        val cbFav = CheckBox(this).apply {
+            text = "В избранном (★)"
+            isChecked = prefs.isFavorite(st.id)
+        }
+
         var selectedVol = st.volumePercent
         val tvVol = TextView(this).apply {
             text = "Громкость канала: $selectedVol%"
-            setPadding(0, 24, 0, 8)
+            setPadding(0, 18, 0, 8)
             textSize = 15f
         }
         val sbVol = SeekBar(this).apply {
-            max = 100 // 50%..150%
+            max = 100
             progress = (selectedVol - 50).coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
@@ -105,6 +136,8 @@ class EditStationsActivity : AppCompatActivity() {
         container.addView(etName)
         container.addView(etSub)
         container.addView(etUrl)
+        container.addView(cbExtra)
+        container.addView(cbFav)
         container.addView(tvVol)
         container.addView(sbVol)
 
@@ -119,6 +152,11 @@ class EditStationsActivity : AppCompatActivity() {
                     st.subtitle = etSub.text.toString().trim()
                     st.streamUrl = newUrl
                     st.volumePercent = selectedVol
+                    st.isExtra = cbExtra.isChecked
+                    val curFav = prefs.isFavorite(st.id)
+                    if (cbFav.isChecked != curFav) {
+                        prefs.toggleFavorite(st.id)
+                    }
                     adapter.notifyItemChanged(position)
                     saveChanges()
                     RadioService.refreshAudioLeveling()
@@ -129,9 +167,12 @@ class EditStationsActivity : AppCompatActivity() {
     }
 
     class EditAdapter(
+        private val prefs: Prefs,
         private val stations: List<Station>,
         private val onMoveUp: (Int) -> Unit,
         private val onMoveDown: (Int) -> Unit,
+        private val onToggleFav: (Int) -> Unit,
+        private val onToggleGroup: (Int) -> Unit,
         private val onEdit: (Int) -> Unit
     ) : RecyclerView.Adapter<EditAdapter.VH>() {
 
@@ -141,6 +182,8 @@ class EditStationsActivity : AppCompatActivity() {
             val tvMark: TextView = v.findViewById(R.id.tvEditMark)
             val tvName: TextView = v.findViewById(R.id.tvEditName)
             val tvSub: TextView = v.findViewById(R.id.tvEditSubtitle)
+            val btnFav: TextView = v.findViewById(R.id.btnToggleFav)
+            val btnGroup: TextView = v.findViewById(R.id.btnToggleGroup)
             val btnEdit: ImageButton = v.findViewById(R.id.btnEditItem)
             val btnUp: ImageButton = v.findViewById(R.id.btnMoveUp)
             val btnDown: ImageButton = v.findViewById(R.id.btnMoveDown)
@@ -156,7 +199,12 @@ class EditStationsActivity : AppCompatActivity() {
             val st = stations[position]
             holder.tvName.text = st.name
             val volNote = if (st.volumePercent != 100) " • ${st.volumePercent}%" else ""
-            holder.tvSub.text = "${st.subtitle}$volNote"
+            val groupNote = if (st.isExtra) "Доп." else "Осн."
+            holder.tvSub.text = "$groupNote • ${st.subtitle}$volNote"
+
+            val isFav = prefs.isFavorite(st.id)
+            holder.btnFav.text = if (isFav) "★" else "☆"
+            holder.btnGroup.text = if (st.isExtra) "Доп." else "Осн."
 
             val bg = GradientDrawable().apply {
                 cornerRadius = 18f
@@ -177,6 +225,14 @@ class EditStationsActivity : AppCompatActivity() {
                 }
             }
 
+            holder.btnFav.setOnClickListener {
+                val p = holder.bindingAdapterPosition
+                if (p != RecyclerView.NO_POSITION) onToggleFav(p)
+            }
+            holder.btnGroup.setOnClickListener {
+                val p = holder.bindingAdapterPosition
+                if (p != RecyclerView.NO_POSITION) onToggleGroup(p)
+            }
             holder.btnEdit.setOnClickListener {
                 val p = holder.bindingAdapterPosition
                 if (p != RecyclerView.NO_POSITION) onEdit(p)

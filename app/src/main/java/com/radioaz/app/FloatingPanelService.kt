@@ -10,17 +10,23 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
-import android.view.Gravity
 import android.view.ContextThemeWrapper
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
+import androidx.recyclerview.widget.RecyclerView
 
 class FloatingPanelService : Service() {
 
@@ -31,6 +37,11 @@ class FloatingPanelService : Service() {
     private var panelParams: WindowManager.LayoutParams? = null
     private var bubbleView: View? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+
+    private var carouselRv: RecyclerView? = null
+    private var carouselLayoutManager: LinearLayoutManager? = null
+    private var carouselAdapter: FloatCarouselAdapter? = null
+    private var isSyncingCarousel = false
 
     private var isMinimized = false
     private val clockHandler = Handler(Looper.getMainLooper())
@@ -199,8 +210,79 @@ class FloatingPanelService : Service() {
         root.background = bg
     }
 
+    private fun setupCarousel(view: View) {
+        val rv = view.findViewById<RecyclerView>(R.id.rvFloatCarousel)
+        val stations = RadioService.currentStations.ifEmpty { StationRepository.loadStations(this) }
+        val lm = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        val adapter = FloatCarouselAdapter(stations, RadioService.currentStationIndex) { clickedIdx ->
+            centerCarouselOn(clickedIdx, smooth = true)
+            RadioService.selectStation(clickedIdx)
+        }
+
+        rv.layoutManager = lm
+        rv.adapter = adapter
+        rv.overScrollMode = View.OVER_SCROLL_NEVER
+
+        val snapHelper = LinearSnapHelper()
+        snapHelper.attachToRecyclerView(rv)
+
+        val updateSidePadding = {
+            val w = rv.width
+            val slotW = ((w - dp(8)) / 3).coerceAtLeast(dp(44))
+            val sidePad = ((w - slotW) / 2).coerceAtLeast(0)
+            rv.setPadding(sidePad, 0, sidePad, 0)
+            adapter.slotWidthPx = slotW
+        }
+
+        rv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateSidePadding()
+            centerCarouselOn(RadioService.currentStationIndex, smooth = false)
+        }
+
+        rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (isSyncingCarousel) return
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val snapped = snapHelper.findSnapView(lm)
+                    if (snapped != null) {
+                        val pos = lm.getPosition(snapped)
+                        if (pos in adapter.stations.indices && pos != RadioService.currentStationIndex) {
+                            RadioService.selectStation(pos)
+                        }
+                    }
+                }
+            }
+        })
+
+        carouselRv = rv
+        carouselLayoutManager = lm
+        carouselAdapter = adapter
+    }
+
+    private fun centerCarouselOn(index: Int, smooth: Boolean) {
+        val rv = carouselRv ?: return
+        val lm = carouselLayoutManager ?: return
+        val adapter = carouselAdapter ?: return
+        if (index !in adapter.stations.indices) return
+
+        adapter.activeIndex = index
+        rv.post {
+            val w = rv.width
+            if (w <= 0) return@post
+            val slotW = adapter.slotWidthPx.takeIf { it > 0 } ?: ((w - dp(8)) / 3).coerceAtLeast(dp(44))
+            val offset = ((w - slotW) / 2).coerceAtLeast(0)
+            isSyncingCarousel = true
+            if (smooth) {
+                rv.smoothScrollToPosition(index)
+            } else {
+                lm.scrollToPositionWithOffset(index, offset)
+            }
+            rv.postDelayed({ isSyncingCarousel = false }, 220L)
+        }
+    }
+
     private fun setupPanelControls(view: View, params: WindowManager.LayoutParams) {
-        val header = view.findViewById<View>(R.id.floatHeader)
+        val root = view.findViewById<View>(R.id.floatingRoot)
         val btnPrev = view.findViewById<ImageButton>(R.id.btnFloatPrev)
         val btnPlay = view.findViewById<ImageButton>(R.id.btnFloatPlay)
         val btnNext = view.findViewById<ImageButton>(R.id.btnFloatNext)
@@ -209,15 +291,11 @@ class FloatingPanelService : Service() {
         val btnClose = view.findViewById<ImageButton>(R.id.btnFloatClose)
         val resizeHandle = view.findViewById<View>(R.id.floatResizeHandle)
 
-        val tilePrev = view.findViewById<View>(R.id.miniTilePrev)
-        val tileNext = view.findViewById<View>(R.id.miniTileNext)
+        setupCarousel(view)
 
         btnPrev.setOnClickListener { RadioService.prevStation() }
         btnPlay.setOnClickListener { RadioService.playPause() }
         btnNext.setOnClickListener { RadioService.nextStation() }
-
-        tilePrev.setOnClickListener { RadioService.prevStation() }
-        tileNext.setOnClickListener { RadioService.nextStation() }
 
         btnExpand.setOnClickListener {
             val intent = Intent(this, MainActivity::class.java).apply {
@@ -230,79 +308,124 @@ class FloatingPanelService : Service() {
         btnMin.setOnClickListener { showBubble() }
         btnClose.setOnClickListener { stopSelf() }
 
-        // Long-press header to lock/unlock position & size
-        header.setOnLongClickListener {
-            prefs.panelLocked = !prefs.panelLocked
-            val msg = if (prefs.panelLocked) "Панель зафиксирована" else "Панель разблокирована"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            refreshUi()
-            true
-        }
-
-        // Dragging panel via header
+        // Double-tap to toggle lock; press & drag on panel body/header to move freely
+        // until locked by double-tap (which immediately stops moving).
+        val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong().coerceIn(180L, 350L)
+        var lastTapTime = 0L
         var startX = 0
         var startY = 0
         var touchX = 0f
         var touchY = 0f
-        header.setOnTouchListener { v, event ->
-            if (prefs.panelLocked) return@setOnTouchListener false
-            when (event.action) {
+        var dragging = false
+        var lockEngagedMidGesture = false
+
+        root.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastTapTime <= doubleTapTimeout) {
+                        lastTapTime = 0L
+                        prefs.panelLocked = !prefs.panelLocked
+                        lockEngagedMidGesture = prefs.panelLocked
+                        dragging = false
+                        val msg = if (prefs.panelLocked) "Панель зафиксирована (двойной тап для снятия)" else "Панель разблокирована"
+                        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                        refreshUi()
+                        return@setOnTouchListener true
+                    }
+                    lastTapTime = now
+                    lockEngagedMidGesture = false
                     startX = params.x
                     startY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
-                    false
+                    dragging = false
+                    !prefs.panelLocked
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (prefs.panelLocked || lockEngagedMidGesture) return@setOnTouchListener false
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    params.x = startX + dx
-                    params.y = startY + dy
-                    windowManager.updateViewLayout(view, params)
-                    true
+                    if (!dragging && (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6)) {
+                        dragging = true
+                    }
+                    if (dragging) {
+                        params.x = startX + dx
+                        params.y = startY + dy
+                        windowManager.updateViewLayout(view, params)
+                    }
+                    dragging
                 }
-                MotionEvent.ACTION_UP -> {
-                    prefs.panelX = params.x
-                    prefs.panelY = params.y
-                    v.performClick()
-                    false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        prefs.panelX = params.x
+                        prefs.panelY = params.y
+                        dragging = false
+                        true
+                    } else {
+                        false
+                    }
                 }
                 else -> false
             }
         }
 
-        // Resizing panel via bottom-right handle
+        // Responsive resizing via bottom-right handle
         var startW = 0
         var startH = 0
         var rTouchX = 0f
         var rTouchY = 0f
+        var pendingW = 0
+        var pendingH = 0
+        var resizeScheduled = false
+        val resizeFlushRunnable = Runnable {
+            resizeScheduled = false
+            val curParams = panelParams ?: return@Runnable
+            val curView = panelView ?: return@Runnable
+            curParams.width = pendingW
+            curParams.height = pendingH
+            try {
+                windowManager.updateViewLayout(curView, curParams)
+            } catch (_: Exception) {
+            }
+        }
+
         resizeHandle.setOnTouchListener { _, event ->
             if (prefs.panelLocked) {
                 if (event.action == MotionEvent.ACTION_DOWN) {
-                    Toast.makeText(this, "Панель зафиксирована (удерживайте верх для разблокировки)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Панель зафиксирована (двойной тап для разблокировки)", Toast.LENGTH_SHORT).show()
                 }
                 return@setOnTouchListener true
             }
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    startW = params.width
-                    startH = params.height
+                    startW = params.width.takeIf { it > 0 } ?: dp(prefs.panelWidthDp)
+                    startH = params.height.takeIf { it > 0 } ?: dp(prefs.panelHeightDp)
+                    pendingW = startW
+                    pendingH = startH
                     rTouchX = event.rawX
                     rTouchY = event.rawY
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val minW = dp(170)
-                    val maxW = dp(420)
-                    val minH = dp(280)
-                    val maxH = dp(640)
-                    params.width = (startW + (event.rawX - rTouchX).toInt()).coerceIn(minW, maxW)
-                    params.height = (startH + (event.rawY - rTouchY).toInt()).coerceIn(minH, maxH)
-                    windowManager.updateViewLayout(view, params)
+                    val minW = dp(165)
+                    val maxW = dp(460)
+                    val minH = dp(270)
+                    val maxH = dp(700)
+                    pendingW = (startW + ((event.rawX - rTouchX) * 1.15f).toInt()).coerceIn(minW, maxW)
+                    pendingH = (startH + ((event.rawY - rTouchY) * 1.15f).toInt()).coerceIn(minH, maxH)
+                    if (!resizeScheduled) {
+                        resizeScheduled = true
+                        clockHandler.post(resizeFlushRunnable)
+                    }
                     true
                 }
-                MotionEvent.ACTION_UP -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    clockHandler.removeCallbacks(resizeFlushRunnable)
+                    resizeScheduled = false
+                    params.width = pendingW
+                    params.height = pendingH
+                    windowManager.updateViewLayout(view, params)
                     val density = resources.displayMetrics.density
                     prefs.panelWidthDp = (params.width / density).toInt()
                     prefs.panelHeightDp = (params.height / density).toInt()
@@ -326,8 +449,6 @@ class FloatingPanelService : Service() {
 
         val view = panelView ?: return
         val cur = stations[idx]
-        val prev = stations[(idx - 1 + stations.size) % stations.size]
-        val next = stations[(idx + 1) % stations.size]
 
         val tvName = view.findViewById<TextView>(R.id.tvFloatStationName)
         tvName.text = if (prefs.panelLocked) "🔒 ${cur.name}" else cur.name
@@ -337,7 +458,6 @@ class FloatingPanelService : Service() {
         val btnPlay = view.findViewById<ImageButton>(R.id.btnFloatPlay)
         btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
 
-        // Main cover inside floating panel
         val coverBox = view.findViewById<View>(R.id.floatCoverBox)
         val ivLogo = view.findViewById<ImageView>(R.id.ivFloatCoverLogo)
         val tvMark = view.findViewById<TextView>(R.id.tvFloatCoverMark)
@@ -368,12 +488,9 @@ class FloatingPanelService : Service() {
             }
         }
 
-        // 3-station mini-carousel
-        bindMiniTile(view.findViewById(R.id.miniTilePrev), prev, false)
-        bindMiniTile(view.findViewById(R.id.miniTileCur), cur, true)
-        bindMiniTile(view.findViewById(R.id.miniTileNext), next, false)
+        carouselAdapter?.updateStations(stations, idx)
+        centerCarouselOn(idx, smooth = false)
     }
-
 
     private fun updateClockAndWeather() {
         val view = panelView ?: return
@@ -398,18 +515,55 @@ class FloatingPanelService : Service() {
         }
     }
 
-    private fun bindMiniTile(tile: View, station: Station, isCurrent: Boolean) {
-        val tv = tile.findViewById<TextView>(R.id.tvMiniTileMark)
-        val bg = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            setColor(station.accentColorInt())
-            if (isCurrent) {
-                setStroke(dp(2), Color.WHITE)
+    private class FloatCarouselAdapter(
+        var stations: List<Station>,
+        var activeIndex: Int,
+        private val onSelect: (Int) -> Unit
+    ) : RecyclerView.Adapter<FloatCarouselAdapter.VH>() {
+
+        var slotWidthPx: Int = 0
+
+        fun updateStations(newList: List<Station>, newActive: Int) {
+            stations = newList
+            activeIndex = newActive
+            notifyDataSetChanged()
+        }
+
+        class VH(val tile: View, val tv: TextView) : RecyclerView.ViewHolder(tile)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_mini_tile, parent, false)
+            return VH(v, v.findViewById(R.id.tvMiniTileMark))
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            if (slotWidthPx > 0) {
+                val lp = holder.tile.layoutParams
+                if (lp.width != slotWidthPx) {
+                    lp.width = slotWidthPx
+                    holder.tile.layoutParams = lp
+                }
+            }
+            val st = stations[position]
+            val isCurrent = position == activeIndex
+            val density = holder.tile.resources.displayMetrics.density
+            val bg = GradientDrawable().apply {
+                cornerRadius = 10f * density
+                setColor(st.accentColorInt())
+                if (isCurrent) {
+                    setStroke((2f * density).toInt(), Color.WHITE)
+                }
+            }
+            holder.tile.background = bg
+            holder.tile.alpha = if (isCurrent) 1.0f else 0.72f
+            holder.tv.text = st.displayMark()
+            holder.tile.setOnClickListener {
+                val p = holder.bindingAdapterPosition
+                if (p != RecyclerView.NO_POSITION) onSelect(p)
             }
         }
-        tile.background = bg
-        tile.alpha = if (isCurrent) 1.0f else 0.7f
-        tv.text = station.displayMark()
+
+        override fun getItemCount(): Int = stations.size
     }
 
     private fun removePanel() {
@@ -418,6 +572,9 @@ class FloatingPanelService : Service() {
         }
         panelView = null
         panelParams = null
+        carouselRv = null
+        carouselLayoutManager = null
+        carouselAdapter = null
     }
 
     private fun removeBubble() {

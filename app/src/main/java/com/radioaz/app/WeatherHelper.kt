@@ -33,6 +33,8 @@ data class WeatherInfo(
     val feelsLikeC: Int,
     val windKmh: Int,
     val weatherCode: Int,
+    val precipProb: Int = 0,
+    val nextHoursSummary: String = "",
     val fetchedAtMs: Long
 ) {
     fun cityName(lang: String): String {
@@ -219,7 +221,8 @@ object WeatherHelper {
                 val urlStr = "https://api.open-meteo.com/v1/forecast" +
                     "?latitude=${city.lat}&longitude=${city.lon}" +
                     "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
-                    "&timezone=auto"
+                    "&hourly=temperature_2m,precipitation_probability,weather_code" +
+                    "&forecast_days=1&timezone=auto"
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 6000
                     readTimeout = 6000
@@ -227,13 +230,41 @@ object WeatherHelper {
                 }
                 if (conn.responseCode == 200) {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val cur = JSONObject(body).getJSONObject("current")
+                    val rootObj = JSONObject(body)
+                    val cur = rootObj.getJSONObject("current")
+                    val curHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                    var curPrecip = 0
+                    val nextParts = mutableListOf<String>()
+                    val hourly = rootObj.optJSONObject("hourly")
+                    if (hourly != null) {
+                        val temps = hourly.optJSONArray("temperature_2m")
+                        val probs = hourly.optJSONArray("precipitation_probability")
+                        val codes = hourly.optJSONArray("weather_code")
+                        if (probs != null && curHour in 0 until probs.length()) {
+                            curPrecip = probs.optInt(curHour, 0)
+                        }
+                        if (temps != null && codes != null) {
+                            for (step in listOf(2, 4, 6)) {
+                                val hIdx = curHour + step
+                                if (hIdx in 0 until temps.length()) {
+                                    val t = temps.optDouble(hIdx, 0.0).roundToInt()
+                                    val s = if (t > 0) "+$t°" else "$t°"
+                                    val c = codes.optInt(hIdx, 0)
+                                    val em = WeatherInfo(cityIdx, t, t, 0, c, 0, "", 0L).emoji()
+                                    val hh = String.format(Locale.US, "%02d:00", hIdx % 24)
+                                    nextParts.add("$hh $em $s")
+                                }
+                            }
+                        }
+                    }
                     result = WeatherInfo(
                         cityIndex = cityIdx,
                         tempC = cur.getDouble("temperature_2m").roundToInt(),
                         feelsLikeC = cur.optDouble("apparent_temperature", cur.getDouble("temperature_2m")).roundToInt(),
                         windKmh = cur.optDouble("wind_speed_10m", 0.0).roundToInt(),
                         weatherCode = cur.optInt("weather_code", 0),
+                        precipProb = curPrecip,
+                        nextHoursSummary = nextParts.joinToString("   •   "),
                         fetchedAtMs = System.currentTimeMillis()
                     )
                     cachedInfo = result

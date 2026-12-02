@@ -37,7 +37,7 @@
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="12dp"
+        android:layout_marginHorizontal="10dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -63,26 +63,49 @@
             android:textSize="13sp" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/btnToggleFav"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:gravity="center"
+        android:text="☆"
+        android:textColor="@color/accent_blue"
+        android:textSize="22sp" />
+
+    <TextView
+        android:id="@+id/btnToggleGroup"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginHorizontal="4dp"
+        android:background="@drawable/bg_slot_btn"
+        android:gravity="center"
+        android:paddingHorizontal="8dp"
+        android:text="Осн."
+        android:textColor="@color/text_primary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
     <ImageButton
         android:id="@+id/btnEditItem"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Изменить"
         android:src="@drawable/ic_edit" />
 
     <ImageButton
         android:id="@+id/btnMoveUp"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Вверх"
         android:src="@drawable/ic_arrow_up" />
 
     <ImageButton
         android:id="@+id/btnMoveDown"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Вниз"
         android:src="@drawable/ic_arrow_down" />

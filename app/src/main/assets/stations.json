@@ -119,7 +119,7 @@
       "name": "TMB 100.5",
       "mark": "100.5",
       "subtitle": "Azərbaycan radiosu",
-      "audioURL": "https://s39.myradiostream.com:5458/",
+      "audioURL": "https://s39.myradiostream.com/:5458/listen.mp3",
       "audioKbps": 128,
       "accent": "#EF6C00"
     },
@@ -317,6 +317,188 @@
       "audioKbps": 128,
       "website": "https://antiradio.net",
       "accent": "#212121"
+    }
+  ],
+  "extraStations": [
+    {
+      "id": "piterfm",
+      "name": "Питер FM",
+      "mark": "Питер",
+      "subtitle": "Санкт-Петербург",
+      "audioURL": "http://icecast-piterfm.cdnvideo.ru:8000/piterfm",
+      "audioKbps": 128,
+      "accent": "#1E88E5",
+      "isExtra": true
+    },
+    {
+      "id": "montecarlofm",
+      "name": "Monte Carlo FM",
+      "mark": "MC",
+      "subtitle": "Monte Carlo",
+      "audioURL": "https://montecarlo.hostingradio.ru/montecarlo128.mp3",
+      "audioKbps": 128,
+      "accent": "#8E24AA",
+      "isExtra": true
+    },
+    {
+      "id": "metrofm",
+      "name": "Metro FM",
+      "mark": "Metro",
+      "subtitle": "Türkiye",
+      "audioURL": "http://playerservices.streamtheworld.com/api/livestream-redirect/METRO_FM.mp3",
+      "audioKbps": 128,
+      "accent": "#E53935",
+      "isExtra": true
+    },
+    {
+      "id": "goldradiouk",
+      "name": "Gold Radio UK",
+      "mark": "Gold",
+      "subtitle": "UK Classic Hits",
+      "audioURL": "https://media-ssl.musicradio.com/Gold",
+      "audioKbps": 128,
+      "accent": "#D4AF37",
+      "isExtra": true
+    },
+    {
+      "id": "powerlove",
+      "name": "Power Love",
+      "mark": "Love",
+      "subtitle": "PowerApp",
+      "audioURL": "https://listen.powerapp.com.tr/powerlove/mpeg/icecast.audio",
+      "audioKbps": 128,
+      "accent": "#EC407A",
+      "isExtra": true
+    },
+    {
+      "id": "powerturkeniyiler",
+      "name": "PowerTürk En İyiler",
+      "mark": "Enİyi",
+      "subtitle": "PowerApp",
+      "audioURL": "https://listen.powerapp.com.tr/powerturkeniyiler/mpeg/icecast.audio",
+      "audioKbps": 128,
+      "accent": "#F4511E",
+      "isExtra": true
+    },
+    {
+      "id": "kralpop",
+      "name": "Kral Pop",
+      "mark": "Kral",
+      "subtitle": "Türkiye Pop",
+      "audioURL": "http://46.20.3.201:80/",
+      "audioKbps": 128,
+      "accent": "#3949AB",
+      "isExtra": true
+    },
+    {
+      "id": "powerturk",
+      "name": "Power Türk",
+      "mark": "Power",
+      "subtitle": "PowerApp",
+      "audioURL": "https://listen.powerapp.com.tr/powerturk/mpeg/icecast.audio",
+      "audioKbps": 128,
+      "accent": "#D81B60",
+      "isExtra": true
+    },
+    {
+      "id": "radiofenomen",
+      "name": "Radio Fenomen",
+      "mark": "Fenomen",
+      "subtitle": "Hit Music",
+      "audioURL": "https://listen.radyofenomen.com/fenomen/96/icecast.audio",
+      "audioKbps": 96,
+      "accent": "#FF7043",
+      "isExtra": true
+    },
+    {
+      "id": "smoothlondon",
+      "name": "Smooth Radio London",
+      "mark": "Smooth",
+      "subtitle": "London UK",
+      "audioURL": "https://media-ssl.musicradio.com/SmoothLondon",
+      "audioKbps": 128,
+      "accent": "#00897B",
+      "isExtra": true
+    },
+    {
+      "id": "radioitalia",
+      "name": "Radio Italia",
+      "mark": "Italia",
+      "subtitle": "Solo Musica Italiana",
+      "audioURL": "https://radioitaliasmi.akamaized.net/hls/live/2093120/RISMI/master.m3u8",
+      "audioKbps": 128,
+      "accent": "#2E7D32",
+      "isExtra": true
+    },
+    {
+      "id": "radiocuore",
+      "name": "Radio Cuore",
+      "mark": "Cuore",
+      "subtitle": "Italia",
+      "audioURL": "http://nr9.newradio.it:9029/stream",
+      "audioKbps": 128,
+      "accent": "#C62828",
+      "isExtra": true
+    },
+    {
+      "id": "popularclassic",
+      "name": "Популярная классика",
+      "mark": "Классика",
+      "subtitle": "Fonotron",
+      "audioURL": "https://channels.fonotron.ru:8000/Chan_73_256.mp3",
+      "audioKbps": 256,
+      "accent": "#5E35B1",
+      "isExtra": true
+    },
+    {
+      "id": "klassikrock",
+      "name": "Klassik Radio — Klassik Rock",
+      "mark": "KRock",
+      "subtitle": "Klassik Radio",
+      "audioURL": "http://stream.klassikradio.de/klassikrock/mp3-192/",
+      "audioKbps": 192,
+      "accent": "#455A64",
+      "isExtra": true
+    },
+    {
+      "id": "radiobobclassicrock",
+      "name": "RADIO BOB! Classic Rock",
+      "mark": "BOB!",
+      "subtitle": "Classic Rock",
+      "audioURL": "http://streams.radiobob.de/bob-classicrock/mp3-192/streams.radiobob.de/",
+      "audioKbps": 192,
+      "accent": "#E65100",
+      "isExtra": true
+    },
+    {
+      "id": "101rutop90s",
+      "name": "101.ru — Top 90s",
+      "mark": "Top 90s",
+      "subtitle": "101.ru",
+      "audioURL": "https://pub0201.101.ru:8000/stream/trust/mp3/128/24",
+      "audioKbps": 128,
+      "accent": "#00838F",
+      "isExtra": true
+    },
+    {
+      "id": "palnostalji90s",
+      "name": "Pal Nostalji (90s)",
+      "mark": "Pal 90s",
+      "subtitle": "90'lar Nostalji",
+      "audioURL": "http://shoutcast.radyogrup.com:1010/",
+      "audioKbps": 128,
+      "accent": "#6D4C41",
+      "isExtra": true
+    },
+    {
+      "id": "meralunafm",
+      "name": "M'era Luna FM",
+      "mark": "M'era",
+      "subtitle": "Dark & Gothic",
+      "audioURL": "http://meralunafm.radionetz.de:8000/meralunafm.mp3",
+      "audioKbps": 128,
+      "accent": "#283593",
+      "isExtra": true
     }
   ]
 }

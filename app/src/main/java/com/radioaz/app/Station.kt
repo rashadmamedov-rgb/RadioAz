@@ -16,7 +16,8 @@ data class Station(
     val logoUrl: String? = null,
     val lowUrl: String? = null,
     val audioKbps: Int = 128,
-    var volumePercent: Int = 100
+    var volumePercent: Int = 100,
+    var isExtra: Boolean = false
 ) {
     fun isFrequencyMark(): Boolean {
         val m = mark.trim()
@@ -38,16 +39,41 @@ data class Station(
 
 object StationRepository {
 
-    fun loadStations(context: Context): MutableList<Station> {
+    fun loadAllStations(context: Context): MutableList<Station> {
         val prefs = Prefs(context)
         val savedJson = prefs.customStationsJson
+        val defaults = loadDefaultFromAssets(context)
         if (!savedJson.isNullOrBlank()) {
             try {
-                return parseArray(JSONArray(savedJson))
+                val saved = parseArray(JSONArray(savedJson), defaultExtra = false)
+                // Merge any newly added default extraStations that weren't in an older saved list
+                val existingIds = saved.map { it.id }.toSet()
+                for (def in defaults) {
+                    if (def.id !in existingIds) {
+                        saved.add(def)
+                    }
+                }
+                return saved
             } catch (_: Exception) {
             }
         }
-        return loadDefaultFromAssets(context)
+        return defaults
+    }
+
+    fun loadStations(context: Context): MutableList<Station> {
+        val prefs = Prefs(context)
+        val all = loadAllStations(context)
+        val favs = prefs.favoriteStationIds
+        if (prefs.showFavoritesOnly) {
+            val filtered = all.filter { it.id in favs }.toMutableList()
+            if (filtered.isNotEmpty()) return filtered
+        }
+        return if (prefs.showExtraStations) {
+            all
+        } else {
+            val primary = all.filter { !it.isExtra }.toMutableList()
+            if (primary.isNotEmpty()) primary else all
+        }
     }
 
     fun saveStations(context: Context, stations: List<Station>) {
@@ -65,6 +91,7 @@ object StationRepository {
                 if (!s.lowUrl.isNullOrBlank()) put("lowURL", s.lowUrl)
                 put("audioKbps", s.audioKbps)
                 put("volumePercent", s.volumePercent)
+                put("isExtra", s.isExtra)
             }
             arr.put(obj)
         }
@@ -75,8 +102,11 @@ object StationRepository {
         return try {
             val raw = context.assets.open("stations.json").bufferedReader().use { it.readText() }
             val root = JSONObject(raw)
-            val arr = root.getJSONArray("stations")
-            parseArray(arr)
+            val list = parseArray(root.getJSONArray("stations"), defaultExtra = false)
+            if (root.has("extraStations")) {
+                list.addAll(parseArray(root.getJSONArray("extraStations"), defaultExtra = true))
+            }
+            list
         } catch (_: Exception) {
             mutableListOf(
                 Station(
@@ -87,13 +117,14 @@ object StationRepository {
                     mark = "106.3",
                     accent = "#E8443A",
                     logoAsset = "logo-1063fm",
-                    audioKbps = 192
+                    audioKbps = 192,
+                    isExtra = false
                 )
             )
         }
     }
 
-    private fun parseArray(arr: JSONArray): MutableList<Station> {
+    private fun parseArray(arr: JSONArray, defaultExtra: Boolean): MutableList<Station> {
         val list = mutableListOf<Station>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -113,7 +144,8 @@ object StationRepository {
                     logoUrl = o.optString("logoURL", "").ifBlank { null },
                     lowUrl = o.optString("lowURL", "").ifBlank { null },
                     audioKbps = o.optInt("audioKbps", 128),
-                    volumePercent = o.optInt("volumePercent", 100).coerceIn(50, 150)
+                    volumePercent = o.optInt("volumePercent", 100).coerceIn(50, 150),
+                    isExtra = o.optBoolean("isExtra", defaultExtra)
                 )
             )
         }

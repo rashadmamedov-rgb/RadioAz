@@ -121,38 +121,14 @@
                 android:textStyle="bold" />
         </FrameLayout>
 
-        <!-- 3-Station Mini Carousel -->
-        <LinearLayout
+        <!-- Swipeable 3-Slot Station Carousel -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvFloatCarousel"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="10dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <include
-                android:id="@+id/miniTilePrev"
-                layout="@layout/item_mini_tile"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1" />
-
-            <include
-                android:id="@+id/miniTileCur"
-                layout="@layout/item_mini_tile"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginHorizontal="2dp"
-                android:layout_weight="1.15" />
-
-            <include
-                android:id="@+id/miniTileNext"
-                layout="@layout/item_mini_tile"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="4dp"
-                android:layout_weight="1" />
-        </LinearLayout>
+            android:clipToPadding="false"
+            android:overScrollMode="never" />
 
         <!-- Media Controls -->
         <LinearLayout
@@ -232,8 +208,8 @@
     <!-- Bottom-Right Resize Handle -->
     <ImageView
         android:id="@+id/floatResizeHandle"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:layout_gravity="bottom|end"
         android:contentDescription="Размер"
         android:padding="2dp"
