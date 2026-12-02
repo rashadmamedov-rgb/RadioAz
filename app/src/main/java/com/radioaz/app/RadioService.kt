@@ -397,12 +397,21 @@ class RadioService : MediaSessionService() {
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 val incomingTitle = mediaMetadata.title?.toString()?.trim()
-                val curStation = currentStations.getOrNull(currentStationIndex)
-                if (!incomingTitle.isNullOrBlank() &&
-                    curStation != null &&
-                    incomingTitle != curStation.name &&
-                    !incomingTitle.startsWith("${curStation.name} •")
-                ) {
+                val curStation = currentStations.getOrNull(currentStationIndex) ?: return
+                if (incomingTitle.isNullOrBlank()) {
+                    if (activeMetadata != MediaMetadata.EMPTY) {
+                        Handler(Looper.getMainLooper()).post {
+                            sessionPlayerListeners.forEach { l ->
+                                try {
+                                    l.onMediaMetadataChanged(activeMetadata)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+                    return
+                }
+                if (incomingTitle != curStation.name && !incomingTitle.startsWith("${curStation.name} •")) {
                     lastLiveTrackTitle = incomingTitle
                     pushStationMetadata(currentStationIndex, null, lastLiveTrackTitle)
                 }
@@ -462,6 +471,22 @@ class RadioService : MediaSessionService() {
         if (currentStations.isNotEmpty()) {
             fetchArtworkAndPush(currentStationIndex)
         }
+
+        val syncPulse = object : Runnable {
+            override fun run() {
+                if (::player.isInitialized && player.isPlaying && activeMetadata != MediaMetadata.EMPTY) {
+                    val curMeta = activeMetadata
+                    sessionPlayerListeners.forEach { l ->
+                        try {
+                            l.onMediaMetadataChanged(curMeta)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                reconnectHandler.postDelayed(this, 2000L)
+            }
+        }
+        reconnectHandler.postDelayed(syncPulse, 2000L)
     }
 
     fun applyCurrentStationVolume() {
