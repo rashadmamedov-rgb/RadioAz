@@ -2,15 +2,17 @@ name: Build RadioAz APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ "**" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -18,17 +20,37 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+          cache: gradle
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Read versionName from Gradle
+        id: ver
+        run: |
+          VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Detected version: $VER"
 
-      - name: Upload APK
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Prepare APK file
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$APK_PATH" "RadioAz-v${{ steps.ver.outputs.version }}.apk"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: RadioAz-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: "RadioAz-v${{ steps.ver.outputs.version }}.apk"
+
+      - name: Publish or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.ver.outputs.version }}"
+          name: "RadioAz v${{ steps.ver.outputs.version }}"
+          body: "Обновление RadioAz v${{ steps.ver.outputs.version }}"
+          files: "RadioAz-v${{ steps.ver.outputs.version }}.apk"
+          make_latest: true
