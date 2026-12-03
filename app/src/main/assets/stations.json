@@ -375,7 +375,7 @@
       "name": "PowerTürk En İyiler",
       "mark": "Enİyi",
       "subtitle": "PowerApp",
-      "audioURL": "https://listen.powerapp.com.tr/powerturkeniyiler/mpeg/icecast.audio",
+      "audioURL": "https://listen.powerapp.com.tr/powerpop/mpeg/icecast.audio?/;stream.mp3",
       "audioKbps": 128,
       "accent": "#F4511E",
       "isExtra": true

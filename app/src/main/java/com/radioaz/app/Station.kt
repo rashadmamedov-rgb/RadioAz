@@ -46,6 +46,16 @@ object StationRepository {
         if (!savedJson.isNullOrBlank()) {
             try {
                 val saved = parseArray(JSONArray(savedJson), defaultExtra = false)
+                var migrated = false
+                for (item in saved) {
+                    if (item.id == "powerturkeniyiler" && item.streamUrl == "https://listen.powerapp.com.tr/powerturkeniyiler/mpeg/icecast.audio") {
+                        item.streamUrl = "https://listen.powerapp.com.tr/powerpop/mpeg/icecast.audio?/;stream.mp3"
+                        migrated = true
+                    }
+                }
+                if (migrated) {
+                    saveStations(context, saved)
+                }
                 // Merge any newly added default extraStations that weren't in an older saved list
                 val existingIds = saved.map { it.id }.toSet()
                 for (def in defaults) {
