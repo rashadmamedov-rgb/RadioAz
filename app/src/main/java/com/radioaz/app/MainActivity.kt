@@ -4,6 +4,9 @@ import android.Manifest
 import android.animation.ValueAnimator
 import android.content.ComponentName
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.database.ContentObserver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -97,6 +100,17 @@ class MainActivity : AppCompatActivity() {
     private var coverSplitTrafficBox: View? = null
     private var tvCoverTrafficLabel: TextView? = null
     private var tvCoverTrafficValue: TextView? = null
+    private var tvUpdateBadge: TextView? = null
+    private var isSyncingVolumeFromSystem = false
+    private var volumeObserver: ContentObserver? = null
+
+    private val volumeChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "android.media.VOLUME_CHANGED_ACTION") {
+                syncVolumeSeekBarFromSystem()
+            }
+        }
+    }
 
     private var locationManager: LocationManager? = null
     private var currentSpeedKmh: Int? = null
@@ -169,7 +183,9 @@ class MainActivity : AppCompatActivity() {
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
         maybeRunFirstLaunchSetup()
-        UpdateChecker.checkForUpdates(this, silentIfUpToDate = true)
+        UpdateChecker.checkForUpdates(this, silentIfUpToDate = true) { info ->
+            applyUpdateBadge(info)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -181,6 +197,9 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         FloatingPanelService.stop(this)
+        registerVolumeListeners()
+        syncVolumeSeekBarFromSystem()
+        UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
         startGpsSpeedUpdates()
@@ -197,6 +216,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        unregisterVolumeListeners()
         stopGpsSpeedUpdates()
         super.onPause()
     }
@@ -260,30 +280,34 @@ class MainActivity : AppCompatActivity() {
             tvWeatherDetails.maxLines = 2
         }
 
-        // Split-screen active tile: push channel mark & ONLINE up, show daily traffic below
+        // Split-screen active tile: push channel mark & ONLINE cleanly up, leave breathing room above daily traffic
         val showSplitTraffic = (rightDashboardBox != null) && !isWideLandscape
         coverSplitTrafficBox?.visibility = if (showSplitTraffic) View.VISIBLE else View.GONE
         val d = resources.displayMetrics.density
         if (showSplitTraffic) {
             coverMarkContainer?.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-            coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (68 * d).toInt())
-            tvCoverMark.textSize = 38f
+            coverMarkContainer?.setPadding(0, (2 * d).toInt(), 0, (74 * d).toInt())
+            tvCoverMark.textSize = 32f
+            tvCoverFm.textSize = 14f
             (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
                 lp.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-                lp.topMargin = (56 * d).toInt()
+                lp.topMargin = (54 * d).toInt()
                 lp.bottomMargin = 0
                 tvCoverOnline.layoutParams = lp
             }
+            tvCoverOnline.textSize = 11f
         } else {
             coverMarkContainer?.gravity = android.view.Gravity.CENTER
             coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
             tvCoverMark.textSize = 52f
+            tvCoverFm.textSize = 18f
             (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
                 lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
                 lp.topMargin = 0
                 lp.bottomMargin = (2 * d).toInt()
                 tvCoverOnline.layoutParams = lp
             }
+            tvCoverOnline.textSize = 14f
         }
 
         updateRightDashboardClockAndTelemetry()
@@ -516,6 +540,11 @@ class MainActivity : AppCompatActivity() {
         coverSplitTrafficBox = findViewById(R.id.coverSplitTrafficBox)
         tvCoverTrafficLabel = findViewById(R.id.tvCoverTrafficLabel)
         tvCoverTrafficValue = findViewById(R.id.tvCoverTrafficValue)
+        tvUpdateBadge = findViewById(R.id.tvUpdateBadge)
+        tvUpdateBadge?.setOnClickListener {
+            val info = UpdateChecker.availableUpdate ?: return@setOnClickListener
+            UpdateChecker.startDownloadAndInstall(this, info)
+        }
 
         coverSplitTrafficBox?.setOnLongClickListener {
             prefs.resetDailyTraffic()
@@ -650,8 +679,14 @@ class MainActivity : AppCompatActivity() {
 
         seekVolume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, progress, 0)
+                if (fromUser && !isSyncingVolumeFromSystem) {
+                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val targetVol = if (seekVolume.max == maxVol) {
+                        progress
+                    } else {
+                        ((progress.toFloat() / seekVolume.max.coerceAtLeast(1)) * maxVol).roundToInt()
+                    }.coerceIn(0, maxVol)
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
                 }
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -1104,5 +1139,70 @@ class MainActivity : AppCompatActivity() {
                 dlg.dismiss()
             }
             .show()
+    }
+
+    private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
+        val badge = tvUpdateBadge ?: return
+        badge.text = "Обновление ${info.versionName}"
+        badge.visibility = View.VISIBLE
+    }
+
+    private fun syncVolumeSeekBarFromSystem() {
+        if (!::seekVolume.isInitialized || !::audioManager.isInitialized) return
+        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+        val mapped = if (seekVolume.max == maxVol) {
+            curVol
+        } else {
+            ((curVol.toFloat() / maxVol) * seekVolume.max).roundToInt().coerceIn(0, seekVolume.max)
+        }
+        if (seekVolume.progress != mapped) {
+            isSyncingVolumeFromSystem = true
+            seekVolume.progress = mapped
+            isSyncingVolumeFromSystem = false
+        }
+    }
+
+    private fun registerVolumeListeners() {
+        try {
+            val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(volumeChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(volumeChangeReceiver, filter)
+            }
+        } catch (_: Exception) {
+        }
+
+        if (volumeObserver == null) {
+            volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    syncVolumeSeekBarFromSystem()
+                }
+            }
+            try {
+                contentResolver.registerContentObserver(
+                    Settings.System.CONTENT_URI,
+                    true,
+                    volumeObserver!!
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun unregisterVolumeListeners() {
+        try {
+            unregisterReceiver(volumeChangeReceiver)
+        } catch (_: Exception) {
+        }
+        volumeObserver?.let { obs ->
+            try {
+                contentResolver.unregisterContentObserver(obs)
+            } catch (_: Exception) {
+            }
+        }
+        volumeObserver = null
     }
 }

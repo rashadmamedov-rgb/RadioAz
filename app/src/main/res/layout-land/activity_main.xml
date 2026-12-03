@@ -27,6 +27,24 @@
         app:layout_constraintStart_toEndOf="@id/topLogoWave"
         app:layout_constraintTop_toTopOf="@id/topLogoWave" />
 
+    <TextView
+        android:id="@+id/tvUpdateBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_glass_card"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:text="Обновление"
+        android:textColor="#76FF03"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="@id/topLogoWave"
+        app:layout_constraintTop_toBottomOf="@id/topLogoWave" />
+
     <ImageButton
         android:id="@+id/btnSettings"
         android:layout_width="42dp"
@@ -222,13 +240,13 @@
             android:id="@+id/dashTrafficCard"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="10dp"
-            android:layout_weight="1.05"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1.22"
             android:background="@drawable/bg_glass_card"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingHorizontal="18dp"
-            android:paddingVertical="10dp">
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
 
             <TextView
                 android:id="@+id/tvDashTrafficDayLabel"
@@ -236,31 +254,31 @@
                 android:layout_height="wrap_content"
                 android:text="ТРАФИК ЗА ДЕНЬ"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvDashTrafficDayValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="0.0 МБ"
                 android:textColor="@color/text_primary"
-                android:textSize="34sp"
+                android:textSize="28sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvDashTrafficMonthValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="За месяц: 0.0 МБ"
                 android:textColor="@color/text_secondary"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
