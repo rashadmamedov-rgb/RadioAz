@@ -5,12 +5,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_gradient"
-    android:padding="16dp">
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="8dp">
 
     <com.radioaz.app.AzWaveView
         android:id="@+id/topLogoWave"
-        android:layout_width="32dp"
-        android:layout_height="24dp"
+        android:layout_width="26dp"
+        android:layout_height="20dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -18,10 +19,10 @@
         android:id="@+id/tvAppName"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:text="@string/app_name"
         android:textColor="@color/text_primary"
-        android:textSize="20sp"
+        android:textSize="17sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="@id/topLogoWave"
         app:layout_constraintStart_toEndOf="@id/topLogoWave"
@@ -35,11 +36,11 @@
         android:background="@drawable/bg_glass_card"
         android:ellipsize="end"
         android:maxLines="1"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="4dp"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="2dp"
         android:text="Обновление"
         android:textColor="#76FF03"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         android:visibility="gone"
         app:layout_constraintStart_toStartOf="@id/topLogoWave"
@@ -47,26 +48,36 @@
 
     <ImageButton
         android:id="@+id/btnSettings"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Настройки"
         android:src="@drawable/ic_settings"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <ImageButton
+        android:id="@+id/btnEq"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="6dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Эквалайзер"
+        android:src="@drawable/ic_eq"
+        app:layout_constraintEnd_toStartOf="@id/btnSettings"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <LinearLayout
         android:id="@+id/weatherWidgetBox"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="8dp"
         android:background="@drawable/bg_glass_card"
         android:gravity="center_vertical"
-        android:minHeight="72dp"
         android:orientation="vertical"
-        android:paddingHorizontal="18dp"
-        android:paddingVertical="8dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="5dp"
         android:visibility="gone"
         app:layout_constraintEnd_toStartOf="@id/btnEq"
         app:layout_constraintStart_toEndOf="@id/tvAppName"
@@ -80,40 +91,29 @@
             android:maxLines="1"
             android:text="Баку • Ср, 2 дек 12:05"
             android:textColor="@color/text_primary"
-            android:textSize="26sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvWeatherDetails"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
-            android:maxLines="2"
+            android:maxLines="1"
             android:text="☀️ +6°C, ощущается +4°C, пасмурно, ветер 18 км/ч"
             android:textColor="@color/text_secondary"
-            android:textSize="19sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <ImageButton
-        android:id="@+id/btnEq"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
-        android:layout_marginEnd="10dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Эквалайзер"
-        android:src="@drawable/ic_eq"
-        app:layout_constraintEnd_toStartOf="@id/btnSettings"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <ImageButton
         android:id="@+id/btnSlot1"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginTop="12dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="6dp"
         android:background="@drawable/bg_slot_btn"
         android:contentDescription="Ярлык 1"
-        android:padding="10dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_add"
         app:layout_constraintEnd_toEndOf="@id/btnSettings"
@@ -121,230 +121,85 @@
 
     <ImageButton
         android:id="@+id/btnSlot2"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginTop="10dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="6dp"
         android:background="@drawable/bg_slot_btn"
         android:contentDescription="Ярлык 2"
-        android:padding="10dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_add"
         app:layout_constraintEnd_toEndOf="@id/btnSettings"
         app:layout_constraintTop_toBottomOf="@id/btnSlot1" />
 
-    <!-- Right-side Fullscreen Telemetry & Data Usage Panel, hidden in Split-Screen -->
     <LinearLayout
         android:id="@+id/rightDashboardBox"
-        android:layout_width="380dp"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="14dp"
-        android:layout_marginBottom="10dp"
         android:orientation="vertical"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/stationsHeader"
         app:layout_constraintEnd_toStartOf="@id/btnSlot1"
         app:layout_constraintTop_toBottomOf="@id/weatherWidgetBox">
 
-        <!-- Top Glass Card: Enlarged GPS Speed (2x+) & Compass Course -->
         <LinearLayout
             android:id="@+id/dashSpeedCourseCard"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1.15"
-            android:background="@drawable/bg_glass_card"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1.15"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvDashSpeedValue"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="—"
-                    android:textColor="@color/text_primary"
-                    android:textSize="72sp"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvDashSpeedUnit"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="км/ч"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvDashGpsHint"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="GPS"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <View
-                android:layout_width="1dp"
-                android:layout_height="56dp"
-                android:layout_marginHorizontal="10dp"
-                android:background="@color/glass_card_border" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="0.95"
-                android:gravity="center_vertical"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/tvDashCourseLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="КУРС"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvDashCourseValue"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="—"
-                    android:textColor="@color/text_primary"
-                    android:textSize="40sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView android:id="@+id/tvDashSpeedValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" />
+            <TextView android:id="@+id/tvDashSpeedUnit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="км/ч" />
+            <TextView android:id="@+id/tvDashGpsHint" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GPS" />
+            <TextView android:id="@+id/tvDashCourseLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="КУРС" />
+            <TextView android:id="@+id/tvDashCourseValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" />
         </LinearLayout>
 
-        <!-- Middle Glass Card: Daily & Monthly Internet Traffic Usage -->
         <LinearLayout
             android:id="@+id/dashTrafficCard"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="8dp"
-            android:layout_weight="1.22"
-            android:background="@drawable/bg_glass_card"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="8dp">
-
-            <TextView
-                android:id="@+id/tvDashTrafficDayLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="ТРАФИК ЗА ДЕНЬ"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvDashTrafficDayValue"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="0.0 МБ"
-                android:textColor="@color/text_primary"
-                android:textSize="28sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvDashTrafficMonthValue"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="За месяц: 0.0 МБ"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:id="@+id/tvDashTrafficDayLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ТРАФИК ЗА ДЕНЬ" />
+            <TextView android:id="@+id/tvDashTrafficDayValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0.0 МБ" />
+            <TextView android:id="@+id/tvDashTrafficMonthValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="За месяц: 0.0 МБ" />
         </LinearLayout>
 
-        <!-- Bottom Glass Card: Network Type, Stream Status & Bitrate -->
         <LinearLayout
             android:id="@+id/dashNetworkCard"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="10dp"
-            android:layout_weight="0.85"
-            android:background="@drawable/bg_glass_card"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingHorizontal="18dp"
-            android:paddingVertical="10dp">
-
-            <TextView
-                android:id="@+id/tvDashNetStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Сеть: Wi-Fi • Стабильно"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvDashBitrateStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Поток: 128 кбит/с"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:id="@+id/tvDashNetStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Сеть" />
+            <TextView android:id="@+id/tvDashBitrateStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Поток" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Symmetric Landscape Player -->
     <LinearLayout
         android:id="@+id/playerContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginEnd="14dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="8dp"
+        android:paddingHorizontal="4dp"
         app:layout_constraintBottom_toTopOf="@id/stationsHeader"
-        app:layout_constraintEnd_toStartOf="@id/rightDashboardBox"
+        app:layout_constraintEnd_toStartOf="@id/btnSlot1"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/weatherWidgetBox">
 
         <FrameLayout
             android:id="@+id/coverBox"
-            android:layout_width="206dp"
-            android:layout_height="206dp"
-            android:layout_marginEnd="24dp"
-            android:padding="14dp">
+            android:layout_width="118dp"
+            android:layout_height="118dp"
+            android:layout_marginEnd="14dp"
+            android:padding="8dp">
 
             <ImageView
                 android:id="@+id/ivCoverLogo"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_marginBottom="22dp"
+                android:layout_marginBottom="16dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -354,7 +209,7 @@
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingBottom="18dp">
+                android:paddingBottom="12dp">
 
                 <TextView
                     android:id="@+id/tvCoverMark"
@@ -362,17 +217,17 @@
                     android:layout_height="wrap_content"
                     android:text="107"
                     android:textColor="#FFFFFF"
-                    android:textSize="52sp"
+                    android:textSize="32sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvCoverFm"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="0.25"
+                    android:letterSpacing="0.2"
                     android:text="FM"
                     android:textColor="#E2E8F0"
-                    android:textSize="18sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -381,46 +236,20 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="2dp"
-                android:letterSpacing="0.14"
+                android:letterSpacing="0.1"
                 android:text="ONLINE"
                 android:textColor="@color/online_lime"
-                android:textSize="14sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
-            <!-- Split-screen only: daily traffic counter inside active tile -->
             <LinearLayout
                 android:id="@+id/coverSplitTrafficBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="2dp"
-                android:background="@drawable/bg_glass_card"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="6dp"
                 android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/tvCoverTrafficLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="За день"
-                    android:textColor="#E2E8F0"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvCoverTrafficValue"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="0.0 МБ"
-                    android:textColor="#FFFFFF"
-                    android:textSize="26sp"
-                    android:textStyle="bold" />
+                <TextView android:id="@+id/tvCoverTrafficLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/tvCoverTrafficValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
             </LinearLayout>
         </FrameLayout>
 
@@ -438,84 +267,95 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_vertical"
-                android:gravity="start"
                 android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tvStationTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Real FM 107"
-                android:textColor="@color/text_primary"
-                android:textSize="30sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvTrackTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Azərbaycan radiosu"
-                android:textColor="@color/text_secondary"
-                android:textSize="16sp" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/btnPrev"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:background="@drawable/bg_circle_btn"
-                    android:contentDescription="Предыдущая"
-                    android:src="@drawable/ic_prev" />
-
-                <ImageButton
-                    android:id="@+id/btnPlayPause"
-                    android:layout_width="76dp"
-                    android:layout_height="76dp"
-                    android:layout_marginHorizontal="18dp"
-                    android:background="@drawable/bg_play_btn"
-                    android:contentDescription="Пауза"
-                    android:src="@drawable/ic_pause" />
-
-                <ImageButton
-                    android:id="@+id/btnNext"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:background="@drawable/bg_circle_btn"
-                    android:contentDescription="Следующая"
-                    android:src="@drawable/ic_next" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:layout_marginEnd="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:src="@drawable/ic_volume" />
-
-                <SeekBar
-                    android:id="@+id/seekVolume"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:layout_weight="1" />
-            </LinearLayout>
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvStationTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Real FM 107"
+                            android:textColor="@color/text_primary"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvTrackTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Azərbaycan radiosu"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageButton
+                            android:id="@+id/btnPrev"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_circle_btn"
+                            android:contentDescription="Предыдущая"
+                            android:src="@drawable/ic_prev" />
+
+                        <ImageButton
+                            android:id="@+id/btnPlayPause"
+                            android:layout_width="54dp"
+                            android:layout_height="54dp"
+                            android:layout_marginHorizontal="10dp"
+                            android:background="@drawable/bg_play_btn"
+                            android:contentDescription="Пауза"
+                            android:src="@drawable/ic_pause" />
+
+                        <ImageButton
+                            android:id="@+id/btnNext"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_circle_btn"
+                            android:contentDescription="Следующая"
+                            android:src="@drawable/ic_next" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:src="@drawable/ic_volume" />
+
+                    <SeekBar
+                        android:id="@+id/seekVolume"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
     </LinearLayout>
@@ -524,7 +364,7 @@
         android:id="@+id/stationsHeader"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="4dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         app:layout_constraintBottom_toTopOf="@id/rvStations"
@@ -536,55 +376,55 @@
             android:layout_height="wrap_content"
             android:text="Радиостанции"
             android:textColor="@color/text_primary"
-            android:textSize="16sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvStationCount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:text="33"
             android:textColor="@color/text_secondary"
-            android:textSize="15sp" />
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/btnToggleExtra"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="8dp"
             android:background="@drawable/bg_slot_btn"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
             android:text="+ Доп. каналы"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnFilterFavorites"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_slot_btn"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
             android:text="★ Избранные"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnAddCurrentFav"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_slot_btn"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
             android:text="☆ В избр."
             android:textColor="@color/accent_blue"
-            android:textSize="13sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <View
@@ -597,19 +437,19 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:drawableStart="@drawable/ic_edit"
-            android:drawablePadding="6dp"
+            android:drawablePadding="4dp"
             android:gravity="center_vertical"
             android:paddingVertical="2dp"
-            android:paddingStart="8dp"
+            android:paddingStart="6dp"
             android:text="Изменить"
             android:textColor="@color/text_secondary"
-            android:textSize="15sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvStations"
         android:layout_width="0dp"
-        android:layout_height="134dp"
+        android:layout_height="100dp"
         android:clipToPadding="false"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
