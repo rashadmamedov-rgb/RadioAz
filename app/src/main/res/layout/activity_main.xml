@@ -43,7 +43,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:layout_marginEnd="8dp"
-        android:background="@drawable/bg_slot_btn"
+        android:background="@drawable/bg_glass_card"
         android:minHeight="84dp"
         android:gravity="center_vertical"
         android:orientation="vertical"

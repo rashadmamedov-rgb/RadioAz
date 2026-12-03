@@ -87,11 +87,16 @@ class MainActivity : AppCompatActivity() {
     private var tvDashGpsHint: TextView? = null
     private var tvDashCourseLabel: TextView? = null
     private var tvDashCourseValue: TextView? = null
-    private var tvDashTripLabel: TextView? = null
-    private var tvDashTripTimer: TextView? = null
-    private var tvDashAirTimer: TextView? = null
+    private var tvDashTrafficDayLabel: TextView? = null
+    private var tvDashTrafficDayValue: TextView? = null
+    private var tvDashTrafficMonthValue: TextView? = null
     private var tvDashNetStatus: TextView? = null
     private var tvDashBitrateStatus: TextView? = null
+    private var playerEqWave: PlayerEqWaveView? = null
+    private var coverMarkContainer: LinearLayout? = null
+    private var coverSplitTrafficBox: View? = null
+    private var tvCoverTrafficLabel: TextView? = null
+    private var tvCoverTrafficValue: TextView? = null
 
     private var locationManager: LocationManager? = null
     private var currentSpeedKmh: Int? = null
@@ -164,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
         maybeRunFirstLaunchSetup()
+        UpdateChecker.checkForUpdates(this, silentIfUpToDate = true)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -242,6 +248,44 @@ class MainActivity : AppCompatActivity() {
         val isWideLandscape = isCarMode && rightDashboardBox != null && screenWidthDp >= 720
         rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
         weatherWidgetBox.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
+
+        // Weather font sizing: larger on fullscreen, 2-line readable on split-screen
+        if (isWideLandscape) {
+            tvWeatherLocationDate.textSize = 27f
+            tvWeatherDetails.textSize = 20f
+            tvWeatherDetails.maxLines = 1
+        } else {
+            tvWeatherLocationDate.textSize = 22f
+            tvWeatherDetails.textSize = 17f
+            tvWeatherDetails.maxLines = 2
+        }
+
+        // Split-screen active tile: push channel mark & ONLINE up, show daily traffic below
+        val showSplitTraffic = (rightDashboardBox != null) && !isWideLandscape
+        coverSplitTrafficBox?.visibility = if (showSplitTraffic) View.VISIBLE else View.GONE
+        val d = resources.displayMetrics.density
+        if (showSplitTraffic) {
+            coverMarkContainer?.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (68 * d).toInt())
+            tvCoverMark.textSize = 38f
+            (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                lp.topMargin = (56 * d).toInt()
+                lp.bottomMargin = 0
+                tvCoverOnline.layoutParams = lp
+            }
+        } else {
+            coverMarkContainer?.gravity = android.view.Gravity.CENTER
+            coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
+            tvCoverMark.textSize = 52f
+            (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+                lp.topMargin = 0
+                lp.bottomMargin = (2 * d).toInt()
+                tvCoverOnline.layoutParams = lp
+            }
+        }
+
         updateRightDashboardClockAndTelemetry()
     }
 
@@ -307,20 +351,59 @@ class MainActivity : AppCompatActivity() {
         }
         tvDashCourseValue?.text = formatCourseDir(currentBearingDeg, lang)
 
-        val tripElapsedMs = System.currentTimeMillis() - sessionStartMs
-        tvDashTripLabel?.text = when (lang) {
-            "az" -> "YOL VAXTI"
-            "en" -> "TRIP TIME"
-            else -> "ВРЕМЯ В ПОЕЗДКЕ"
+        RadioService.instance?.flushTrafficUsage()
+        val dayBytes = prefs.getDailyTrafficBytes()
+        val monthBytes = prefs.getMonthlyTrafficBytes()
+
+        fun fmtTraffic(bytes: Long): String {
+            val mb = bytes / (1024.0 * 1024.0)
+            return if (mb >= 1024.0) {
+                String.format(java.util.Locale.US, "%.2f ГБ", mb / 1024.0)
+            } else {
+                String.format(java.util.Locale.US, "%.1f МБ", mb)
+            }
         }
-        tvDashTripTimer?.text = formatHms(tripElapsedMs)
-        tvDashAirTimer?.text = when (lang) {
-            "az" -> "Efirdə: ${formatHms(airTimeMs)}"
-            "en" -> "On air: ${formatHms(airTimeMs)}"
-            else -> "В эфире: ${formatHms(airTimeMs)}"
+
+        tvDashTrafficDayLabel?.text = when (lang) {
+            "az" -> "GÜNLÜK TRAFİK"
+            "en" -> "DAILY TRAFFIC"
+            else -> "ТРАФИК ЗА ДЕНЬ"
+        }
+        val dayStr = fmtTraffic(dayBytes)
+        tvDashTrafficDayValue?.text = dayStr
+        tvCoverTrafficValue?.text = dayStr
+        tvCoverTrafficLabel?.text = when (lang) {
+            "az" -> "Günlük"
+            "en" -> "Today"
+            else -> "За день"
+        }
+        tvDashTrafficMonthValue?.text = when (lang) {
+            "az" -> "Ay ərzində: ${fmtTraffic(monthBytes)}"
+            "en" -> "This month: ${fmtTraffic(monthBytes)}"
+            else -> "За месяц: ${fmtTraffic(monthBytes)}"
         }
 
         val netName = currentNetworkLabel(lang)
+        val stateLabel = if (RadioService.isBufferingNow) {
+            when (lang) {
+                "az" -> "Buferləmə"
+                "en" -> "Buffering"
+                else -> "Буферизация"
+            }
+        } else {
+            when (lang) {
+                "az" -> "Sabit"
+                "en" -> "Stable"
+                else -> "Стабильно"
+            }
+        }
+        tvDashNetStatus?.text = when (lang) {
+            "az" -> "Şəbəkə: $netName • $stateLabel"
+            "en" -> "Network: $netName • $stateLabel"
+            else -> "Сеть: $netName • $stateLabel"
+        }
+
+        val br = RadioService.currentBitrateKbps.takeIf { it > 0 } ?: 128
         val saveLabel = if (prefs.mobileDataMode == 1) {
             when (lang) {
                 "az" -> " • Qənaət"
@@ -328,17 +411,10 @@ class MainActivity : AppCompatActivity() {
                 else -> " • Эконом"
             }
         } else ""
-        tvDashNetStatus?.text = when (lang) {
-            "az" -> "Şəbəkə: $netName$saveLabel"
-            "en" -> "Network: $netName$saveLabel"
-            else -> "Сеть: $netName$saveLabel"
-        }
-
-        val br = RadioService.currentBitrateKbps.takeIf { it > 0 } ?: 128
         tvDashBitrateStatus?.text = when (lang) {
-            "az" -> "Yayım: $br kbit/s"
-            "en" -> "Stream: $br kbps"
-            else -> "Поток: $br кбит/с"
+            "az" -> "Yayım: $br kbit/s$saveLabel"
+            "en" -> "Stream: $br kbps$saveLabel"
+            else -> "Поток: $br кбит/с$saveLabel"
         }
     }
 
@@ -423,11 +499,30 @@ class MainActivity : AppCompatActivity() {
         tvDashGpsHint = findViewById(R.id.tvDashGpsHint)
         tvDashCourseLabel = findViewById(R.id.tvDashCourseLabel)
         tvDashCourseValue = findViewById(R.id.tvDashCourseValue)
-        tvDashTripLabel = findViewById(R.id.tvDashTripLabel)
-        tvDashTripTimer = findViewById(R.id.tvDashTripTimer)
-        tvDashAirTimer = findViewById(R.id.tvDashAirTimer)
+        tvDashTrafficDayLabel = findViewById(R.id.tvDashTrafficDayLabel)
+        tvDashTrafficDayValue = findViewById(R.id.tvDashTrafficDayValue)
+        tvDashTrafficMonthValue = findViewById(R.id.tvDashTrafficMonthValue)
+
+        findViewById<View>(R.id.dashTrafficCard)?.setOnLongClickListener {
+            prefs.resetDailyTraffic()
+            updateRightDashboardClockAndTelemetry()
+            Toast.makeText(this, "Дневной счётчик трафика обнулён", Toast.LENGTH_SHORT).show()
+            true
+        }
         tvDashNetStatus = findViewById(R.id.tvDashNetStatus)
         tvDashBitrateStatus = findViewById(R.id.tvDashBitrateStatus)
+        playerEqWave = findViewById(R.id.playerEqWave)
+        coverMarkContainer = findViewById(R.id.coverMarkContainer)
+        coverSplitTrafficBox = findViewById(R.id.coverSplitTrafficBox)
+        tvCoverTrafficLabel = findViewById(R.id.tvCoverTrafficLabel)
+        tvCoverTrafficValue = findViewById(R.id.tvCoverTrafficValue)
+
+        coverSplitTrafficBox?.setOnLongClickListener {
+            prefs.resetDailyTraffic()
+            updateRightDashboardClockAndTelemetry()
+            Toast.makeText(this, "Дневной счётчик трафика обнулён", Toast.LENGTH_SHORT).show()
+            true
+        }
 
         weatherWidgetBox.setOnClickListener { showWeatherDialog() }
 
@@ -841,6 +936,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePlayingState(playing: Boolean) {
         topLogoWave.setAnimating(playing)
+        playerEqWave?.setAnimating(playing)
         stationAdapter.isPlaying = playing
         btnPlayPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         tvCoverOnline.text = if (playing) "ONLINE" else "PAUSED"
@@ -858,6 +954,7 @@ class MainActivity : AppCompatActivity() {
         centerStationInCarousel(index, instant = instantScroll)
         refreshGroupButtonsUi()
         applyAmbientBackground(accentInt, animate = true)
+        playerEqWave?.setAccentColor(accentInt)
         updateRightDashboardClockAndTelemetry()
 
         tvStationTitle.text = station.name

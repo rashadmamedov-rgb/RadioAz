@@ -164,4 +164,59 @@ class Prefs(context: Context) {
         val locales = LocaleListCompat.forLanguageTags(languageCode)
         AppCompatDelegate.setApplicationLocales(locales)
     }
+
+    private fun currentDayKey(): Int {
+        val cal = java.util.Calendar.getInstance()
+        return cal.get(java.util.Calendar.YEAR) * 10000 +
+            (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+    }
+
+    private fun currentMonthKey(): Int {
+        val cal = java.util.Calendar.getInstance()
+        return cal.get(java.util.Calendar.YEAR) * 100 + (cal.get(java.util.Calendar.MONTH) + 1)
+    }
+
+    private fun ensureTrafficPeriodsCurrent() {
+        val dayKey = currentDayKey()
+        val monthKey = currentMonthKey()
+        val savedDay = sp.getInt("traffic_day_key", dayKey)
+        val savedMonth = sp.getInt("traffic_month_key", monthKey)
+        val editor = sp.edit()
+        if (savedDay != dayKey) {
+            editor.putInt("traffic_day_key", dayKey)
+            editor.putLong("traffic_day_bytes", 0L)
+        }
+        if (savedMonth != monthKey) {
+            editor.putInt("traffic_month_key", monthKey)
+            editor.putLong("traffic_month_bytes", 0L)
+        }
+        editor.apply()
+    }
+
+    fun getDailyTrafficBytes(): Long {
+        ensureTrafficPeriodsCurrent()
+        return sp.getLong("traffic_day_bytes", 0L).coerceAtLeast(0L)
+    }
+
+    fun getMonthlyTrafficBytes(): Long {
+        ensureTrafficPeriodsCurrent()
+        return sp.getLong("traffic_month_bytes", 0L).coerceAtLeast(0L)
+    }
+
+    fun addTrafficBytes(deltaBytes: Long) {
+        if (deltaBytes <= 0L) return
+        ensureTrafficPeriodsCurrent()
+        val nextDay = (sp.getLong("traffic_day_bytes", 0L) + deltaBytes).coerceAtLeast(0L)
+        val nextMonth = (sp.getLong("traffic_month_bytes", 0L) + deltaBytes).coerceAtLeast(0L)
+        sp.edit()
+            .putLong("traffic_day_bytes", nextDay)
+            .putLong("traffic_month_bytes", nextMonth)
+            .apply()
+    }
+
+    fun resetDailyTraffic() {
+        ensureTrafficPeriodsCurrent()
+        sp.edit().putLong("traffic_day_bytes", 0L).apply()
+    }
 }

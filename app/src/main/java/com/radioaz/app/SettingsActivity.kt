@@ -297,6 +297,9 @@ class SettingsActivity : AppCompatActivity() {
                 .show()
         }
 
+        findViewById<TextView>(R.id.tvNowBitrate)?.setOnClickListener {
+            UpdateChecker.checkForUpdates(this, silentIfUpToDate = false)
+        }
         btnClose.setOnClickListener { finish() }
     }
 

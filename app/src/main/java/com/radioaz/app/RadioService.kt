@@ -1,6 +1,7 @@
 package com.radioaz.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -47,6 +48,7 @@ class RadioService : MediaSessionService() {
     private val reconnectHandler = Handler(Looper.getMainLooper())
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var lastLiveTrackTitle: String? = null
+    private var lastTrafficTickMs: Long = 0L
     private val artworkBytesCache = mutableMapOf<String, ByteArray>()
 
     @Volatile
@@ -61,6 +63,7 @@ class RadioService : MediaSessionService() {
         var currentStationName: String = "106.3 FM"
         var currentStationIndex: Int = 0
         var isPlayingNow: Boolean = false
+        var isBufferingNow: Boolean = false
         var currentStations: List<Station> = emptyList()
 
         private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
@@ -280,6 +283,8 @@ class RadioService : MediaSessionService() {
         val art = artworkBytes ?: generateFallbackArtworkBytes(station)
         return MediaMetadata.Builder()
             .setTitle(displayTitle)
+            .setDisplayTitle(displayTitle)
+            .setSubtitle(displayArtist)
             .setArtist(displayArtist)
             .setAlbumTitle(station.name)
             .setStation(station.name)
@@ -295,6 +300,18 @@ class RadioService : MediaSessionService() {
 
         if (index == currentStationIndex) {
             activeMetadata = meta
+            val displayTitle = meta.title?.toString() ?: station.name
+            val displayArtist = meta.artist?.toString() ?: station.subtitle
+            try {
+                val intent = Intent("com.android.music.metachanged").apply {
+                    putExtra("track", displayTitle)
+                    putExtra("artist", displayArtist)
+                    putExtra("album", station.name)
+                    putExtra("playing", isPlayingNow)
+                }
+                sendBroadcast(intent)
+            } catch (_: Exception) {
+            }
             Handler(Looper.getMainLooper()).post {
                 sessionPlayerListeners.forEach { l ->
                     try {
@@ -373,6 +390,11 @@ class RadioService : MediaSessionService() {
                 initAudioEffects(audioSessionId)
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBufferingNow = playbackState == Player.STATE_BUFFERING
+                notifyListeners()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 isPlayingNow = isPlaying
                 if (isPlaying) {
@@ -434,7 +456,8 @@ class RadioService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                reconnectHandler.removeCallbacksAndMessages(null)
+                flushTrafficUsage()
+        reconnectHandler.removeCallbacksAndMessages(null)
                 reconnectHandler.postDelayed({
                     if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
                         player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
@@ -473,25 +496,33 @@ class RadioService : MediaSessionService() {
         }
 
         mediaSession = MediaSession.Builder(this, sessionPlayer).build()
+        lastTrafficTickMs = System.currentTimeMillis()
+        val trafficTick = object : Runnable {
+            override fun run() {
+                flushTrafficUsage()
+                reconnectHandler.postDelayed(this, 1000L)
+            }
+        }
+        reconnectHandler.postDelayed(trafficTick, 1000L)
         if (currentStations.isNotEmpty()) {
             fetchArtworkAndPush(currentStationIndex)
         }
 
-        val syncPulse = object : Runnable {
-            override fun run() {
-                if (::player.isInitialized && player.isPlaying && activeMetadata != MediaMetadata.EMPTY) {
-                    val curMeta = activeMetadata
-                    sessionPlayerListeners.forEach { l ->
-                        try {
-                            l.onMediaMetadataChanged(curMeta)
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-                reconnectHandler.postDelayed(this, 2000L)
+
+    }
+
+
+    fun flushTrafficUsage() {
+        val now = System.currentTimeMillis()
+        if (lastTrafficTickMs > 0L && ::player.isInitialized && player.isPlaying) {
+            val elapsedMs = (now - lastTrafficTickMs).coerceIn(0L, 10_000L)
+            val kbps = currentBitrateKbps.takeIf { it > 0 } ?: 128
+            val bytes = (kbps.toLong() * 1000L * elapsedMs) / 8000L
+            if (bytes > 0L) {
+                prefs.addTrafficBytes(bytes)
             }
         }
-        reconnectHandler.postDelayed(syncPulse, 1000L)
+        lastTrafficTickMs = now
     }
 
     fun applyCurrentStationVolume() {

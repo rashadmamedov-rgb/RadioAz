@@ -43,7 +43,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="14dp"
         android:layout_marginEnd="10dp"
-        android:background="@drawable/bg_slot_btn"
+        android:background="@drawable/bg_glass_card"
         android:gravity="center_vertical"
         android:minHeight="72dp"
         android:orientation="vertical"
@@ -62,7 +62,7 @@
             android:maxLines="1"
             android:text="Баку • Ср, 2 дек 12:05"
             android:textColor="@color/text_primary"
-            android:textSize="24sp"
+            android:textSize="26sp"
             android:textStyle="bold" />
 
         <TextView
@@ -71,10 +71,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:text="☀️ +6°C, ощущается +4°C, пасмурно, ветер 18 км/ч"
             android:textColor="@color/text_secondary"
-            android:textSize="17sp" />
+            android:textSize="19sp" />
     </LinearLayout>
 
     <ImageButton
@@ -114,10 +114,10 @@
         app:layout_constraintEnd_toEndOf="@id/btnSettings"
         app:layout_constraintTop_toBottomOf="@id/btnSlot1" />
 
-    <!-- Right-side Fullscreen Road & Trip Telemetry Panel, hidden in Split-Screen -->
+    <!-- Right-side Fullscreen Telemetry & Data Usage Panel, hidden in Split-Screen -->
     <LinearLayout
         android:id="@+id/rightDashboardBox"
-        android:layout_width="370dp"
+        android:layout_width="380dp"
         android:layout_height="0dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="14dp"
@@ -128,17 +128,17 @@
         app:layout_constraintEnd_toStartOf="@id/btnSlot1"
         app:layout_constraintTop_toBottomOf="@id/weatherWidgetBox">
 
-        <!-- Top Telemetry Card: Live GPS Speed + Compass Direction -->
+        <!-- Top Glass Card: Enlarged GPS Speed (2x+) & Compass Course -->
         <LinearLayout
             android:id="@+id/dashSpeedCourseCard"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1.05"
-            android:background="@drawable/bg_slot_btn"
+            android:layout_weight="1.15"
+            android:background="@drawable/bg_glass_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="18dp"
-            android:paddingVertical="10dp">
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -153,13 +153,13 @@
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:textColor="@color/text_primary"
-                    android:textSize="36sp"
+                    android:textSize="72sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
                     android:orientation="vertical">
 
                     <TextView
@@ -168,7 +168,7 @@
                         android:layout_height="wrap_content"
                         android:text="км/ч"
                         android:textColor="@color/text_secondary"
-                        android:textSize="14sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -177,20 +177,20 @@
                         android:layout_height="wrap_content"
                         android:text="GPS"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
             <View
                 android:layout_width="1dp"
-                android:layout_height="40dp"
-                android:layout_marginHorizontal="14dp"
-                android:background="@color/divider_color" />
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="10dp"
+                android:background="@color/glass_card_border" />
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="0.85"
+                android:layout_weight="0.95"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
 
@@ -200,7 +200,7 @@
                     android:layout_height="wrap_content"
                     android:text="КУРС"
                     android:textColor="@color/text_secondary"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -212,65 +212,66 @@
                     android:maxLines="1"
                     android:text="—"
                     android:textColor="@color/text_primary"
-                    android:textSize="22sp"
+                    android:textSize="40sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Middle Telemetry Card: Trip Timer (Total & Air Time) -->
+        <!-- Middle Glass Card: Daily & Monthly Internet Traffic Usage -->
         <LinearLayout
-            android:id="@+id/dashTripCard"
+            android:id="@+id/dashTrafficCard"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="10dp"
-            android:layout_weight="0.95"
-            android:background="@drawable/bg_slot_btn"
+            android:layout_weight="1.05"
+            android:background="@drawable/bg_glass_card"
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingHorizontal="18dp"
             android:paddingVertical="10dp">
 
             <TextView
-                android:id="@+id/tvDashTripLabel"
+                android:id="@+id/tvDashTrafficDayLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="ВРЕМЯ В ПОЕЗДКЕ"
+                android:text="ТРАФИК ЗА ДЕНЬ"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvDashTripTimer"
+                android:id="@+id/tvDashTrafficDayValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="00:00:00"
+                android:text="0.0 МБ"
                 android:textColor="@color/text_primary"
-                android:textSize="24sp"
+                android:textSize="34sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvDashAirTimer"
+                android:id="@+id/tvDashTrafficMonthValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="В эфире: 00:00:00"
+                android:text="За месяц: 0.0 МБ"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Bottom Telemetry Card: Network Status & Stream Bitrate -->
+        <!-- Bottom Glass Card: Network Type, Stream Status & Bitrate -->
         <LinearLayout
             android:id="@+id/dashNetworkCard"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="10dp"
-            android:layout_weight="0.9"
-            android:background="@drawable/bg_slot_btn"
+            android:layout_weight="0.85"
+            android:background="@drawable/bg_glass_card"
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingHorizontal="18dp"
@@ -282,21 +283,21 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Сеть: Wi-Fi"
+                android:text="Сеть: Wi-Fi • Стабильно"
                 android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvDashBitrateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Поток: 128 кбит/с • Полное качество"
+                android:text="Поток: 128 кбит/с"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -318,7 +319,7 @@
             android:id="@+id/coverBox"
             android:layout_width="206dp"
             android:layout_height="206dp"
-            android:layout_marginEnd="28dp"
+            android:layout_marginEnd="24dp"
             android:padding="14dp">
 
             <ImageView
@@ -330,6 +331,7 @@
                 android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/coverMarkContainer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
@@ -367,14 +369,59 @@
                 android:textColor="@color/online_lime"
                 android:textSize="14sp"
                 android:textStyle="bold" />
+
+            <!-- Split-screen only: daily traffic counter inside active tile -->
+            <LinearLayout
+                android:id="@+id/coverSplitTrafficBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="2dp"
+                android:background="@drawable/bg_glass_card"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvCoverTrafficLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="За день"
+                    android:textColor="#E2E8F0"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCoverTrafficValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="0.0 МБ"
+                    android:textColor="#FFFFFF"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </FrameLayout>
 
-        <LinearLayout
+        <FrameLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="start"
-            android:orientation="vertical">
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <com.radioaz.app.PlayerEqWaveView
+                android:id="@+id/playerEqWave"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:gravity="start"
+                android:orientation="vertical">
 
             <TextView
                 android:id="@+id/tvStationTitle"
@@ -451,7 +498,8 @@
                     android:layout_marginStart="10dp"
                     android:layout_weight="1" />
             </LinearLayout>
-        </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <LinearLayout

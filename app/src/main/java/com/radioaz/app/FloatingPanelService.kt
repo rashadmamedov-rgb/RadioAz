@@ -226,17 +226,27 @@ class FloatingPanelService : Service() {
         val snapHelper = LinearSnapHelper()
         snapHelper.attachToRecyclerView(rv)
 
+        var lastRvWidth = 0
         val updateSidePadding = {
             val w = rv.width
-            val slotW = ((w - dp(8)) / 3).coerceAtLeast(dp(44))
-            val sidePad = ((w - slotW) / 2).coerceAtLeast(0)
-            rv.setPadding(sidePad, 0, sidePad, 0)
-            adapter.slotWidthPx = slotW
+            if (w > 0 && w != lastRvWidth) {
+                lastRvWidth = w
+                val slotW = ((w - dp(8)) / 3).coerceAtLeast(dp(44))
+                val sidePad = ((w - slotW) / 2).coerceAtLeast(0)
+                rv.setPadding(sidePad, 0, sidePad, 0)
+                adapter.slotWidthPx = slotW
+                adapter.notifyDataSetChanged()
+                centerCarouselOn(RadioService.currentStationIndex, smooth = false)
+            }
         }
 
         rv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateSidePadding()
-            centerCarouselOn(RadioService.currentStationIndex, smooth = false)
+        }
+
+        rv.setOnTouchListener { v, _ ->
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+            false
         }
 
         rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -412,8 +422,8 @@ class FloatingPanelService : Service() {
                     val maxW = dp(460)
                     val minH = dp(270)
                     val maxH = dp(700)
-                    pendingW = (startW + ((event.rawX - rTouchX) * 1.15f).toInt()).coerceIn(minW, maxW)
-                    pendingH = (startH + ((event.rawY - rTouchY) * 1.15f).toInt()).coerceIn(minH, maxH)
+                    pendingW = (startW + ((event.rawX - rTouchX) * 1.35f).toInt()).coerceIn(minW, maxW)
+                    pendingH = (startH + ((event.rawY - rTouchY) * 1.35f).toInt()).coerceIn(minH, maxH)
                     if (!resizeScheduled) {
                         resizeScheduled = true
                         clockHandler.post(resizeFlushRunnable)

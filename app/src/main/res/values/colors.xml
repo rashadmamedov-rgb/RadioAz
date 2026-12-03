@@ -11,4 +11,6 @@
     <color name="btn_play_bg">#0F172A</color>
     <color name="btn_play_icon">#FFFFFF</color>
     <color name="divider_color">#CBD5E1</color>
+    <color name="glass_card_bg">#59FFFFFF</color>
+    <color name="glass_card_border">#330F172A</color>
 </resources>
