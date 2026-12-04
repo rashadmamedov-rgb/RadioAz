@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationListener
@@ -23,8 +24,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AlphaAnimation
+import android.view.animation.Animation
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -109,6 +113,8 @@ class MainActivity : AppCompatActivity() {
     private var tvCoverTrafficValue: TextView? = null
     private var tvCoverSplitOnline: TextView? = null
     private var tvUpdateBadge: TextView? = null
+    private var gridUpdateBadge: TextView? = null
+    private var updateBlinkAnim: Animation? = null
     private var tvBottomTelemetry: TextView? = null
 
     private var gridThemeContainer: View? = null
@@ -342,7 +348,9 @@ class MainActivity : AppCompatActivity() {
             controlsRow?.visibility = View.GONE
             volumeRow?.visibility = View.GONE
 
+            ensureGridHeaderUpdateBadge()
             updateGridHeaderWeatherText()
+            UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
             rebuildTileGridPages()
             updateRightDashboardClockAndTelemetry()
             return
@@ -350,6 +358,8 @@ class MainActivity : AppCompatActivity() {
 
         gridThemeContainer?.visibility = View.GONE
         tvGridHeaderWeather?.visibility = View.GONE
+        gridUpdateBadge?.clearAnimation()
+        gridUpdateBadge?.visibility = View.GONE
         playerContainer?.visibility = View.VISIBLE
         stationsHeader?.visibility = View.VISIBLE
         rvStations.visibility = View.VISIBLE
@@ -380,17 +390,18 @@ class MainActivity : AppCompatActivity() {
         tvCoverOnline.visibility = if (showSplitTraffic) View.GONE else View.VISIBLE
         val d = resources.displayMetrics.density
         if (showSplitTraffic) {
-            coverMarkContainer?.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            coverMarkContainer?.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (76 * d).toInt())
             tvCoverMark.textSize = 36f
             tvCoverFm.textSize = 15f
         } else {
-            coverMarkContainer?.gravity = android.view.Gravity.CENTER
+            coverMarkContainer?.gravity = Gravity.CENTER
             coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
             tvCoverMark.textSize = 52f
             tvCoverFm.textSize = 18f
         }
 
+        UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateRightDashboardClockAndTelemetry()
     }
 
@@ -1601,15 +1612,82 @@ class MainActivity : AppCompatActivity() {
         return if (checkedPos >= 0) checkedPos else defaultIdx
     }
 
-    private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
-        val badge = tvUpdateBadge ?: return
-        val prefix = when (prefs.languageCode) {
-            "az" -> "Yeniləmə"
-            "en" -> "Update"
-            else -> "Обновление"
+    private fun ensureGridHeaderUpdateBadge(): TextView? {
+        if (gridUpdateBadge != null) return gridUpdateBadge
+        val weatherTv = tvGridHeaderWeather ?: return null
+        val parent = weatherTv.parent as? ViewGroup ?: return null
+
+        val d = resources.displayMetrics.density
+        val badge = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (2 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * d
+                setColor(Color.parseColor("#E53935"))
+            }
+            visibility = View.GONE
+            setOnClickListener {
+                val info = UpdateChecker.availableUpdate ?: return@setOnClickListener
+                UpdateChecker.startDownloadAndInstall(this@MainActivity, info)
+            }
         }
-        badge.text = "$prefix ${info.versionName}"
-        badge.visibility = View.VISIBLE
+
+        if (parent is LinearLayout) {
+            if (parent.orientation == LinearLayout.HORIZONTAL) {
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = (8 * d).toInt()
+                }
+                badge.layoutParams = lp
+                parent.addView(badge)
+            } else {
+                val idx = parent.indexOfChild(weatherTv).coerceAtLeast(0)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (4 * d).toInt()
+                }
+                badge.layoutParams = lp
+                parent.addView(badge, idx + 1)
+            }
+            gridUpdateBadge = badge
+        }
+        return gridUpdateBadge
+    }
+
+    private fun startBlinkAnimation(view: View) {
+        if (updateBlinkAnim == null) {
+            updateBlinkAnim = AlphaAnimation(1.0f, 0.2f).apply {
+                duration = 550L
+                repeatMode = Animation.REVERSE
+                repeatCount = Animation.INFINITE
+            }
+        }
+        view.clearAnimation()
+        view.startAnimation(updateBlinkAnim)
+    }
+
+    private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
+        val label = "↑ ${info.versionName}"
+
+        tvUpdateBadge?.let { badge ->
+            badge.text = label
+            badge.visibility = View.VISIBLE
+            startBlinkAnimation(badge)
+        }
+
+        if (prefs.layoutStyle == 1) {
+            ensureGridHeaderUpdateBadge()?.let { gBadge ->
+                gBadge.text = label
+                gBadge.visibility = View.VISIBLE
+                startBlinkAnimation(gBadge)
+            }
+        }
     }
 
     private fun syncVolumeSeekBarFromSystem() {
