@@ -23,12 +23,14 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
+        prefs.applyLanguage()
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
         val btnClose = findViewById<TextView>(R.id.btnCloseSettings)
         val rgTheme = findViewById<RadioGroup>(R.id.rgTheme)
+        val rgLayoutStyle = findViewById<RadioGroup>(R.id.rgLayoutStyle)
         val rgLang = findViewById<RadioGroup>(R.id.rgLanguage)
         val rgDeviceProfile = findViewById<RadioGroup>(R.id.rgDeviceProfile)
         val rgMobile = findViewById<RadioGroup>(R.id.rgMobileData)
@@ -52,8 +54,21 @@ class SettingsActivity : AppCompatActivity() {
         val btnAuthorEmail = findViewById<View>(R.id.btnAuthorEmail)
         val btnSoundHelp = findViewById<View>(R.id.btnSoundHelp)
         val btnPanelHelp = findViewById<View>(R.id.btnPanelHelp)
+        val tvAppVersion = findViewById<TextView>(R.id.tvAppVersion)
 
-        // Theme
+        val lang = prefs.languageCode
+        btnClose.text = when (lang) {
+            "az" -> "Bağla"
+            "en" -> "Close"
+            else -> "Закрыть"
+        }
+        tvAppVersion?.text = when (lang) {
+            "az" -> "Versiya ${BuildConfig.VERSION_NAME}"
+            "en" -> "Version ${BuildConfig.VERSION_NAME}"
+            else -> "Версия ${BuildConfig.VERSION_NAME}"
+        }
+
+        // Theme (Light / Dark / Auto)
         when (prefs.themeMode) {
             1 -> rgTheme.check(R.id.rbThemeLight)
             2 -> rgTheme.check(R.id.rbThemeAuto)
@@ -69,6 +84,33 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.themeMode = newTheme
                 prefs.applyTheme()
                 recreate()
+            }
+        }
+
+        // Screen layout style: 0 = Classic, 1 = Tile Grid
+        if (prefs.layoutStyle == 1) {
+            rgLayoutStyle.check(R.id.rbLayoutGrid)
+        } else {
+            rgLayoutStyle.check(R.id.rbLayoutClassic)
+        }
+        rgLayoutStyle.setOnCheckedChangeListener { _, checkedId ->
+            val newStyle = if (checkedId == R.id.rbLayoutGrid) 1 else 0
+            if (newStyle != prefs.layoutStyle) {
+                prefs.layoutStyle = newStyle
+                val msg = if (newStyle == 1) {
+                    when (prefs.languageCode) {
+                        "az" -> "Tema: Plitkalar şəbəkəsi"
+                        "en" -> "Theme: Tile Grid"
+                        else -> "Тема: Сетка плиток"
+                    }
+                } else {
+                    when (prefs.languageCode) {
+                        "az" -> "Tema: Klassik"
+                        "en" -> "Theme: Classic"
+                        else -> "Тема: Классическая"
+                    }
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -89,6 +131,7 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.applyLanguage()
                 val cIdx = prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
                 tvWeatherCityValue.text = WeatherHelper.cities[cIdx].localizedName(newLang)
+                recreate()
             }
         }
 
@@ -129,14 +172,14 @@ class SettingsActivity : AppCompatActivity() {
         val curCityIdx = prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
         tvWeatherCityValue.text = WeatherHelper.cities[curCityIdx].localizedName(prefs.languageCode)
         btnWeatherCity.setOnClickListener {
-            val lang = prefs.languageCode
-            val names = WeatherHelper.cities.map { it.localizedName(lang) }.toTypedArray()
-            val dlgTitle = when (lang) {
+            val l = prefs.languageCode
+            val names = WeatherHelper.cities.map { it.localizedName(l) }.toTypedArray()
+            val dlgTitle = when (l) {
                 "az" -> "Şəhəri seçin"
                 "en" -> "Select city"
                 else -> "Выберите город"
             }
-            val cancelTxt = when (lang) {
+            val cancelTxt = when (l) {
                 "az" -> "Ləğv et"
                 "en" -> "Cancel"
                 else -> "Отмена"
@@ -145,7 +188,7 @@ class SettingsActivity : AppCompatActivity() {
                 .setTitle(dlgTitle)
                 .setSingleChoiceItems(names, prefs.weatherCityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)) { dlg, which ->
                     prefs.weatherCityIndex = which
-                    tvWeatherCityValue.text = WeatherHelper.cities[which].localizedName(lang)
+                    tvWeatherCityValue.text = WeatherHelper.cities[which].localizedName(l)
                     WeatherHelper.clearCache()
                     dlg.dismiss()
                 }
@@ -274,9 +317,9 @@ class SettingsActivity : AppCompatActivity() {
                 .setTitle("Как настроить звук")
                 .setMessage(
                     "• Автовыравнивание (0–100%): подтягивает тихие станции, чтобы громкость была ровной на всех каналах.\n\n" +
-                    "• Громкость отдельной станции (50–150%): откройте «Изменить» на главном экране и нажмите карандаш напротив нужной станции.\n\n" +
-                    "• Пресеты эквалайзера: нажмите иконку эквалайзера вверху главного экрана — доступны готовые профили (Рок, Поп, Бас, Вокал) и ручная настройка.\n\n" +
-                    "• Реакция на навигатор: выберите ниже, приглушать ли радио или ставить на паузу во время подсказок Waze."
+                        "• Громкость отдельной станции (50–150%): откройте «Изменить» на главном экране и нажмите карандаш напротив нужной станции.\n\n" +
+                        "• Пресеты эквалайзера: нажмите иконку эквалайзера вверху главного экрана — доступны готовые профили (Рок, Поп, Бас, Вокал) и ручная настройка.\n\n" +
+                        "• Реакция на навигатор: выберите ниже, приглушать ли радио или ставить на паузу во время подсказок Waze."
                 )
                 .setPositiveButton("Понятно", null)
                 .show()
@@ -287,11 +330,10 @@ class SettingsActivity : AppCompatActivity() {
                 .setTitle("Как пользоваться плавающей панелью")
                 .setMessage(
                     "• Запуск: нажмите на ярлык Waze (или другой программы) справа на главном экране — откроется приложение, а поверх него появится панель RadioAz.\n\n" +
-                    "• Перемещение: потяните пальцем за верхнюю шапку с часами и погодой.\n\n" +
-                    "• Изменение размера: потяните за правый нижний уголок панели (размер и место сохраняются автоматически).\n\n" +
-                    "• Замок (🔒): удерживайте верхнюю шапку 1 секунду, чтобы зафиксировать панель в дороге.\n\n" +
-                    "• Кнопки внизу: ⤢ — развернуть RadioAz на весь экран, — — свернуть в плавающий кружок, ✕ — закрыть панель (радио продолжит играть).\n\n" +
-                    "• Если панель не появляется на телефоне (Android 14 / HyperOS): откройте Настройки телефона → Приложения → RadioAz → ⋮ → «Разрешить ограниченные настройки», затем включите «Поверх других окон» и «Всплывающие окна в фоне»."
+                        "• Перемещение: потяните пальцем за верхнюю шапку с часами и погодой.\n\n" +
+                        "• Изменение размера: потяните за правый нижний уголок панели (размер и место сохраняются автоматически).\n\n" +
+                        "• Замок (🔒): удерживайте верхнюю шапку 1 секунду, чтобы зафиксировать панель в дороге.\n\n" +
+                        "• Кнопки внизу: ⤢ — развернуть RadioAz на весь экран, — — свернуть в плавающий кружок, ✕ — закрыть панель (радио продолжит играть)."
                 )
                 .setPositiveButton("Понятно", null)
                 .show()
@@ -305,6 +347,19 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        tvOverlayStatus.text = if (Settings.canDrawOverlays(this)) "Разрешено" else "Включить"
+        val l = prefs.languageCode
+        tvOverlayStatus.text = if (Settings.canDrawOverlays(this)) {
+            when (l) {
+                "az" -> "İcazə verilib"
+                "en" -> "Allowed"
+                else -> "Разрешено"
+            }
+        } else {
+            when (l) {
+                "az" -> "Aktiv et"
+                "en" -> "Enable"
+                else -> "Включить"
+            }
+        }
     }
 }
