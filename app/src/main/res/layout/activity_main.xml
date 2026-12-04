@@ -41,9 +41,26 @@
         android:textStyle="bold"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/topLogoWave"
-        app:layout_constraintEnd_toStartOf="@id/btnSettings"
+        app:layout_constraintEnd_toStartOf="@id/btnEq"
         app:layout_constraintStart_toEndOf="@id/tvAppName"
         app:layout_constraintTop_toTopOf="@id/topLogoWave" />
+
+    <TextView
+        android:id="@+id/tvUpdateBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/bg_slot_btn"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="2dp"
+        android:textColor="@color/online_lime"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="@id/topLogoWave"
+        app:layout_constraintTop_toBottomOf="@id/topLogoWave" />
 
     <ImageButton
         android:id="@+id/btnSettings"
@@ -66,6 +83,13 @@
         app:layout_constraintEnd_toStartOf="@id/btnSettings"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/headerBottomBarrier"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierDirection="bottom"
+        app:constraint_referenced_ids="topLogoWave,tvUpdateBadge,btnSettings,btnEq" />
+
     <LinearLayout
         android:id="@+id/weatherWidgetBox"
         android:layout_width="0dp"
@@ -80,7 +104,7 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topLogoWave">
+        app:layout_constraintTop_toBottomOf="@id/headerBottomBarrier">
 
         <TextView
             android:id="@+id/tvWeatherLocationDate"
@@ -396,6 +420,17 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="15sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvBottomTelemetry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="— • — • 0.0 MB"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
@@ -418,7 +453,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topLogoWave">
+        app:layout_constraintTop_toBottomOf="@id/headerBottomBarrier">
 
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/vpGridPages"
@@ -433,6 +468,19 @@
             android:gravity="center"
             android:paddingVertical="2dp"
             android:text="1 / 3"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvGridTelemetry"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="— • —"
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:textStyle="bold" />
