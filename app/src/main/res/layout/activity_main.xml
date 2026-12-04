@@ -308,6 +308,7 @@
                 android:id="@+id/tvStationsSectionTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:text="Radiostansiyalar"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
@@ -318,9 +319,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="5dp"
+                android:maxLines="1"
                 android:text="33"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/btnToggleExtra"
@@ -328,12 +330,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_slot_btn"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="4dp"
                 android:text="+ Əlavə"
                 android:textColor="@color/text_primary"
-                android:textSize="11sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -342,12 +345,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_slot_btn"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="4dp"
                 android:text="★ Seçilmiş"
                 android:textColor="@color/text_primary"
-                android:textSize="11sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -363,12 +367,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_slot_btn"
+                android:ellipsize="end"
                 android:maxLines="1"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="4dp"
                 android:text="☆ Seçilmişə"
                 android:textColor="@color/accent_blue"
-                android:textSize="12sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <View
@@ -382,13 +387,14 @@
                 android:layout_height="wrap_content"
                 android:drawableStart="@drawable/ic_edit"
                 android:drawablePadding="5dp"
+                android:ellipsize="end"
                 android:gravity="center_vertical"
                 android:maxLines="1"
                 android:paddingVertical="4dp"
                 android:paddingStart="6dp"
                 android:text="Dəyişdir"
                 android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:textSize="15sp" />
         </LinearLayout>
     </LinearLayout>
 
