@@ -188,6 +188,26 @@ class MainActivity : AppCompatActivity() {
         override fun onProviderDisabled(provider: String) {}
     }
 
+    private fun tr(az: String, ru: String, en: String): String {
+        return when (prefs.languageCode) {
+            "az" -> az
+            "en" -> en
+            else -> ru
+        }
+    }
+
+    private fun showTrafficResetToast() {
+        Toast.makeText(
+            this,
+            tr(
+                "Günlük trafik sıfırlandı",
+                "Дневной трафик сброшен",
+                "Daily traffic reset"
+            ),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
         prefs.ensureDefaultAzerbaijaniOnce()
@@ -224,6 +244,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         FloatingPanelService.stop(this)
+        prefs.applyLanguage()
         registerVolumeListeners()
         syncVolumeSeekBarFromSystem()
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
@@ -426,7 +447,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateRightDashboardClockAndTelemetry() {
         val lang = prefs.languageCode
         tvDashSpeedValue?.text = currentSpeedKmh?.toString() ?: "—"
-        tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else "GPS off"
+        tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else tr("GPS sönülü", "GPS выкл", "GPS off")
         findViewById<TextView>(R.id.tvDashSpeedUnit)?.text = when (lang) {
             "az" -> "km/s"
             "en" -> "km/h"
@@ -614,7 +635,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.dashTrafficCard)?.setOnLongClickListener {
             prefs.resetDailyTraffic()
             updateRightDashboardClockAndTelemetry()
-            Toast.makeText(this, "Günlük trafik sıfırlandı", Toast.LENGTH_SHORT).show()
+            showTrafficResetToast()
             true
         }
         tvDashNetStatus = findViewById(R.id.tvDashNetStatus)
@@ -634,14 +655,14 @@ class MainActivity : AppCompatActivity() {
         coverSplitTrafficBox?.setOnLongClickListener {
             prefs.resetDailyTraffic()
             updateRightDashboardClockAndTelemetry()
-            Toast.makeText(this, "Günlük trafik sıfırlandı", Toast.LENGTH_SHORT).show()
+            showTrafficResetToast()
             true
         }
 
         tvGridDailyTraffic?.setOnLongClickListener {
             prefs.resetDailyTraffic()
             updateRightDashboardClockAndTelemetry()
-            Toast.makeText(this, "Günlük trafik sıfırlandı", Toast.LENGTH_SHORT).show()
+            showTrafficResetToast()
             true
         }
 
@@ -677,11 +698,11 @@ class MainActivity : AppCompatActivity() {
 
         btnFilterFavorites.setOnClickListener {
             if (!prefs.showFavoritesOnly && prefs.favoriteStationIds.isEmpty()) {
-                val msg = when (prefs.languageCode) {
-                    "az" -> "Seçilmişlər siyahısı hələ boşdur — ☆ düyməsinə toxunun"
-                    "en" -> "Favorites list is empty — tap ☆ to add a station"
-                    else -> "Список избранных пока пуст — нажмите ☆ чтобы добавить канал"
-                }
+                val msg = tr(
+                    "Seçilmişlər siyahısı hələ boşdur — ☆ düyməsinə toxunun",
+                    "Список избранных пока пуст — нажмите ☆ чтобы добавить канал",
+                    "Favorites list is empty — tap ☆ to add a station"
+                )
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -803,13 +824,13 @@ class MainActivity : AppCompatActivity() {
         vp.post {
             val d = resources.displayMetrics.density
             val availW = vp.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-            val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (150 * d).toInt())
+            val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (120 * d).toInt())
 
-            val tileW = (114 * d).toInt().coerceAtLeast(1)
-            val tileH = (126 * d).toInt().coerceAtLeast(1)
+            val tileW = (108 * d).toInt().coerceAtLeast(1)
+            val tileH = (96 * d).toInt().coerceAtLeast(1)
 
             val cols = max(3, availW / tileW)
-            val rows = max(2, availH / tileH)
+            val rows = max(3, availH / tileH)
             val perPage = cols * rows
 
             val pages = stations.chunked(perPage).map { it.toMutableList() }
@@ -1084,7 +1105,15 @@ class MainActivity : AppCompatActivity() {
         }
         val intent = packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) {
-            Toast.makeText(this, "Приложение не найдено", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                tr(
+                    "Tətbiq tapılmadı",
+                    "Приложение не найдено",
+                    "App not found"
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
             showAppPickerDialog(slot)
             return
         }
@@ -1096,12 +1125,24 @@ class MainActivity : AppCompatActivity() {
             val appLabel = try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
             } catch (_: Exception) {
-                "app"
+                tr("tətbiq", "приложение", "app")
             }
             AlertDialog.Builder(this)
-                .setTitle("Floating panel over $appLabel")
-                .setMessage("Allow RadioAz to display over other apps so the radio control panel appears on the left when launching $appLabel.")
-                .setPositiveButton("Allow") { _, _ ->
+                .setTitle(
+                    tr(
+                        "$appLabel üzərində üzən panel",
+                        "Плавающая панель поверх $appLabel",
+                        "Floating panel over $appLabel"
+                    )
+                )
+                .setMessage(
+                    tr(
+                        "$appLabel açıldıqda radio idarəetmə panelinin solda görünməsi üçün RadioAz-a digər tətbiqlərin üzərində göstərməyə icazə verin.",
+                        "Разрешите RadioAz отображаться поверх других окон, чтобы панель управления радио появлялась слева при запуске $appLabel.",
+                        "Allow RadioAz to display over other apps so the radio control panel appears on the left when launching $appLabel."
+                    )
+                )
+                .setPositiveButton(tr("İcazə ver", "Разрешить", "Allow")) { _, _ ->
                     try {
                         startActivity(
                             Intent(
@@ -1113,7 +1154,7 @@ class MainActivity : AppCompatActivity() {
                         startActivity(intent)
                     }
                 }
-                .setNegativeButton("Open anyway") { _, _ ->
+                .setNegativeButton(tr("Yenə də aç", "Всё равно открыть", "Open anyway")) { _, _ ->
                     startActivity(intent)
                 }
                 .show()
@@ -1148,8 +1189,14 @@ class MainActivity : AppCompatActivity() {
         }
         labels.add(0, clearLabel)
 
+        val slotTitle = when (prefs.languageCode) {
+            "az" -> "Yuva $slot"
+            "en" -> "Slot $slot"
+            else -> "Слот $slot"
+        }
+
         AlertDialog.Builder(this)
-            .setTitle("Slot $slot")
+            .setTitle(slotTitle)
             .setItems(labels.toTypedArray()) { _, which ->
                 val selectedPkg = if (which == 0) null else apps[which - 1].activityInfo.packageName
                 if (slot == 1) {
@@ -1166,7 +1213,15 @@ class MainActivity : AppCompatActivity() {
     private fun showEqualizerDialog() {
         val eq = RadioService.currentEqualizer
         if (eq == null) {
-            Toast.makeText(this, "Equalizer unavailable", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                tr(
+                    "Ekvalayzer əlçatan deyil",
+                    "Эквалайзер недоступен",
+                    "Equalizer unavailable"
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
@@ -1219,7 +1274,9 @@ class MainActivity : AppCompatActivity() {
 
         for (i in 0 until bands) {
             val freqHz = eq.getCenterFreq(i.toShort()) / 1000
-            val label = if (freqHz >= 1000) "${freqHz / 1000} kHz" else "$freqHz Hz"
+            val hzUnit = tr("Hs", "Гц", "Hz")
+            val khzUnit = tr("kHs", "кГц", "kHz")
+            val label = if (freqHz >= 1000) "${freqHz / 1000} $khzUnit" else "$freqHz $hzUnit"
 
             val tv = TextView(this).apply {
                 text = label
@@ -1490,13 +1547,17 @@ class MainActivity : AppCompatActivity() {
             }
             .setPositiveButton("OK") { dlg, _ ->
                 val checkedPos = (dlg as? AlertDialog)?.listView?.checkedItemPosition ?: defaultIdx
-                prefs.deviceProfile = if (checkedPos == 0) "phone" else "car"
+                prefs.deviceProfile = if (whichOrDefault(checkedPos, defaultIdx) == 0) "phone" else "car"
                 prefs.firstLaunchDone = true
                 updateResponsiveDashboardVisibility()
                 refreshWeather(force = false)
                 dlg.dismiss()
             }
             .show()
+    }
+
+    private fun whichOrDefault(checkedPos: Int, defaultIdx: Int): Int {
+        return if (checkedPos >= 0) checkedPos else defaultIdx
     }
 
     private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
