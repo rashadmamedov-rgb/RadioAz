@@ -10,10 +10,10 @@ data class Station(
     var name: String,
     var streamUrl: String,
     var subtitle: String = "Azerbaijan FM",
-    val mark: String = "",
+    var mark: String = "",
     val accent: String = "#2563EB",
     val logoAsset: String? = null,
-    val logoUrl: String? = null,
+    var logoUrl: String? = null,
     val lowUrl: String? = null,
     val audioKbps: Int = 128,
     var volumePercent: Int = 100,
@@ -43,20 +43,54 @@ object StationRepository {
         val prefs = Prefs(context)
         val savedJson = prefs.customStationsJson
         val defaults = loadDefaultFromAssets(context)
+        val defaultsById = defaults.associateBy { it.id }
+
         if (!savedJson.isNullOrBlank()) {
             try {
                 val saved = parseArray(JSONArray(savedJson), defaultExtra = false)
                 var migrated = false
-                for (item in saved) {
+
+                // Remove Radio Cuore and replace legacy 101.ru Top 90s with Record 90-х
+                val iterator = saved.iterator()
+                while (iterator.hasNext()) {
+                    val item = iterator.next()
+                    if (item.id == "radiocuore" || item.name.contains("Cuore", ignoreCase = true)) {
+                        iterator.remove()
+                        migrated = true
+                        continue
+                    }
+                    if (item.id == "101rutop90s") {
+                        item.name = "Record 90-х"
+                        item.mark = "90s"
+                        item.subtitle = "Radio Record"
+                        item.streamUrl = "https://hls-01-radiorecord.hostingradio.ru/sd90/112/playlist.m3u8"
+                        item.audioKbps = 112
+                        migrated = true
+                    }
                     if (item.id == "powerturkeniyiler" && item.streamUrl == "https://listen.powerapp.com.tr/powerturkeniyiler/mpeg/icecast.audio") {
                         item.streamUrl = "https://listen.powerapp.com.tr/powerpop/mpeg/icecast.audio?/;stream.mp3"
                         migrated = true
                     }
+                    val defMatch = defaultsById[item.id]
+                    if (defMatch != null) {
+                        if (item.logoUrl.isNullOrBlank() && !defMatch.logoUrl.isNullOrBlank()) {
+                            item.logoUrl = defMatch.logoUrl
+                            migrated = true
+                        }
+                        if (item.id == "radiofenomen" || item.id == "palnostalji90s") {
+                            if (item.streamUrl != defMatch.streamUrl) {
+                                item.streamUrl = defMatch.streamUrl
+                                migrated = true
+                            }
+                        }
+                    }
                 }
+
                 if (migrated) {
                     saveStations(context, saved)
                 }
-                // Merge any newly added default extraStations that weren't in an older saved list
+
+                // Merge any newly added default stations that weren't in an older saved list
                 val existingIds = saved.map { it.id }.toSet()
                 for (def in defaults) {
                     if (def.id !in existingIds) {
@@ -73,6 +107,9 @@ object StationRepository {
     fun loadStations(context: Context): MutableList<Station> {
         val prefs = Prefs(context)
         val all = loadAllStations(context)
+        if (prefs.layoutStyle == 1) {
+            return all
+        }
         val favs = prefs.favoriteStationIds
         if (prefs.showFavoritesOnly) {
             val filtered = all.filter { it.id in favs }.toMutableList()
