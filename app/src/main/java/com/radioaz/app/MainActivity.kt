@@ -1495,7 +1495,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun currentReleaseNotes(): String {
-        return ""
+        return when (prefs.languageCode) {
+            "az" -> "Texniki yeniləmə: sabitlik düzəlişləri və kiçik təkmilləşdirmələr."
+            "en" -> "Maintenance update: stability fixes and minor improvements."
+            else -> "Техническое обновление: исправления стабильности и мелкие улучшения."
+        }
     }
 
     private fun maybeShowWhatsNewOrFirstLaunch() {
