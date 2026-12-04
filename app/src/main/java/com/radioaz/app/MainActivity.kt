@@ -401,7 +401,35 @@ class MainActivity : AppCompatActivity() {
         val info = latestWeather
         val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
         val detail = info?.detailedLine(lang) ?: ""
-        tv.text = if (detail.isNotBlank()) "$city • $detail" else city
+        val isCompactWidth = resources.configuration.screenWidthDp < 720
+        val cleanDetail = if (isCompactWidth && detail.isNotBlank()) {
+            detail
+                .replace(", ощущается ", " (ощ. ")
+                .replace(", hiss olunur ", " (hiss ")
+                .replace(", feels like ", " (feels ")
+                .replace(", пасмурно,", ") •")
+                .replace(", облачно,", ") •")
+                .replace(", ясно,", ") •")
+                .replace(", дождь,", ") •")
+                .replace(", снег,", ") •")
+                .replace(", туман,", ") •")
+                .replace(", buludlu,", ") •")
+                .replace(", açıq,", ") •")
+                .replace(", yağış,", ") •")
+                .replace(", qar,", ") •")
+                .replace(", duman,", ") •")
+                .replace(", cloudy,", ") •")
+                .replace(", clear,", ") •")
+                .replace(", rain,", ") •")
+                .replace(", snow,", ") •")
+                .replace(", fog,", ") •")
+                .replace("ветер ", "💨 ")
+                .replace("külək ", "💨 ")
+                .replace("wind ", "💨 ")
+        } else {
+            detail
+        }
+        tv.text = if (cleanDetail.isNotBlank()) "$city • $cleanDetail" else city
     }
 
     private fun formatCourseDir(deg: Float?, lang: String): String {
