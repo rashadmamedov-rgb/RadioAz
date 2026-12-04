@@ -87,6 +87,42 @@
                     android:textSize="16sp" />
             </RadioGroup>
 
+            <!-- ТЕМА ЭКРАНА -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginBottom="8dp"
+                android:text="ТЕМА / TEMA"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/rgLayoutStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_settings_card"
+                android:padding="12dp">
+
+                <RadioButton
+                    android:id="@+id/rbLayoutClassic"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Классическая / Klassik"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp" />
+
+                <RadioButton
+                    android:id="@+id/rbLayoutGrid"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Сетка плиток / Plitkalar şəbəkəsi"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp" />
+            </RadioGroup>
+
             <!-- ЯЗЫК -->
             <TextView
                 android:layout_width="wrap_content"
@@ -728,12 +764,13 @@
                 android:textSize="12sp" />
 
             <TextView
+                android:id="@+id/tvAppVersion"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="24dp"
                 android:gravity="center"
-                android:text="Версия 1.5.8"
+                android:text="Версия 1.6.0"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
