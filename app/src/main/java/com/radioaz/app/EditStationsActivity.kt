@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
@@ -116,6 +117,60 @@ class EditStationsActivity : AppCompatActivity() {
         }
     }
 
+    private fun autofillFromStreamUrl(
+        url: String,
+        etName: EditText?,
+        etSubtitle: EditText?,
+        etLogoUrl: EditText?,
+        showFeedback: Boolean
+    ) {
+        if (url.isBlank()) {
+            if (showFeedback) {
+                Toast.makeText(
+                    this,
+                    tr("Əvvəlcə yayım keçidini daxil edin", "Сначала укажите ссылку на поток", "Enter a stream URL first"),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
+
+        if (showFeedback) {
+            Toast.makeText(
+                this,
+                tr("Keçiddən məlumat oxunur...", "Читаем данные по ссылке...", "Fetching info from URL..."),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        LogoLoader.resolveMetadataFromStream(url) { meta ->
+            if (isFinishing) return@resolveMetadataFromStream
+            var updatedAny = false
+
+            if (!meta.stationName.isNullOrBlank() && etName != null && etName.text.isNullOrBlank()) {
+                etName.setText(meta.stationName)
+                updatedAny = true
+            }
+            if (!meta.genreOrSubtitle.isNullOrBlank() && etSubtitle != null && etSubtitle.text.isNullOrBlank()) {
+                etSubtitle.setText(meta.genreOrSubtitle)
+                updatedAny = true
+            }
+            if (!meta.logoUrl.isNullOrBlank() && etLogoUrl != null && etLogoUrl.text.isNullOrBlank()) {
+                etLogoUrl.setText(meta.logoUrl)
+                updatedAny = true
+            }
+
+            if (showFeedback) {
+                val msg = if (updatedAny) {
+                    tr("Məlumat və loqo tapıldı", "Данные и логотип подставлены", "Metadata and logo filled")
+                } else {
+                    tr("Yeni məlumat tapılmadı", "Дополнительные данные не найдены", "No extra metadata found")
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun showEditStationDialog(position: Int) {
         if (position !in stations.indices) return
         val station = stations[position]
@@ -155,6 +210,23 @@ class EditStationsActivity : AppCompatActivity() {
         etSubtitle?.setText(station.subtitle)
         etUrl?.setText(station.streamUrl)
         etLogoUrl?.setText(station.logoUrl ?: "")
+
+        if (dialogView is LinearLayout) {
+            val autoBtn = Button(this).apply {
+                text = tr("Keçiddən avtomatik doldur", "Автозаполнить по ссылке", "Auto-fill from URL")
+                isAllCaps = false
+                setOnClickListener {
+                    val curUrl = etUrl?.text?.toString()?.trim().orEmpty()
+                    autofillFromStreamUrl(curUrl, etName, etSubtitle, etLogoUrl, showFeedback = true)
+                }
+            }
+            val insertIdx = if (etLogoUrl != null) {
+                (dialogView.indexOfChild(etLogoUrl) + 1).coerceAtMost(dialogView.childCount)
+            } else {
+                0
+            }
+            dialogView.addView(autoBtn, insertIdx)
+        }
 
         cbExtra?.text = tr("Əlavə kanal", "Дополнительный канал", "Extra channel")
         cbExtra?.isChecked = station.isExtra
@@ -203,6 +275,29 @@ class EditStationsActivity : AppCompatActivity() {
                 val targetFav = cbFav?.isChecked ?: isCurrentlyFav
                 if (targetFav != isCurrentlyFav) {
                     prefs.toggleFavorite(station.id)
+                }
+
+                if (station.streamUrl.isNotBlank() && (station.logoUrl.isNullOrBlank() || station.name.isBlank())) {
+                    LogoLoader.resolveMetadataFromStream(station.streamUrl) { meta ->
+                        var changed = false
+                        if (station.name.isBlank() && !meta.stationName.isNullOrBlank()) {
+                            station.name = meta.stationName
+                            changed = true
+                        }
+                        if (station.subtitle.isBlank() && !meta.genreOrSubtitle.isNullOrBlank()) {
+                            station.subtitle = meta.genreOrSubtitle
+                            changed = true
+                        }
+                        if (station.logoUrl.isNullOrBlank() && !meta.logoUrl.isNullOrBlank()) {
+                            station.logoUrl = meta.logoUrl
+                            changed = true
+                        }
+                        if (changed) {
+                            StationRepository.saveStations(this@EditStationsActivity, stations)
+                            adapter.notifyItemChanged(position)
+                            RadioService.reloadPlaylist(this@EditStationsActivity)
+                        }
+                    }
                 }
 
                 StationRepository.saveStations(this, stations)
