@@ -401,16 +401,6 @@
       "isExtra": true
     },
     {
-      "id": "radiofenomen",
-      "name": "Radio Fenomen",
-      "mark": "Fenomen",
-      "subtitle": "Hit Music",
-      "audioURL": "https://listen.radyofenomen.com/fenomen/128/icecast.audio",
-      "audioKbps": 128,
-      "accent": "#FF7043",
-      "isExtra": true
-    },
-    {
       "id": "smoothlondon",
       "name": "Smooth Radio London",
       "mark": "Smooth",
@@ -458,16 +448,6 @@
       "audioURL": "http://streams.radiobob.de/bob-classicrock/mp3-192/streams.radiobob.de/",
       "audioKbps": 192,
       "accent": "#E65100",
-      "isExtra": true
-    },
-    {
-      "id": "record90s",
-      "name": "Record 90-х",
-      "mark": "90s",
-      "subtitle": "Radio Record",
-      "audioURL": "https://hls-01-radiorecord.hostingradio.ru/sd90/112/playlist.m3u8",
-      "audioKbps": 112,
-      "accent": "#00838F",
       "isExtra": true
     },
     {
