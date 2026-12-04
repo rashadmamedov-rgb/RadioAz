@@ -39,6 +39,18 @@ data class Station(
 
 object StationRepository {
 
+    private fun isRemovedStation(id: String, name: String): Boolean {
+        val cleanId = id.trim().lowercase()
+        val cleanName = name.trim().lowercase()
+        return cleanId == "radiocuore" ||
+            cleanId == "radiofenomen" ||
+            cleanId == "101rutop90s" ||
+            cleanId == "record90s" ||
+            cleanName.contains("cuore") ||
+            cleanName.contains("fenomen") ||
+            cleanName.contains("record 90")
+    }
+
     fun loadAllStations(context: Context): MutableList<Station> {
         val prefs = Prefs(context)
         val savedJson = prefs.customStationsJson
@@ -50,22 +62,13 @@ object StationRepository {
                 val saved = parseArray(JSONArray(savedJson), defaultExtra = false)
                 var migrated = false
 
-                // Remove Radio Cuore and replace legacy 101.ru Top 90s with Record 90-х
                 val iterator = saved.iterator()
                 while (iterator.hasNext()) {
                     val item = iterator.next()
-                    if (item.id == "radiocuore" || item.name.contains("Cuore", ignoreCase = true)) {
+                    if (isRemovedStation(item.id, item.name)) {
                         iterator.remove()
                         migrated = true
                         continue
-                    }
-                    if (item.id == "101rutop90s") {
-                        item.name = "Record 90-х"
-                        item.mark = "90s"
-                        item.subtitle = "Radio Record"
-                        item.streamUrl = "https://hls-01-radiorecord.hostingradio.ru/sd90/112/playlist.m3u8"
-                        item.audioKbps = 112
-                        migrated = true
                     }
                     if (item.id == "powerturkeniyiler" && item.streamUrl == "https://listen.powerapp.com.tr/powerturkeniyiler/mpeg/icecast.audio") {
                         item.streamUrl = "https://listen.powerapp.com.tr/powerpop/mpeg/icecast.audio?/;stream.mp3"
@@ -77,12 +80,18 @@ object StationRepository {
                             item.logoUrl = defMatch.logoUrl
                             migrated = true
                         }
-                        if (item.id == "radiofenomen" || item.id == "palnostalji90s") {
-                            if (item.streamUrl != defMatch.streamUrl) {
-                                item.streamUrl = defMatch.streamUrl
-                                migrated = true
-                            }
+                        if (item.id == "palnostalji90s" && item.streamUrl != defMatch.streamUrl) {
+                            item.streamUrl = defMatch.streamUrl
+                            migrated = true
                         }
+                    }
+                }
+
+                val existingIds = saved.map { it.id }.toSet()
+                for (def in defaults) {
+                    if (def.id !in existingIds && !isRemovedStation(def.id, def.name)) {
+                        saved.add(def)
+                        migrated = true
                     }
                 }
 
@@ -90,13 +99,6 @@ object StationRepository {
                     saveStations(context, saved)
                 }
 
-                // Merge any newly added default stations that weren't in an older saved list
-                val existingIds = saved.map { it.id }.toSet()
-                for (def in defaults) {
-                    if (def.id !in existingIds) {
-                        saved.add(def)
-                    }
-                }
                 return saved
             } catch (_: Exception) {
             }
@@ -153,7 +155,7 @@ object StationRepository {
             if (root.has("extraStations")) {
                 list.addAll(parseArray(root.getJSONArray("extraStations"), defaultExtra = true))
             }
-            list
+            list.filterNot { isRemovedStation(it.id, it.name) }.toMutableList()
         } catch (_: Exception) {
             mutableListOf(
                 Station(
@@ -178,7 +180,7 @@ object StationRepository {
             val id = o.optString("id", "st_$i")
             val name = o.optString("name", "Radio $i")
             val url = o.optString("audioURL", "")
-            if (url.isBlank()) continue
+            if (url.isBlank() || isRemovedStation(id, name)) continue
             list.add(
                 Station(
                     id = id,
