@@ -15,7 +15,7 @@ data class Station(
     val logoAsset: String? = null,
     var logoUrl: String? = null,
     val lowUrl: String? = null,
-    val audioKbps: Int = 128,
+    var audioKbps: Int = 128,
     var volumePercent: Int = 100,
     var isExtra: Boolean = false
 ) {
