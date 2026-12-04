@@ -89,7 +89,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWeatherLocationDate: TextView
     private lateinit var tvWeatherDetails: TextView
 
-    // Fullscreen right telemetry views
     private var rightDashboardBox: View? = null
     private var tvDashSpeedValue: TextView? = null
     private var tvDashGpsHint: TextView? = null
@@ -112,7 +111,6 @@ class MainActivity : AppCompatActivity() {
     private var tvCoverSplitOnline: TextView? = null
     private var tvUpdateBadge: TextView? = null
 
-    // Tile Grid Theme views
     private var gridThemeContainer: View? = null
     private var tvGridHeaderWeather: TextView? = null
     private var vpGridPages: ViewPager2? = null
@@ -768,9 +766,12 @@ class MainActivity : AppCompatActivity() {
         stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
 
-        stationAdapter = StationAdapter(stations) { index ->
-            selectStationByIndex(index)
-        }
+        stationAdapter = StationAdapter(
+            stations = stations,
+            isGridMode = false,
+            onSelect = { index -> selectStationByIndex(index) },
+            onOrderChanged = null
+        )
 
         layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         rvStations.layoutManager = layoutManager
@@ -904,10 +905,9 @@ class MainActivity : AppCompatActivity() {
                         onPageOrderChanged(pagePos, updatedList)
                     }
                 }
-            ).apply {
-                this.activeStationId = this@GridPagesAdapter.activeStationId
-                this.isPlaying = this@GridPagesAdapter.isPlaying
-            }
+            )
+            pageAdapter.activeStationId = this@GridPagesAdapter.activeStationId
+            pageAdapter.isPlaying = this@GridPagesAdapter.isPlaying
 
             pageAdapters[position] = pageAdapter
             holder.rv.layoutManager = GridLayoutManager(holder.itemView.context, cols)
