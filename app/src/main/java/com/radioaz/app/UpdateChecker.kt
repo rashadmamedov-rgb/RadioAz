@@ -5,8 +5,10 @@ import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONObject
@@ -31,6 +33,19 @@ object UpdateChecker {
     var availableUpdate: ReleaseUpdateInfo? = null
         private set
 
+    private fun tr(activity: Activity, az: String, ru: String, en: String): String {
+        val lang = try {
+            Prefs(activity).languageCode
+        } catch (_: Exception) {
+            "ru"
+        }
+        return when (lang) {
+            "az" -> az
+            "en" -> en
+            else -> ru
+        }
+    }
+
     fun checkForUpdates(
         activity: Activity,
         silentIfUpToDate: Boolean = true,
@@ -39,11 +54,14 @@ object UpdateChecker {
         val mainHandler = Handler(Looper.getMainLooper())
         Thread {
             try {
-                val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+                val url = "$LATEST_RELEASE_API?ts=${System.currentTimeMillis()}"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    useCaches = false
                     connectTimeout = 8000
                     readTimeout = 8000
                     setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("Cache-Control", "no-cache")
                     setRequestProperty("User-Agent", "RadioAz-Updater")
                 }
 
@@ -52,7 +70,11 @@ object UpdateChecker {
                     if (!silentIfUpToDate) {
                         mainHandler.post {
                             if (!activity.isFinishing) {
-                                Toast.makeText(activity, "Обновлений не найдено", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    activity,
+                                    tr(activity, "Yeniləmə tapılmadı", "Обновлений не найдено", "No updates found"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                     }
@@ -63,6 +85,7 @@ object UpdateChecker {
                 conn.disconnect()
 
                 val json = JSONObject(bodyText)
+                val isDraft = json.optBoolean("draft", false)
                 val tagName = json.optString("tag_name", "").trim()
                 val remoteVer = tagName.removePrefix("v").removePrefix("V").trim()
                 val notes = json.optString("body", "").trim()
@@ -82,7 +105,10 @@ object UpdateChecker {
                 }
 
                 val currentVer = getCurrentVersionName(activity)
-                val isNewer = remoteVer.isNotBlank() && apkUrl.isNotBlank() && compareVersions(remoteVer, currentVer) > 0
+                val isNewer = !isDraft &&
+                    remoteVer.isNotBlank() &&
+                    apkUrl.isNotBlank() &&
+                    compareVersions(remoteVer, currentVer) > 0
 
                 if (isNewer) {
                     val info = ReleaseUpdateInfo(
@@ -107,7 +133,12 @@ object UpdateChecker {
                             if (!activity.isFinishing) {
                                 Toast.makeText(
                                     activity,
-                                    "Установлена актуальная версия ($currentVer)",
+                                    tr(
+                                        activity,
+                                        "Ən son versiya quraşdırılıb ($currentVer)",
+                                        "Установлена актуальная версия ($currentVer)",
+                                        "Latest version installed ($currentVer)"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -118,7 +149,11 @@ object UpdateChecker {
                 if (!silentIfUpToDate) {
                     mainHandler.post {
                         if (!activity.isFinishing) {
-                            Toast.makeText(activity, "Ошибка проверки обновлений", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                activity,
+                                tr(activity, "Yeniləmə yoxlanışı xətası", "Ошибка проверки обновлений", "Update check failed"),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                 }
@@ -129,19 +164,23 @@ object UpdateChecker {
     fun showUpdateDialog(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
         val currentVer = getCurrentVersionName(activity)
+        val availLabel = tr(activity, "Yeni versiya", "Доступна версия", "Available version")
+        val curLabel = tr(activity, "Cari versiya", "Текущая версия", "Current version")
+        val whatsNewLabel = tr(activity, "Yeniliklər", "Что нового", "What's new")
+
         val message = buildString {
-            append("Доступна версия: ${info.versionName}\nТекущая версия: $currentVer")
+            append("$availLabel: ${info.versionName}\n$curLabel: $currentVer")
             if (info.notes.isNotBlank()) {
-                append("\n\nЧто нового:\n${info.notes.take(600)}")
+                append("\n\n$whatsNewLabel:\n${info.notes.take(600)}")
             }
         }
         AlertDialog.Builder(activity)
-            .setTitle("Обновление RadioAz")
+            .setTitle(tr(activity, "RadioAz yenilənməsi", "Обновление RadioAz", "RadioAz Update"))
             .setMessage(message)
-            .setPositiveButton("Обновить") { _, _ ->
+            .setPositiveButton(tr(activity, "Yenilə", "Обновить", "Update")) { _, _ ->
                 startDownloadAndInstall(activity, info)
             }
-            .setNegativeButton("Позже", null)
+            .setNegativeButton(tr(activity, "Sonra", "Позже", "Later"), null)
             .show()
     }
 
@@ -150,8 +189,8 @@ object UpdateChecker {
         val mainHandler = Handler(Looper.getMainLooper())
         @Suppress("DEPRECATION")
         val progressDialog = ProgressDialog(activity).apply {
-            setTitle("Скачивание RadioAz ${info.versionName}")
-            setMessage("Подготовка загрузки...")
+            setTitle("${tr(activity, "Yüklənir", "Скачивание", "Downloading")} RadioAz ${info.versionName}")
+            setMessage(tr(activity, "Yükləmə hazırlanır...", "Подготовка загрузки...", "Preparing download..."))
             setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
             max = 100
             progress = 0
@@ -162,12 +201,21 @@ object UpdateChecker {
         Thread {
             try {
                 val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
+                updatesDir.listFiles()?.forEach { old ->
+                    if (old.isFile && old.name.endsWith(".apk", ignoreCase = true)) {
+                        old.delete()
+                    }
+                }
                 val outFile = File(updatesDir, "RadioAz-${info.versionName}.apk")
 
-                val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+                val sep = if (info.apkUrl.contains("?")) "&" else "?"
+                val dlUrl = "${info.apkUrl}${sep}ts=${System.currentTimeMillis()}"
+                val conn = (URL(dlUrl).openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
+                    useCaches = false
                     connectTimeout = 10000
                     readTimeout = 20000
+                    setRequestProperty("Cache-Control", "no-cache")
                     setRequestProperty("User-Agent", "RadioAz-Updater")
                 }
 
@@ -187,7 +235,9 @@ object UpdateChecker {
                                 mainHandler.post {
                                     if (!activity.isFinishing && progressDialog.isShowing) {
                                         progressDialog.progress = pct
-                                        progressDialog.setMessage("Загружено: $pct%")
+                                        progressDialog.setMessage(
+                                            "${tr(activity, "Yükləndi", "Загружено", "Downloaded")}: $pct%"
+                                        )
                                     }
                                 }
                             }
@@ -211,7 +261,11 @@ object UpdateChecker {
                         progressDialog.dismiss()
                     }
                     if (!activity.isFinishing) {
-                        Toast.makeText(activity, "Не удалось скачать обновление", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            activity,
+                            tr(activity, "Yeniləmə yüklənmədi", "Не удалось скачать обновление", "Failed to download update"),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
             }
@@ -220,6 +274,25 @@ object UpdateChecker {
 
     private fun installApkFile(activity: Activity, apkFile: File) {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
+                Toast.makeText(
+                    activity,
+                    tr(
+                        activity,
+                        "Tətbiqlərin quraşdırılmasına icazə verin",
+                        "Разрешите установку приложений для RadioAz",
+                        "Allow installing unknown apps for RadioAz"
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")
+                )
+                activity.startActivity(permIntent)
+                return
+            }
+
             val authority = "${activity.packageName}.fileprovider"
             val apkUri: Uri = FileProvider.getUriForFile(activity, authority, apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -229,16 +302,20 @@ object UpdateChecker {
             }
             activity.startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(activity, "Не удалось запустить установщик APK", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                activity,
+                tr(activity, "Quraşdırıcı açıla bilmədi", "Не удалось запустить установщик APK", "Failed to launch APK installer"),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
     private fun getCurrentVersionName(activity: Activity): String {
         return try {
             val pInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
-            pInfo.versionName ?: "1.5.6"
+            pInfo.versionName ?: "1.6.3"
         } catch (_: Exception) {
-            "1.5.6"
+            "1.6.3"
         }
     }
 
