@@ -114,7 +114,6 @@ class MainActivity : AppCompatActivity() {
     private var tvCoverSplitOnline: TextView? = null
     private var tvUpdateBadge: TextView? = null
     private var gridUpdateBadge: TextView? = null
-    private var updateBlinkAnim: Animation? = null
     private var tvBottomTelemetry: TextView? = null
 
     private var gridThemeContainer: View? = null
@@ -1661,15 +1660,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startBlinkAnimation(view: View) {
-        if (updateBlinkAnim == null) {
-            updateBlinkAnim = AlphaAnimation(1.0f, 0.2f).apply {
-                duration = 550L
-                repeatMode = Animation.REVERSE
-                repeatCount = Animation.INFINITE
-            }
-        }
         view.clearAnimation()
-        view.startAnimation(updateBlinkAnim)
+        val anim = AlphaAnimation(1.0f, 0.2f).apply {
+            duration = 550L
+            repeatMode = Animation.REVERSE
+            repeatCount = Animation.INFINITE
+        }
+        view.startAnimation(anim)
     }
 
     private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
