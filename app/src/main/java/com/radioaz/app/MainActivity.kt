@@ -47,7 +47,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.common.util.concurrent.ListenableFuture
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -110,11 +109,13 @@ class MainActivity : AppCompatActivity() {
     private var tvCoverTrafficValue: TextView? = null
     private var tvCoverSplitOnline: TextView? = null
     private var tvUpdateBadge: TextView? = null
+    private var tvBottomTelemetry: TextView? = null
 
     private var gridThemeContainer: View? = null
     private var tvGridHeaderWeather: TextView? = null
     private var vpGridPages: ViewPager2? = null
     private var tvGridPageIndicator: TextView? = null
+    private var tvGridTelemetry: TextView? = null
     private var tvGridNowStation: TextView? = null
     private var btnGridPrev: ImageButton? = null
     private var btnGridPlayPause: ImageButton? = null
@@ -122,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     private var tvGridDailyTraffic: TextView? = null
     private var gridPagerAdapter: GridPagesAdapter? = null
     private var lastGridLayoutStyle: Int = -1
+    private var lastGridPerPage: Int = 1
 
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
@@ -264,7 +266,7 @@ class MainActivity : AppCompatActivity() {
             }
             val idx = (mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex)
                 .coerceIn(0, stations.lastIndex.coerceAtLeast(0))
-            updateUiForStation(idx)
+            updateUiForStation(idx, instantScroll = true)
         }
         refreshGroupButtonsUi()
     }
@@ -429,9 +431,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> when (lang) {
-                    "az" -> "Mobil internet"
-                    "en" -> "Mobile data"
-                    else -> "Мобильный интернет"
+                    "az" -> "Mobil"
+                    "en" -> "Mobile"
+                    else -> "Мобильная"
                 }
                 else -> when (lang) {
                     "az" -> "Şəbəkə"
@@ -446,20 +448,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateRightDashboardClockAndTelemetry() {
         val lang = prefs.languageCode
-        tvDashSpeedValue?.text = currentSpeedKmh?.toString() ?: "—"
-        tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else tr("GPS sönülü", "GPS выкл", "GPS off")
-        findViewById<TextView>(R.id.tvDashSpeedUnit)?.text = when (lang) {
+        val speedUnit = when (lang) {
             "az" -> "km/s"
             "en" -> "km/h"
             else -> "км/ч"
         }
+        val speedStr = currentSpeedKmh?.let { "$it $speedUnit" } ?: "—"
+        val courseStr = formatCourseDir(currentBearingDeg, lang)
+
+        tvDashSpeedValue?.text = currentSpeedKmh?.toString() ?: "—"
+        tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else tr("GPS sönülü", "GPS выкл", "GPS off")
+        findViewById<TextView>(R.id.tvDashSpeedUnit)?.text = speedUnit
 
         tvDashCourseLabel?.text = when (lang) {
             "az" -> "İSTİQAMƏT"
             "en" -> "COURSE"
             else -> "КУРС"
         }
-        tvDashCourseValue?.text = formatCourseDir(currentBearingDeg, lang)
+        tvDashCourseValue?.text = courseStr
 
         RadioService.instance?.flushTrafficUsage()
         val dayBytes = prefs.getDailyTrafficBytes()
@@ -531,10 +537,12 @@ class MainActivity : AppCompatActivity() {
             "en" -> "Stream: $br kbps$saveLabel"
             else -> "Поток: $br кбит/с$saveLabel"
         }
+
+        tvGridTelemetry?.text = "$speedStr • $courseStr • $netName • ${br}k"
+        tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
     }
 
     private fun startGpsSpeedUpdates() {
-        if (rightDashboardBox == null) return
         val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fineGranted && !coarseGranted) {
@@ -546,6 +554,7 @@ class MainActivity : AppCompatActivity() {
                     401
                 )
             }
+            updateRightDashboardClockAndTelemetry()
             return
         }
 
@@ -626,11 +635,13 @@ class MainActivity : AppCompatActivity() {
         tvGridHeaderWeather = findViewById(R.id.tvGridHeaderWeather)
         vpGridPages = findViewById(R.id.vpGridPages)
         tvGridPageIndicator = findViewById(R.id.tvGridPageIndicator)
+        tvGridTelemetry = findViewById(R.id.tvGridTelemetry)
         tvGridNowStation = findViewById(R.id.tvGridNowStation)
         btnGridPrev = findViewById(R.id.btnGridPrev)
         btnGridPlayPause = findViewById(R.id.btnGridPlayPause)
         btnGridNext = findViewById(R.id.btnGridNext)
         tvGridDailyTraffic = findViewById(R.id.tvGridDailyTraffic)
+        tvBottomTelemetry = findViewById(R.id.tvBottomTelemetry)
 
         findViewById<View>(R.id.dashTrafficCard)?.setOnLongClickListener {
             prefs.resetDailyTraffic()
@@ -735,7 +746,7 @@ class MainActivity : AppCompatActivity() {
         }
         RadioService.reloadPlaylist(this)
         val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
-        updateUiForStation(idx)
+        updateUiForStation(idx, instantScroll = true)
         refreshGroupButtonsUi()
         updateRightDashboardClockAndTelemetry()
     }
@@ -831,7 +842,8 @@ class MainActivity : AppCompatActivity() {
 
             val cols = max(3, availW / tileW)
             val rows = max(3, availH / tileH)
-            val perPage = cols * rows
+            val perPage = (cols * rows).coerceAtLeast(1)
+            lastGridPerPage = perPage
 
             val pages = stations.chunked(perPage).map { it.toMutableList() }
             val activeId = stations.getOrNull(stationAdapter.activeIndex)?.id
@@ -862,8 +874,10 @@ class MainActivity : AppCompatActivity() {
             )
             vp.adapter = gridPagerAdapter
 
-            val activePage = if (perPage > 0) (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex) else 0
-            vp.setCurrentItem(activePage, false)
+            val activePage = (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex)
+            if (vp.currentItem != activePage) {
+                vp.setCurrentItem(activePage, false)
+            }
             tvGridPageIndicator?.text = "${activePage + 1} / ${pages.size}"
 
             vp.unregisterOnPageChangeCallback(gridPageCallback)
@@ -1350,8 +1364,7 @@ class MainActivity : AppCompatActivity() {
 
         if (prefs.layoutStyle == 1) {
             val totalPages = gridPagerAdapter?.itemCount ?: 1
-            val perPage = ceil(stations.size.toDouble() / totalPages.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-            val targetPage = (index / perPage).coerceIn(0, totalPages - 1)
+            val targetPage = (index / lastGridPerPage.coerceAtLeast(1)).coerceIn(0, totalPages - 1)
             if (vpGridPages?.currentItem != targetPage) {
                 vpGridPages?.setCurrentItem(targetPage, !instantScroll)
             }
@@ -1426,7 +1439,7 @@ class MainActivity : AppCompatActivity() {
                 }
             })
 
-            updateUiForStation(controller.currentMediaItemIndex)
+            updateUiForStation(controller.currentMediaItemIndex, instantScroll = true)
             updatePlayingState(controller.isPlaying)
 
             if (prefs.autoPlayOnStart && !controller.isPlaying) {
