@@ -9,10 +9,13 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
+import java.util.Collections
 
 class StationAdapter(
-    private var stations: List<Station>,
-    private val onSelect: (Int) -> Unit
+    private var stations: MutableList<Station>,
+    private val isGridMode: Boolean = false,
+    private val onSelect: (Int) -> Unit,
+    private val onOrderChanged: ((List<Station>) -> Unit)? = null
 ) : RecyclerView.Adapter<StationAdapter.VH>() {
 
     var activeIndex: Int = 0
@@ -23,15 +26,40 @@ class StationAdapter(
             if (value in stations.indices) notifyItemChanged(value)
         }
 
+    var activeStationId: String? = null
+        set(value) {
+            field = value
+            notifyDataSetChanged()
+        }
+
     var isPlaying: Boolean = false
         set(value) {
             field = value
-            if (activeIndex in stations.indices) notifyItemChanged(activeIndex)
+            if (!isGridMode && activeIndex in stations.indices) {
+                notifyItemChanged(activeIndex)
+            } else if (isGridMode) {
+                notifyDataSetChanged()
+            }
         }
 
     fun updateStations(newStations: List<Station>) {
-        stations = newStations
+        stations = newStations.toMutableList()
         notifyDataSetChanged()
+    }
+
+    fun moveItem(fromPosition: Int, toPosition: Int) {
+        if (fromPosition !in stations.indices || toPosition !in stations.indices) return
+        if (fromPosition < toPosition) {
+            for (i in fromPosition until toPosition) {
+                Collections.swap(stations, i, i + 1)
+            }
+        } else {
+            for (i in fromPosition downTo toPosition + 1) {
+                Collections.swap(stations, i, i - 1)
+            }
+        }
+        notifyItemMoved(fromPosition, toPosition)
+        onOrderChanged?.invoke(stations.toList())
     }
 
     class VH(view: View) : RecyclerView.ViewHolder(view) {
@@ -47,12 +75,22 @@ class StationAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_station, parent, false)
+        if (isGridMode) {
+            v.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
         return VH(v)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val station = stations[position]
-        val isSelected = position == activeIndex
+        val isSelected = if (isGridMode) {
+            activeStationId != null && station.id == activeStationId
+        } else {
+            position == activeIndex
+        }
         val accentColor = station.accentColorInt()
 
         holder.nameText.text = station.name
@@ -68,14 +106,15 @@ class StationAdapter(
         }
         holder.tileBg.background = bg
 
-        holder.ivLogo.tag = station.id
+        val tagKey = "${station.id}_${station.logoUrl}_${station.name}"
+        holder.ivLogo.tag = tagKey
         holder.ivLogo.visibility = View.GONE
         holder.tvMark.visibility = View.VISIBLE
         holder.tvMark.text = station.displayMark()
         holder.tvFm.visibility = if (station.isFrequencyMark()) View.VISIBLE else View.GONE
 
         LogoLoader.load(holder.itemView.context, station) { bmp ->
-            if (holder.ivLogo.tag == station.id && bmp != null) {
+            if (holder.ivLogo.tag == tagKey && bmp != null) {
                 holder.ivLogo.setImageBitmap(bmp)
                 holder.ivLogo.visibility = View.VISIBLE
                 holder.tvMark.visibility = View.GONE
@@ -84,7 +123,10 @@ class StationAdapter(
         }
 
         holder.itemView.setOnClickListener {
-            onSelect(position)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION) {
+                onSelect(pos)
+            }
         }
     }
 
