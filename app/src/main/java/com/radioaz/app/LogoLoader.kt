@@ -16,8 +16,14 @@ object LogoLoader {
     private val executor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private fun buildCacheKey(station: Station): String? {
+        if (!station.logoAsset.isNullOrBlank()) return "asset:${station.logoAsset}"
+        if (!station.logoUrl.isNullOrBlank()) return "url:${station.id}:${station.logoUrl.hashCode()}"
+        return null
+    }
+
     fun load(context: Context, station: Station, onResult: (Bitmap?) -> Unit) {
-        val key = station.logoAsset ?: station.logoUrl
+        val key = buildCacheKey(station)
         if (key.isNullOrBlank()) {
             onResult(null)
             return
@@ -39,20 +45,24 @@ object LogoLoader {
                     }
                 } else if (!station.logoUrl.isNullOrBlank()) {
                     val cacheDir = File(appCtx.cacheDir, "station_logos").apply { mkdirs() }
-                    val cacheFile = File(cacheDir, "${station.id}.img")
+                    val cacheFile = File(cacheDir, "${station.id}_${station.logoUrl.hashCode()}.img")
                     if (cacheFile.exists() && cacheFile.length() > 0) {
                         bmp = BitmapFactory.decodeFile(cacheFile.absolutePath)
                     }
                     if (bmp == null) {
                         val conn = (URL(station.logoUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 5000
-                            readTimeout = 5000
+                            connectTimeout = 6000
+                            readTimeout = 6000
                             instanceFollowRedirects = true
+                            setRequestProperty("User-Agent", "RadioAz/1.6.0 (Android)")
                         }
-                        if (conn.responseCode == 200) {
+                        val code = conn.responseCode
+                        if (code == HttpURLConnection.HTTP_OK) {
                             val bytes = conn.inputStream.use { it.readBytes() }
-                            cacheFile.writeBytes(bytes)
-                            bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            if (bytes.isNotEmpty()) {
+                                cacheFile.writeBytes(bytes)
+                                bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            }
                         }
                         conn.disconnect()
                     }
