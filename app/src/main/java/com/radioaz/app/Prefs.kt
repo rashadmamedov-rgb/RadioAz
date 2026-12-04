@@ -30,14 +30,29 @@ class Prefs(context: Context) {
         get() = sp.getInt("theme_mode", 0)
         set(value) = sp.edit().putInt("theme_mode", value).apply()
 
-    // "ru", "az", "en"
+    // 0 = Classic layout, 1 = Tile Grid theme
+    var layoutStyle: Int
+        get() = sp.getInt("layout_style", 0)
+        set(value) = sp.edit().putInt("layout_style", value).apply()
+
+    // "az", "ru", "en"
     var languageCode: String
-        get() = sp.getString("language_code", "ru") ?: "ru"
+        get() = sp.getString("language_code", "az") ?: "az"
         set(value) = sp.edit().putString("language_code", value).apply()
+
+    fun ensureDefaultAzerbaijaniOnce() {
+        if (!sp.contains("language_code")) {
+            sp.edit().putString("language_code", "az").apply()
+        }
+    }
 
     var firstLaunchDone: Boolean
         get() = sp.getBoolean("first_launch_done", false)
         set(value) = sp.edit().putBoolean("first_launch_done", value).apply()
+
+    var lastSeenVersionCode: Int
+        get() = sp.getInt("last_seen_version_code", 25)
+        set(value) = sp.edit().putInt("last_seen_version_code", value).apply()
 
     // "car" or "phone"
     var deviceProfile: String
@@ -180,18 +195,26 @@ class Prefs(context: Context) {
     private fun ensureTrafficPeriodsCurrent() {
         val dayKey = currentDayKey()
         val monthKey = currentMonthKey()
-        val savedDay = sp.getInt("traffic_day_key", dayKey)
-        val savedMonth = sp.getInt("traffic_month_key", monthKey)
+        val hasSavedDay = sp.contains("traffic_day_key")
+        val hasSavedMonth = sp.contains("traffic_month_key")
+        val savedDay = sp.getInt("traffic_day_key", -1)
+        val savedMonth = sp.getInt("traffic_month_key", -1)
+
         val editor = sp.edit()
-        if (savedDay != dayKey) {
+        var changed = false
+        if (!hasSavedDay || savedDay != dayKey) {
             editor.putInt("traffic_day_key", dayKey)
             editor.putLong("traffic_day_bytes", 0L)
+            changed = true
         }
-        if (savedMonth != monthKey) {
+        if (!hasSavedMonth || savedMonth != monthKey) {
             editor.putInt("traffic_month_key", monthKey)
             editor.putLong("traffic_month_bytes", 0L)
+            changed = true
         }
-        editor.apply()
+        if (changed) {
+            editor.commit()
+        }
     }
 
     fun getDailyTrafficBytes(): Long {
@@ -216,7 +239,10 @@ class Prefs(context: Context) {
     }
 
     fun resetDailyTraffic() {
-        ensureTrafficPeriodsCurrent()
-        sp.edit().putLong("traffic_day_bytes", 0L).apply()
+        val dayKey = currentDayKey()
+        sp.edit()
+            .putInt("traffic_day_key", dayKey)
+            .putLong("traffic_day_bytes", 0L)
+            .commit()
     }
 }
