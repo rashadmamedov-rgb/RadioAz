@@ -1494,6 +1494,10 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    private fun currentReleaseNotes(): String {
+        return ""
+    }
+
     private fun maybeShowWhatsNewOrFirstLaunch() {
         if (!prefs.firstLaunchDone) {
             prefs.lastSeenVersionCode = BuildConfig.VERSION_CODE
@@ -1503,30 +1507,19 @@ class MainActivity : AppCompatActivity() {
         val currentCode = BuildConfig.VERSION_CODE
         if (prefs.lastSeenVersionCode < currentCode) {
             prefs.lastSeenVersionCode = currentCode
-            showWhatsNewDialog()
+            val notes = currentReleaseNotes().trim()
+            if (notes.isNotEmpty()) {
+                showWhatsNewDialog(notes)
+            }
         }
     }
 
-    private fun showWhatsNewDialog() {
+    private fun showWhatsNewDialog(notes: String) {
         val lang = prefs.languageCode
         val title = when (lang) {
             "az" -> "Yeniliklər (${BuildConfig.VERSION_NAME})"
             "en" -> "What's New (${BuildConfig.VERSION_NAME})"
             else -> "Что нового (${BuildConfig.VERSION_NAME})"
-        }
-        val body = when (lang) {
-            "az" -> "• Yeni «Plitkalar şəbəkəsi» mövzusu: Ayarlarda bu rejimi seçdikdə bütün kanallar (əsas və əlavə) rahat səhifələnən plitkalar şəklində bütün ekranı tutur, aşağıda isə idarəetmə düymələri və günlük internet sərfi görünür.\n\n" +
-                "• Kanalların yerini sərbəst dəyişin: plitkalar şəbəkəsində istənilən kanalın üzərindən basıb saxlayaraq yerini istədiyiniz kimi dəyişə bilərsiniz.\n\n" +
-                "• Yenilənmiş kanal siyahısı və loqolar: işləməyən yayım linkləri yenilənib, rəsmi kanal loqolarının avtomatik yüklənməsi və ad dəyişdirilərkən plitka yazısının yenilənməsi əlavə edilib.\n\n" +
-                "• Daha səliqəli ekran və düzgün günlük trafik sayğacı: hər yeni gün başladıqda günlük internet sərfi avtomatik sıfırlanır, hərəkət istiqaməti və hava bloku isə tam ekranda daha oxunaqlı göstərilir."
-            "en" -> "• New 'Tile Grid' theme: select it in Settings to fill the entire screen with paginated tiles for all stations (primary and extra), with playback controls and daily traffic at the bottom.\n\n" +
-                "• Drag-and-drop channel sorting: press and hold any tile in the grid to rearrange stations to your liking.\n\n" +
-                "• Updated station list & logos: fixed broken streams, added automatic station logo downloading, and instant tile title updates when renaming channels.\n\n" +
-                "• Cleaner layout & accurate daily traffic counter: daily internet usage resets automatically at the start of each new day, and course/weather blocks fit cleanly on fullscreen."
-            else -> "• Новая тема «Сетка плиток»: включите её в настройках, чтобы весь экран заполнился удобными плитками всех каналов (основных и дополнительных) с перелистыванием страниц и панелью управления внизу.\n\n" +
-                "• Свободная сортировка каналов: зажмите любую плитку в сетке и перетащите её на нужное место — порядок сохранится автоматически.\n\n" +
-                "• Обновлённый список станций и обложки: исправлены неработающие потоки, добавлена автозагрузка логотипов станций и мгновенное обновление текста на плитке при переименовании.\n\n" +
-                "• Аккуратный экран и точный счётчик трафика: расход интернета за день теперь автоматически обнуляется с наступлением новых суток, а направление движения и блок погоды отображаются полностью и ровно."
         }
         val okBtn = when (lang) {
             "az" -> "Əla!"
@@ -1535,7 +1528,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle(title)
-            .setMessage(body)
+            .setMessage(notes)
             .setPositiveButton(okBtn, null)
             .show()
     }
