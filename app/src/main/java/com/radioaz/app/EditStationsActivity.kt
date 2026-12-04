@@ -27,6 +27,7 @@ class EditStationsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
+        prefs.applyLanguage()
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_edit_stations)
@@ -103,6 +104,10 @@ class EditStationsActivity : AppCompatActivity() {
             hint = "Ссылка на поток (URL)"
             setText(st.streamUrl)
         }
+        val etLogoUrl = EditText(this).apply {
+            hint = "Ссылка на логотип (logoUrl, необязательно)"
+            setText(st.logoUrl ?: "")
+        }
 
         val cbExtra = CheckBox(this).apply {
             text = "Дополнительный канал (если снято — основной)"
@@ -136,6 +141,7 @@ class EditStationsActivity : AppCompatActivity() {
         container.addView(etName)
         container.addView(etSub)
         container.addView(etUrl)
+        container.addView(etLogoUrl)
         container.addView(cbExtra)
         container.addView(cbFav)
         container.addView(tvVol)
@@ -147,10 +153,16 @@ class EditStationsActivity : AppCompatActivity() {
             .setPositiveButton("Сохранить") { _, _ ->
                 val newName = etName.text.toString().trim()
                 val newUrl = etUrl.text.toString().trim()
+                val newLogoUrl = etLogoUrl.text.toString().trim().ifBlank { null }
                 if (newName.isNotEmpty() && newUrl.isNotEmpty()) {
+                    val nameChanged = newName != st.name
                     st.name = newName
                     st.subtitle = etSub.text.toString().trim()
                     st.streamUrl = newUrl
+                    st.logoUrl = newLogoUrl
+                    if (nameChanged && !st.isFrequencyMark()) {
+                        st.mark = newName.take(6)
+                    }
                     st.volumePercent = selectedVol
                     st.isExtra = cbExtra.isChecked
                     val curFav = prefs.isFavorite(st.id)
@@ -212,13 +224,14 @@ class EditStationsActivity : AppCompatActivity() {
             }
             holder.logoBox.background = bg
 
-            holder.ivLogo.tag = st.id
+            val tagKey = "${st.id}_${st.logoUrl}_${st.name}"
+            holder.ivLogo.tag = tagKey
             holder.ivLogo.visibility = View.GONE
             holder.tvMark.visibility = View.VISIBLE
             holder.tvMark.text = st.displayMark()
 
             LogoLoader.load(holder.itemView.context, st) { bmp ->
-                if (holder.ivLogo.tag == st.id && bmp != null) {
+                if (holder.ivLogo.tag == tagKey && bmp != null) {
                     holder.ivLogo.setImageBitmap(bmp)
                     holder.ivLogo.visibility = View.VISIBLE
                     holder.tvMark.visibility = View.GONE
