@@ -405,8 +405,8 @@
       "name": "Radio Fenomen",
       "mark": "Fenomen",
       "subtitle": "Hit Music",
-      "audioURL": "https://listen.radyofenomen.com/fenomen/96/icecast.audio",
-      "audioKbps": 96,
+      "audioURL": "https://listen.radyofenomen.com/fenomen/128/icecast.audio",
+      "audioKbps": 128,
       "accent": "#FF7043",
       "isExtra": true
     },
@@ -428,16 +428,6 @@
       "audioURL": "https://radioitaliasmi.akamaized.net/hls/live/2093120/RISMI/master.m3u8",
       "audioKbps": 128,
       "accent": "#2E7D32",
-      "isExtra": true
-    },
-    {
-      "id": "radiocuore",
-      "name": "Radio Cuore",
-      "mark": "Cuore",
-      "subtitle": "Italia",
-      "audioURL": "http://nr9.newradio.it:9029/stream",
-      "audioKbps": 128,
-      "accent": "#C62828",
       "isExtra": true
     },
     {
@@ -471,12 +461,12 @@
       "isExtra": true
     },
     {
-      "id": "101rutop90s",
-      "name": "101.ru — Top 90s",
-      "mark": "Top 90s",
-      "subtitle": "101.ru",
-      "audioURL": "https://pub0201.101.ru:8000/stream/trust/mp3/128/24",
-      "audioKbps": 128,
+      "id": "record90s",
+      "name": "Record 90-х",
+      "mark": "90s",
+      "subtitle": "Radio Record",
+      "audioURL": "https://hls-01-radiorecord.hostingradio.ru/sd90/112/playlist.m3u8",
+      "audioKbps": 112,
       "accent": "#00838F",
       "isExtra": true
     },
@@ -485,7 +475,7 @@
       "name": "Pal Nostalji (90s)",
       "mark": "Pal 90s",
       "subtitle": "90'lar Nostalji",
-      "audioURL": "http://shoutcast.radyogrup.com:1010/",
+      "audioURL": "https://moondigitaledge.radyotvonline.net/palnostalji/playlist.m3u8",
       "audioKbps": 128,
       "accent": "#6D4C41",
       "isExtra": true
