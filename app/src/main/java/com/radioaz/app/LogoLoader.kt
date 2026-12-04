@@ -6,20 +6,184 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.util.concurrent.Executors
 
+data class StreamMetadataResult(
+    val stationName: String? = null,
+    val genreOrSubtitle: String? = null,
+    val logoUrl: String? = null
+)
+
 object LogoLoader {
     private val cache = LruCache<String, Bitmap>(64)
+    private val autoLogoUrlCache = LruCache<String, String>(128)
     private val executor = Executors.newFixedThreadPool(3)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun buildCacheKey(station: Station): String? {
         if (!station.logoAsset.isNullOrBlank()) return "asset:${station.logoAsset}"
         if (!station.logoUrl.isNullOrBlank()) return "url:${station.id}:${station.logoUrl.hashCode()}"
+        if (station.streamUrl.isNotBlank()) return "stream_auto:${station.streamUrl.hashCode()}"
         return null
+    }
+
+    fun resolveMetadataFromStream(streamUrl: String, onResult: (StreamMetadataResult) -> Unit) {
+        val cleanUrl = streamUrl.trim()
+        if (cleanUrl.isBlank()) {
+            mainHandler.post { onResult(StreamMetadataResult()) }
+            return
+        }
+
+        executor.execute {
+            val result = fetchMetadataInternal(cleanUrl)
+            result.logoUrl?.let { discovered ->
+                if (discovered.isNotBlank()) {
+                    autoLogoUrlCache.put(cleanUrl, discovered)
+                }
+            }
+            mainHandler.post { onResult(result) }
+        }
+    }
+
+    private fun fetchMetadataInternal(streamUrl: String): StreamMetadataResult {
+        var icyName: String? = null
+        var icyGenre: String? = null
+        var icyLogo: String? = null
+
+        try {
+            val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+                instanceFollowRedirects = true
+                setRequestProperty("Icy-MetaData", "1")
+                setRequestProperty("User-Agent", "RadioAz/1.6.5 (Android)")
+            }
+
+            for ((k, v) in conn.headerFields) {
+                val key = k?.lowercase() ?: continue
+                val firstVal = v?.firstOrNull()?.trim().orEmpty()
+                if (firstVal.isBlank()) continue
+                when (key) {
+                    "icy-name" -> if (icyName.isNullOrBlank()) icyName = firstVal
+                    "icy-genre" -> if (icyGenre.isNullOrBlank()) icyGenre = firstVal
+                    "icy-logo" -> if (icyLogo.isNullOrBlank()) icyLogo = resolveRelativeUrl(streamUrl, firstVal)
+                }
+            }
+
+            val contentType = conn.contentType?.lowercase().orEmpty()
+            if (contentType.contains("text/html") || contentType.contains("application/xhtml")) {
+                val html = BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(2048)
+                    var readTotal = 0
+                    while (readTotal < 65536) {
+                        val n = reader.read(buf)
+                        if (n <= 0) break
+                        sb.append(buf, 0, n)
+                        readTotal += n
+                    }
+                    sb.toString()
+                }
+                conn.disconnect()
+                val htmlMeta = parseHtmlMeta(streamUrl, html)
+                return StreamMetadataResult(
+                    stationName = icyName ?: htmlMeta.stationName,
+                    genreOrSubtitle = icyGenre ?: htmlMeta.genreOrSubtitle,
+                    logoUrl = icyLogo ?: htmlMeta.logoUrl
+                )
+            }
+            conn.disconnect()
+        } catch (_: Exception) {
+        }
+
+        if (icyLogo.isNullOrBlank()) {
+            icyLogo = guessSiteIconFromStreamUrl(streamUrl)
+        }
+
+        return StreamMetadataResult(
+            stationName = icyName,
+            genreOrSubtitle = icyGenre,
+            logoUrl = icyLogo
+        )
+    }
+
+    private fun parseHtmlMeta(baseUrl: String, html: String): StreamMetadataResult {
+        val ogTitle = Regex("""<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.trim()
+        val pageTitle = Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.trim()
+
+        val ogImage = Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.trim()
+        val appleIcon = Regex("""<link[^>]+rel=["'][^"']*apple-touch-icon[^"']*["'][^>]+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.trim()
+        val iconHref = Regex("""<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)?.trim()
+
+        val rawLogo = ogImage ?: appleIcon ?: iconHref ?: guessSiteIconFromStreamUrl(baseUrl)
+        val resolvedLogo = rawLogo?.let { resolveRelativeUrl(baseUrl, it) }
+
+        return StreamMetadataResult(
+            stationName = (ogTitle ?: pageTitle)?.take(40),
+            genreOrSubtitle = null,
+            logoUrl = resolvedLogo
+        )
+    }
+
+    private fun guessSiteIconFromStreamUrl(streamUrl: String): String? {
+        return try {
+            val uri = URI(streamUrl)
+            val scheme = uri.scheme ?: return null
+            val host = uri.host ?: return null
+            "$scheme://$host/favicon.ico"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveRelativeUrl(baseUrl: String, raw: String): String {
+        return try {
+            URI(baseUrl).resolve(raw.trim()).toString()
+        } catch (_: Exception) {
+            raw.trim()
+        }
+    }
+
+    private fun downloadBitmap(urlStr: String, cacheFile: File?): Bitmap? {
+        if (cacheFile != null && cacheFile.exists() && cacheFile.length() > 0) {
+            BitmapFactory.decodeFile(cacheFile.absolutePath)?.let { return it }
+        }
+        return try {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "RadioAz/1.6.5 (Android)")
+            }
+            val code = conn.responseCode
+            val bmp = if (code == HttpURLConnection.HTTP_OK) {
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.isNotEmpty()) {
+                    cacheFile?.writeBytes(bytes)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            conn.disconnect()
+            bmp
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun load(context: Context, station: Station, onResult: (Bitmap?) -> Unit) {
@@ -46,25 +210,20 @@ object LogoLoader {
                 } else if (!station.logoUrl.isNullOrBlank()) {
                     val cacheDir = File(appCtx.cacheDir, "station_logos").apply { mkdirs() }
                     val cacheFile = File(cacheDir, "${station.id}_${station.logoUrl.hashCode()}.img")
-                    if (cacheFile.exists() && cacheFile.length() > 0) {
-                        bmp = BitmapFactory.decodeFile(cacheFile.absolutePath)
+                    bmp = downloadBitmap(station.logoUrl!!, cacheFile)
+                } else if (station.streamUrl.isNotBlank()) {
+                    val cachedAuto = autoLogoUrlCache.get(station.streamUrl)
+                    val meta = if (cachedAuto != null) {
+                        StreamMetadataResult(logoUrl = cachedAuto)
+                    } else {
+                        fetchMetadataInternal(station.streamUrl)
                     }
-                    if (bmp == null) {
-                        val conn = (URL(station.logoUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 6000
-                            readTimeout = 6000
-                            instanceFollowRedirects = true
-                            setRequestProperty("User-Agent", "RadioAz/1.6.0 (Android)")
-                        }
-                        val code = conn.responseCode
-                        if (code == HttpURLConnection.HTTP_OK) {
-                            val bytes = conn.inputStream.use { it.readBytes() }
-                            if (bytes.isNotEmpty()) {
-                                cacheFile.writeBytes(bytes)
-                                bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                            }
-                        }
-                        conn.disconnect()
+                    val discoveredUrl = meta.logoUrl
+                    if (!discoveredUrl.isNullOrBlank()) {
+                        autoLogoUrlCache.put(station.streamUrl, discoveredUrl)
+                        val cacheDir = File(appCtx.cacheDir, "station_logos").apply { mkdirs() }
+                        val cacheFile = File(cacheDir, "auto_${station.streamUrl.hashCode()}.img")
+                        bmp = downloadBitmap(discoveredUrl, cacheFile)
                     }
                 }
             } catch (_: Exception) {
