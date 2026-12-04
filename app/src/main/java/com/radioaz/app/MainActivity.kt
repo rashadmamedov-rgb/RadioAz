@@ -2,14 +2,14 @@ package com.radioaz.app
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
-import android.database.ContentObserver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
@@ -24,6 +24,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -40,10 +41,14 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
@@ -84,7 +89,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWeatherLocationDate: TextView
     private lateinit var tvWeatherDetails: TextView
 
-    // Fullscreen right telemetry views (present in layout-land, hidden in split-screen)
+    // Fullscreen right telemetry views
     private var rightDashboardBox: View? = null
     private var tvDashSpeedValue: TextView? = null
     private var tvDashGpsHint: TextView? = null
@@ -96,11 +101,30 @@ class MainActivity : AppCompatActivity() {
     private var tvDashNetStatus: TextView? = null
     private var tvDashBitrateStatus: TextView? = null
     private var playerEqWave: PlayerEqWaveView? = null
+    private var playerContainer: View? = null
+    private var stationsHeader: View? = null
+    private var controlsRow: View? = null
+    private var volumeRow: View? = null
     private var coverMarkContainer: LinearLayout? = null
     private var coverSplitTrafficBox: View? = null
     private var tvCoverTrafficLabel: TextView? = null
     private var tvCoverTrafficValue: TextView? = null
+    private var tvCoverSplitOnline: TextView? = null
     private var tvUpdateBadge: TextView? = null
+
+    // Tile Grid Theme views
+    private var gridThemeContainer: View? = null
+    private var tvGridHeaderWeather: TextView? = null
+    private var vpGridPages: ViewPager2? = null
+    private var tvGridPageIndicator: TextView? = null
+    private var tvGridNowStation: TextView? = null
+    private var btnGridPrev: ImageButton? = null
+    private var btnGridPlayPause: ImageButton? = null
+    private var btnGridNext: ImageButton? = null
+    private var tvGridDailyTraffic: TextView? = null
+    private var gridPagerAdapter: GridPagesAdapter? = null
+    private var lastGridLayoutStyle: Int = -1
+
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
 
@@ -117,13 +141,11 @@ class MainActivity : AppCompatActivity() {
     private var currentBearingDeg: Float? = null
     private var gpsTrackingActive = false
 
-    private val sessionStartMs: Long = System.currentTimeMillis()
     private var airTimeMs: Long = 0L
     private var lastAirTickMs: Long = 0L
 
     private var currentAmbientTopColor: Int = Color.parseColor("#140C18")
     private var ambientAnimator: ValueAnimator? = null
-    private var isSyncingScroll = false
 
     private var latestWeather: WeatherInfo? = null
     private val clockHandler = Handler(Looper.getMainLooper())
@@ -142,6 +164,7 @@ class MainActivity : AppCompatActivity() {
             if (::tvWeatherLocationDate.isInitialized) {
                 tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this@MainActivity)
             }
+            updateGridHeaderWeatherText()
             updateRightDashboardClockAndTelemetry()
             clockHandler.postDelayed(this, 1_000L)
         }
@@ -169,6 +192,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
+        prefs.ensureDefaultAzerbaijaniOnce()
+        prefs.applyLanguage()
         prefs.applyTheme()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -182,7 +207,7 @@ class MainActivity : AppCompatActivity() {
         setupTopBar()
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
-        maybeRunFirstLaunchSetup()
+        maybeShowWhatsNewOrFirstLaunch()
         UpdateChecker.checkForUpdates(this, silentIfUpToDate = true) { info ->
             applyUpdateBadge(info)
         }
@@ -191,7 +216,11 @@ class MainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateResponsiveDashboardVisibility()
-        centerStationInCarousel(stationAdapter.activeIndex, instant = true)
+        if (prefs.layoutStyle == 1) {
+            rebuildTileGridPages()
+        } else {
+            centerStationInCarousel(stationAdapter.activeIndex, instant = true)
+        }
     }
 
     override fun onResume() {
@@ -205,12 +234,18 @@ class MainActivity : AppCompatActivity() {
         startGpsSpeedUpdates()
 
         val updated = StationRepository.loadStations(this)
-        if (updated != stations) {
+        val styleChanged = lastGridLayoutStyle != prefs.layoutStyle
+        if (updated != stations || styleChanged) {
+            lastGridLayoutStyle = prefs.layoutStyle
             stations = updated
             tvStationCount.text = stations.size.toString()
             stationAdapter.updateStations(stations)
-            val idx = mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex
-            updateUiForStation(idx.coerceIn(0, stations.lastIndex.coerceAtLeast(0)))
+            if (prefs.layoutStyle == 1) {
+                rebuildTileGridPages()
+            }
+            val idx = (mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex)
+                .coerceIn(0, stations.lastIndex.coerceAtLeast(0))
+            updateUiForStation(idx)
         }
         refreshGroupButtonsUi()
     }
@@ -263,16 +298,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateResponsiveDashboardVisibility() {
+        val isGridTheme = prefs.layoutStyle == 1
         val screenWidthDp = resources.configuration.screenWidthDp
         val isCarMode = prefs.deviceProfile != "phone"
         val isWideLandscape = isCarMode && rightDashboardBox != null && screenWidthDp >= 720
+
+        if (isGridTheme) {
+            gridThemeContainer?.visibility = View.VISIBLE
+            tvGridHeaderWeather?.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
+            weatherWidgetBox.visibility = View.GONE
+            rightDashboardBox?.visibility = View.GONE
+            playerContainer?.visibility = View.GONE
+            stationsHeader?.visibility = View.GONE
+            rvStations.visibility = View.GONE
+            btnSlot1.visibility = View.GONE
+            btnSlot2.visibility = View.GONE
+            btnEq.visibility = View.GONE
+
+            coverBox.visibility = View.GONE
+            tvStationTitle.visibility = View.GONE
+            tvTrackTitle.visibility = View.GONE
+            controlsRow?.visibility = View.GONE
+            volumeRow?.visibility = View.GONE
+
+            updateGridHeaderWeatherText()
+            rebuildTileGridPages()
+            updateRightDashboardClockAndTelemetry()
+            return
+        }
+
+        gridThemeContainer?.visibility = View.GONE
+        tvGridHeaderWeather?.visibility = View.GONE
+        playerContainer?.visibility = View.VISIBLE
+        stationsHeader?.visibility = View.VISIBLE
+        rvStations.visibility = View.VISIBLE
+        btnSlot1.visibility = View.VISIBLE
+        btnSlot2.visibility = View.VISIBLE
+        btnEq.visibility = View.VISIBLE
+        coverBox.visibility = View.VISIBLE
+        tvStationTitle.visibility = View.VISIBLE
+        tvTrackTitle.visibility = View.VISIBLE
+        controlsRow?.visibility = View.VISIBLE
+        volumeRow?.visibility = View.VISIBLE
+
         rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
         weatherWidgetBox.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
 
-        // Weather font sizing: larger on fullscreen, 2-line readable on split-screen
         if (isWideLandscape) {
-            tvWeatherLocationDate.textSize = 27f
-            tvWeatherDetails.textSize = 20f
+            tvWeatherLocationDate.textSize = 26f
+            tvWeatherDetails.textSize = 19f
             tvWeatherDetails.maxLines = 1
         } else {
             tvWeatherLocationDate.textSize = 22f
@@ -280,37 +354,33 @@ class MainActivity : AppCompatActivity() {
             tvWeatherDetails.maxLines = 2
         }
 
-        // Split-screen active tile: push channel mark & ONLINE cleanly up, leave breathing room above daily traffic
         val showSplitTraffic = (rightDashboardBox != null) && !isWideLandscape
         coverSplitTrafficBox?.visibility = if (showSplitTraffic) View.VISIBLE else View.GONE
+        tvCoverOnline.visibility = if (showSplitTraffic) View.GONE else View.VISIBLE
         val d = resources.displayMetrics.density
         if (showSplitTraffic) {
             coverMarkContainer?.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-            coverMarkContainer?.setPadding(0, (2 * d).toInt(), 0, (74 * d).toInt())
-            tvCoverMark.textSize = 32f
-            tvCoverFm.textSize = 14f
-            (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
-                lp.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-                lp.topMargin = (54 * d).toInt()
-                lp.bottomMargin = 0
-                tvCoverOnline.layoutParams = lp
-            }
-            tvCoverOnline.textSize = 11f
+            coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (76 * d).toInt())
+            tvCoverMark.textSize = 36f
+            tvCoverFm.textSize = 15f
         } else {
             coverMarkContainer?.gravity = android.view.Gravity.CENTER
             coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
             tvCoverMark.textSize = 52f
             tvCoverFm.textSize = 18f
-            (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
-                lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
-                lp.topMargin = 0
-                lp.bottomMargin = (2 * d).toInt()
-                tvCoverOnline.layoutParams = lp
-            }
-            tvCoverOnline.textSize = 14f
         }
 
         updateRightDashboardClockAndTelemetry()
+    }
+
+    private fun updateGridHeaderWeatherText() {
+        val tv = tvGridHeaderWeather ?: return
+        if (tv.visibility != View.VISIBLE) return
+        val lang = prefs.languageCode
+        val info = latestWeather
+        val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
+        val detail = info?.detailedLine(lang) ?: ""
+        tv.text = if (detail.isNotBlank()) "$city • $detail" else city
     }
 
     private fun formatCourseDir(deg: Float?, lang: String): String {
@@ -325,14 +395,6 @@ class MainActivity : AppCompatActivity() {
             else -> dirsRu[idx]
         }
         return "$label (${deg.roundToInt()}°)"
-    }
-
-    private fun formatHms(durationMs: Long): String {
-        val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
-        val h = totalSec / 3600L
-        val m = (totalSec % 3600L) / 60L
-        val s = totalSec % 60L
-        return String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
     }
 
     private fun currentNetworkLabel(lang: String): String {
@@ -367,6 +429,11 @@ class MainActivity : AppCompatActivity() {
         val lang = prefs.languageCode
         tvDashSpeedValue?.text = currentSpeedKmh?.toString() ?: "—"
         tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else "GPS off"
+        findViewById<TextView>(R.id.tvDashSpeedUnit)?.text = when (lang) {
+            "az" -> "km/s"
+            "en" -> "km/h"
+            else -> "км/ч"
+        }
 
         tvDashCourseLabel?.text = when (lang) {
             "az" -> "İSTİQAMƏT"
@@ -382,9 +449,9 @@ class MainActivity : AppCompatActivity() {
         fun fmtTraffic(bytes: Long): String {
             val mb = bytes / (1024.0 * 1024.0)
             return if (mb >= 1024.0) {
-                String.format(java.util.Locale.US, "%.2f ГБ", mb / 1024.0)
+                String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
             } else {
-                String.format(java.util.Locale.US, "%.1f МБ", mb)
+                String.format(java.util.Locale.US, "%.1f MB", mb)
             }
         }
 
@@ -400,6 +467,11 @@ class MainActivity : AppCompatActivity() {
             "az" -> "Günlük"
             "en" -> "Today"
             else -> "За день"
+        }
+        tvGridDailyTraffic?.text = when (lang) {
+            "az" -> "Günlük: $dayStr"
+            "en" -> "Today: $dayStr"
+            else -> "За день: $dayStr"
         }
         tvDashTrafficMonthValue?.text = when (lang) {
             "az" -> "Ay ərzində: ${fmtTraffic(monthBytes)}"
@@ -526,11 +598,25 @@ class MainActivity : AppCompatActivity() {
         tvDashTrafficDayLabel = findViewById(R.id.tvDashTrafficDayLabel)
         tvDashTrafficDayValue = findViewById(R.id.tvDashTrafficDayValue)
         tvDashTrafficMonthValue = findViewById(R.id.tvDashTrafficMonthValue)
+        playerContainer = findViewById(R.id.playerContainer)
+        stationsHeader = findViewById(R.id.stationsHeader)
+        controlsRow = findViewById(R.id.controlsRow)
+        volumeRow = findViewById(R.id.volumeRow)
+
+        gridThemeContainer = findViewById(R.id.gridThemeContainer)
+        tvGridHeaderWeather = findViewById(R.id.tvGridHeaderWeather)
+        vpGridPages = findViewById(R.id.vpGridPages)
+        tvGridPageIndicator = findViewById(R.id.tvGridPageIndicator)
+        tvGridNowStation = findViewById(R.id.tvGridNowStation)
+        btnGridPrev = findViewById(R.id.btnGridPrev)
+        btnGridPlayPause = findViewById(R.id.btnGridPlayPause)
+        btnGridNext = findViewById(R.id.btnGridNext)
+        tvGridDailyTraffic = findViewById(R.id.tvGridDailyTraffic)
 
         findViewById<View>(R.id.dashTrafficCard)?.setOnLongClickListener {
             prefs.resetDailyTraffic()
             updateRightDashboardClockAndTelemetry()
-            Toast.makeText(this, "Дневной счётчик трафика обнулён", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Günlük trafik sıfırlandı", Toast.LENGTH_SHORT).show()
             true
         }
         tvDashNetStatus = findViewById(R.id.tvDashNetStatus)
@@ -540,6 +626,7 @@ class MainActivity : AppCompatActivity() {
         coverSplitTrafficBox = findViewById(R.id.coverSplitTrafficBox)
         tvCoverTrafficLabel = findViewById(R.id.tvCoverTrafficLabel)
         tvCoverTrafficValue = findViewById(R.id.tvCoverTrafficValue)
+        tvCoverSplitOnline = findViewById(R.id.tvCoverSplitOnline)
         tvUpdateBadge = findViewById(R.id.tvUpdateBadge)
         tvUpdateBadge?.setOnClickListener {
             val info = UpdateChecker.availableUpdate ?: return@setOnClickListener
@@ -549,29 +636,40 @@ class MainActivity : AppCompatActivity() {
         coverSplitTrafficBox?.setOnLongClickListener {
             prefs.resetDailyTraffic()
             updateRightDashboardClockAndTelemetry()
-            Toast.makeText(this, "Дневной счётчик трафика обнулён", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Günlük trafik sıfırlandı", Toast.LENGTH_SHORT).show()
+            true
+        }
+
+        tvGridDailyTraffic?.setOnLongClickListener {
+            prefs.resetDailyTraffic()
+            updateRightDashboardClockAndTelemetry()
+            Toast.makeText(this, "Günlük trafik sıfırlandı", Toast.LENGTH_SHORT).show()
             true
         }
 
         weatherWidgetBox.setOnClickListener { showWeatherDialog() }
+        tvGridHeaderWeather?.setOnClickListener { showWeatherDialog() }
 
-        btnPlayPause.setOnClickListener {
-            val c = mediaController ?: return@setOnClickListener
-            if (c.isPlaying) {
-                c.pause()
-            } else {
-                c.prepare()
-                c.play()
+        val togglePlayPause = {
+            val c = mediaController
+            if (c != null) {
+                if (c.isPlaying) {
+                    c.pause()
+                } else {
+                    c.prepare()
+                    c.play()
+                }
             }
         }
 
-        btnPrev.setOnClickListener {
-            mediaController?.seekToPreviousMediaItem()
-        }
+        btnPlayPause.setOnClickListener { togglePlayPause() }
+        btnGridPlayPause?.setOnClickListener { togglePlayPause() }
 
-        btnNext.setOnClickListener {
-            mediaController?.seekToNextMediaItem()
-        }
+        btnPrev.setOnClickListener { mediaController?.seekToPreviousMediaItem() }
+        btnGridPrev?.setOnClickListener { mediaController?.seekToPreviousMediaItem() }
+
+        btnNext.setOnClickListener { mediaController?.seekToNextMediaItem() }
+        btnGridNext?.setOnClickListener { mediaController?.seekToNextMediaItem() }
 
         btnToggleExtra.setOnClickListener {
             prefs.showFavoritesOnly = false
@@ -581,7 +679,12 @@ class MainActivity : AppCompatActivity() {
 
         btnFilterFavorites.setOnClickListener {
             if (!prefs.showFavoritesOnly && prefs.favoriteStationIds.isEmpty()) {
-                Toast.makeText(this, "Список избранных пока пуст — нажмите ☆ чтобы добавить канал", Toast.LENGTH_SHORT).show()
+                val msg = when (prefs.languageCode) {
+                    "az" -> "Seçilmişlər siyahısı hələ boşdur — ☆ düyməsinə toxunun"
+                    "en" -> "Favorites list is empty — tap ☆ to add a station"
+                    else -> "Список избранных пока пуст — нажмите ☆ чтобы добавить канал"
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             prefs.showFavoritesOnly = !prefs.showFavoritesOnly
@@ -592,7 +695,7 @@ class MainActivity : AppCompatActivity() {
             val cur = stations.getOrNull(stationAdapter.activeIndex) ?: return@setOnClickListener
             val added = prefs.toggleFavorite(cur.id)
             refreshGroupButtonsUi()
-            val msg = if (added) "★ ${cur.name} добавлено в избранное" else "Убрано из избранного: ${cur.name}"
+            val msg = if (added) "★ ${cur.name}" else "☆ ${cur.name}"
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             if (prefs.showFavoritesOnly && !added) {
                 reloadStationListAndService()
@@ -608,6 +711,9 @@ class MainActivity : AppCompatActivity() {
         stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
         stationAdapter.updateStations(stations)
+        if (prefs.layoutStyle == 1) {
+            rebuildTileGridPages()
+        }
         RadioService.reloadPlaylist(this)
         val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
         updateUiForStation(idx)
@@ -616,34 +722,54 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshGroupButtonsUi() {
+        val lang = prefs.languageCode
         val accent = Color.parseColor("#3B82F6")
         val normalText = ContextCompat.getColor(this, R.color.text_primary)
 
-        btnToggleExtra.text = if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Доп. каналы" else "+ Доп. каналы"
+        findViewById<TextView>(R.id.tvStationsSectionTitle)?.text = when (lang) {
+            "az" -> "Radiostansiyalar"
+            "en" -> "Radio Stations"
+            else -> "Радиостанции"
+        }
+
+        val extraLabel = when (lang) {
+            "az" -> if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Əlavə kanallar" else "+ Əlavə kanallar"
+            "en" -> if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Extra channels" else "+ Extra channels"
+            else -> if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Доп. каналы" else "+ Доп. каналы"
+        }
+        btnToggleExtra.text = extraLabel
         btnToggleExtra.setTextColor(if (prefs.showExtraStations && !prefs.showFavoritesOnly) accent else normalText)
 
-        btnFilterFavorites.text = if (prefs.showFavoritesOnly) "★ Избранные ✓" else "★ Избранные"
+        val favsLabel = when (lang) {
+            "az" -> if (prefs.showFavoritesOnly) "★ Seçilmişlər ✓" else "★ Seçilmişlər"
+            "en" -> if (prefs.showFavoritesOnly) "★ Favorites ✓" else "★ Favorites"
+            else -> if (prefs.showFavoritesOnly) "★ Избранные ✓" else "★ Избранные"
+        }
+        btnFilterFavorites.text = favsLabel
         btnFilterFavorites.setTextColor(if (prefs.showFavoritesOnly) accent else normalText)
 
         val cur = stations.getOrNull(stationAdapter.activeIndex)
         val isFav = cur != null && prefs.isFavorite(cur.id)
-        btnAddCurrentFav.text = if (isFav) "★ В избр." else "☆ В избр."
+        btnAddCurrentFav.text = when (lang) {
+            "az" -> if (isFav) "★ Seçilmişdə" else "☆ Seçilmişə"
+            "en" -> if (isFav) "★ Favorited" else "☆ Favorite"
+            else -> if (isFav) "★ В избр." else "☆ В избр."
+        }
+
+        btnEditStations.text = when (lang) {
+            "az" -> "Dəyişdir"
+            "en" -> "Edit"
+            else -> "Изменить"
+        }
     }
 
     private fun setupStationList() {
+        lastGridLayoutStyle = prefs.layoutStyle
         stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
 
         stationAdapter = StationAdapter(stations) { index ->
-            updateUiForStation(index)
-            val c = mediaController
-            if (c != null) {
-                c.seekTo(index, 0)
-                c.prepare()
-                c.play()
-            } else {
-                RadioService.selectStation(index)
-            }
+            selectStationByIndex(index)
         }
 
         layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
@@ -655,6 +781,162 @@ class MainActivity : AppCompatActivity() {
         val startIdx = prefs.lastStationIndex.coerceIn(0, stations.lastIndex.coerceAtLeast(0))
         updateUiForStation(startIdx, instantScroll = true)
         refreshGroupButtonsUi()
+    }
+
+    private fun selectStationByIndex(index: Int) {
+        updateUiForStation(index)
+        val c = mediaController
+        if (c != null) {
+            c.seekTo(index, 0)
+            c.prepare()
+            c.play()
+        } else {
+            RadioService.selectStation(index)
+        }
+    }
+
+    private fun rebuildTileGridPages() {
+        val vp = vpGridPages ?: return
+        if (stations.isEmpty()) return
+
+        vp.post {
+            val d = resources.displayMetrics.density
+            val availW = vp.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (150 * d).toInt())
+
+            val tileW = (114 * d).toInt().coerceAtLeast(1)
+            val tileH = (126 * d).toInt().coerceAtLeast(1)
+
+            val cols = max(3, availW / tileW)
+            val rows = max(2, availH / tileH)
+            val perPage = cols * rows
+
+            val pages = stations.chunked(perPage).map { it.toMutableList() }
+            val activeId = stations.getOrNull(stationAdapter.activeIndex)?.id
+            val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
+
+            gridPagerAdapter = GridPagesAdapter(
+                pages = pages,
+                cols = cols,
+                activeStationId = activeId,
+                isPlaying = playing,
+                onStationSelected = { selectedStation ->
+                    val globalIdx = stations.indexOfFirst { it.id == selectedStation.id }
+                    if (globalIdx >= 0) {
+                        selectStationByIndex(globalIdx)
+                    }
+                },
+                onPageOrderChanged = { pageIdx, reorderedPage ->
+                    val startOffset = pageIdx * perPage
+                    for (i in reorderedPage.indices) {
+                        if (startOffset + i < stations.size) {
+                            stations[startOffset + i] = reorderedPage[i]
+                        }
+                    }
+                    StationRepository.saveStations(this, stations)
+                    stationAdapter.updateStations(stations)
+                    RadioService.reloadPlaylist(this)
+                }
+            )
+            vp.adapter = gridPagerAdapter
+
+            val activePage = if (perPage > 0) (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex) else 0
+            vp.setCurrentItem(activePage, false)
+            tvGridPageIndicator?.text = "${activePage + 1} / ${pages.size}"
+
+            vp.unregisterOnPageChangeCallback(gridPageCallback)
+            vp.registerOnPageChangeCallback(gridPageCallback)
+        }
+    }
+
+    private val gridPageCallback = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageSelected(position: Int) {
+            val total = gridPagerAdapter?.itemCount ?: 1
+            tvGridPageIndicator?.text = "${position + 1} / $total"
+        }
+    }
+
+    inner class GridPagesAdapter(
+        private val pages: List<MutableList<Station>>,
+        private val cols: Int,
+        private var activeStationId: String?,
+        private var isPlaying: Boolean,
+        private val onStationSelected: (Station) -> Unit,
+        private val onPageOrderChanged: (Int, List<Station>) -> Unit
+    ) : RecyclerView.Adapter<GridPagesAdapter.PageVH>() {
+
+        private val pageAdapters = mutableMapOf<Int, StationAdapter>()
+
+        fun updatePlaybackState(stationId: String?, playing: Boolean) {
+            activeStationId = stationId
+            isPlaying = playing
+            pageAdapters.values.forEach {
+                it.activeStationId = stationId
+                it.isPlaying = playing
+            }
+        }
+
+        inner class PageVH(val rv: RecyclerView) : RecyclerView.ViewHolder(rv)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageVH {
+            val rv = RecyclerView(parent.context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                overScrollMode = View.OVER_SCROLL_NEVER
+                clipToPadding = false
+            }
+            return PageVH(rv)
+        }
+
+        override fun onBindViewHolder(holder: PageVH, position: Int) {
+            val pageItems = pages[position]
+            val pageAdapter = StationAdapter(
+                stations = pageItems,
+                isGridMode = true,
+                onSelect = { localIdx ->
+                    pageItems.getOrNull(localIdx)?.let { onStationSelected(it) }
+                },
+                onOrderChanged = { updatedList ->
+                    val pagePos = holder.bindingAdapterPosition
+                    if (pagePos != RecyclerView.NO_POSITION) {
+                        onPageOrderChanged(pagePos, updatedList)
+                    }
+                }
+            ).apply {
+                this.activeStationId = this@GridPagesAdapter.activeStationId
+                this.isPlaying = this@GridPagesAdapter.isPlaying
+            }
+
+            pageAdapters[position] = pageAdapter
+            holder.rv.layoutManager = GridLayoutManager(holder.itemView.context, cols)
+            holder.rv.adapter = pageAdapter
+
+            val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
+                0
+            ) {
+                override fun onMove(
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                    target: RecyclerView.ViewHolder
+                ): Boolean {
+                    val from = viewHolder.bindingAdapterPosition
+                    val to = target.bindingAdapterPosition
+                    if (from != RecyclerView.NO_POSITION && to != RecyclerView.NO_POSITION) {
+                        pageAdapter.moveItem(from, to)
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+            })
+            touchHelper.attachToRecyclerView(holder.rv)
+        }
+
+        override fun getItemCount(): Int = pages.size
     }
 
     private fun centerStationInCarousel(index: Int, instant: Boolean = false) {
@@ -697,16 +979,22 @@ class MainActivity : AppCompatActivity() {
     private fun refreshWeather(force: Boolean) {
         if (!prefs.weatherEnabled) {
             weatherWidgetBox.visibility = View.GONE
+            tvGridHeaderWeather?.visibility = View.GONE
             return
         }
-        weatherWidgetBox.visibility = View.VISIBLE
+        if (prefs.layoutStyle == 1) {
+            weatherWidgetBox.visibility = View.GONE
+            tvGridHeaderWeather?.visibility = View.VISIBLE
+        } else {
+            weatherWidgetBox.visibility = View.VISIBLE
+            tvGridHeaderWeather?.visibility = View.GONE
+        }
         tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this)
         val lang = prefs.languageCode
         WeatherHelper.fetchWeather(this, force = force) { info ->
             latestWeather = info
             if (info != null) {
                 tvWeatherDetails.text = info.detailedLine(lang)
-
             } else {
                 tvWeatherDetails.text = when (lang) {
                     "az" -> "Hava məlumatı yoxdur"
@@ -714,6 +1002,7 @@ class MainActivity : AppCompatActivity() {
                     else -> "Нет данных о погоде"
                 }
             }
+            updateGridHeaderWeatherText()
         }
     }
 
@@ -807,12 +1096,12 @@ class MainActivity : AppCompatActivity() {
             val appLabel = try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
             } catch (_: Exception) {
-                "приложения"
+                "app"
             }
             AlertDialog.Builder(this)
-                .setTitle("Плавающая панель поверх $appLabel")
-                .setMessage("Разрешите RadioAz отображаться поверх других окон, чтобы при запуске $appLabel слева открывалась удобная панель управления радио.")
-                .setPositiveButton("Разрешить") { _, _ ->
+                .setTitle("Floating panel over $appLabel")
+                .setMessage("Allow RadioAz to display over other apps so the radio control panel appears on the left when launching $appLabel.")
+                .setPositiveButton("Allow") { _, _ ->
                     try {
                         startActivity(
                             Intent(
@@ -824,7 +1113,7 @@ class MainActivity : AppCompatActivity() {
                         startActivity(intent)
                     }
                 }
-                .setNegativeButton("Просто открыть") { _, _ ->
+                .setNegativeButton("Open anyway") { _, _ ->
                     startActivity(intent)
                 }
                 .show()
@@ -852,10 +1141,15 @@ class MainActivity : AppCompatActivity() {
             .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
 
         val labels = apps.map { it.loadLabel(packageManager).toString() }.toMutableList()
-        labels.add(0, "Очистить слот")
+        val clearLabel = when (prefs.languageCode) {
+            "az" -> "Yuva təmizlə"
+            "en" -> "Clear slot"
+            else -> "Очистить слот"
+        }
+        labels.add(0, clearLabel)
 
         AlertDialog.Builder(this)
-            .setTitle("Выберите приложение (слот $slot)")
+            .setTitle("Slot $slot")
             .setItems(labels.toTypedArray()) { _, which ->
                 val selectedPkg = if (which == 0) null else apps[which - 1].activityInfo.packageName
                 if (slot == 1) {
@@ -872,7 +1166,7 @@ class MainActivity : AppCompatActivity() {
     private fun showEqualizerDialog() {
         val eq = RadioService.currentEqualizer
         if (eq == null) {
-            Toast.makeText(this, "Эквалайзер недоступен на этом устройстве", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Equalizer unavailable", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -892,10 +1186,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         val presets = listOf(
-            "Рок" to floatArrayOf(0.55f, 0.25f, -0.15f, 0.30f, 0.60f),
-            "Поп" to floatArrayOf(-0.15f, 0.30f, 0.50f, 0.25f, -0.10f),
-            "Бас" to floatArrayOf(0.80f, 0.55f, 0.10f, 0.0f, 0.0f),
-            "Вокал" to floatArrayOf(-0.20f, 0.10f, 0.55f, 0.45f, 0.15f)
+            "Rock" to floatArrayOf(0.55f, 0.25f, -0.15f, 0.30f, 0.60f),
+            "Pop" to floatArrayOf(-0.15f, 0.30f, 0.50f, 0.25f, -0.10f),
+            "Bass" to floatArrayOf(0.80f, 0.55f, 0.10f, 0.0f, 0.0f),
+            "Vocal" to floatArrayOf(-0.20f, 0.10f, 0.55f, 0.45f, 0.15f)
         )
 
         presets.forEachIndexed { pIdx, (title, curve) ->
@@ -917,7 +1211,6 @@ class MainActivity : AppCompatActivity() {
                             seekBars[i].progress = level - minLevel
                         }
                     }
-                    Toast.makeText(this@MainActivity, "Пресет: $title", Toast.LENGTH_SHORT).show()
                 }
             }
             presetRow.addView(btn)
@@ -955,11 +1248,12 @@ class MainActivity : AppCompatActivity() {
             container.addView(sb)
         }
 
+        val lang = prefs.languageCode
         AlertDialog.Builder(this)
-            .setTitle("Эквалайзер")
+            .setTitle(when (lang) { "az" -> "Ekvalayzer"; "en" -> "Equalizer"; else -> "Эквалайзер" })
             .setView(container)
-            .setPositiveButton("Закрыть", null)
-            .setNeutralButton("Сброс") { _, _ ->
+            .setPositiveButton(when (lang) { "az" -> "Bağla"; "en" -> "Close"; else -> "Закрыть" }, null)
+            .setNeutralButton(when (lang) { "az" -> "Sıfırla"; "en" -> "Reset"; else -> "Сброс" }) { _, _ ->
                 prefs.eqPreset = 0
                 for (i in 0 until bands) {
                     eq.setBandLevel(i.toShort(), 0)
@@ -973,26 +1267,48 @@ class MainActivity : AppCompatActivity() {
         topLogoWave.setAnimating(playing)
         playerEqWave?.setAnimating(playing)
         stationAdapter.isPlaying = playing
-        btnPlayPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        tvCoverOnline.text = if (playing) "ONLINE" else "PAUSED"
-        tvCoverOnline.setTextColor(
-            if (playing) Color.parseColor("#76FF03") else Color.parseColor("#CBD5E1")
-        )
+        val curId = stations.getOrNull(stationAdapter.activeIndex)?.id
+        gridPagerAdapter?.updatePlaybackState(curId, playing)
+
+        val iconRes = if (playing) R.drawable.ic_pause else R.drawable.ic_play
+        btnPlayPause.setImageResource(iconRes)
+        btnGridPlayPause?.setImageResource(iconRes)
+
+        val statusText = if (playing) "ONLINE" else "PAUSED"
+        val statusColor = if (playing) Color.parseColor("#76FF03") else Color.parseColor("#CBD5E1")
+        tvCoverOnline.text = statusText
+        tvCoverOnline.setTextColor(statusColor)
+        tvCoverSplitOnline?.text = statusText
+        tvCoverSplitOnline?.setTextColor(statusColor)
     }
 
     private fun updateUiForStation(index: Int, instantScroll: Boolean = false) {
         if (index !in stations.indices) return
         val station = stations[index]
         val accentInt = station.accentColorInt()
+        val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
         stationAdapter.activeIndex = index
-        centerStationInCarousel(index, instant = instantScroll)
+        gridPagerAdapter?.updatePlaybackState(station.id, playing)
+
+        if (prefs.layoutStyle == 1) {
+            val totalPages = gridPagerAdapter?.itemCount ?: 1
+            val perPage = ceil(stations.size.toDouble() / totalPages.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+            val targetPage = (index / perPage).coerceIn(0, totalPages - 1)
+            if (vpGridPages?.currentItem != targetPage) {
+                vpGridPages?.setCurrentItem(targetPage, !instantScroll)
+            }
+        } else {
+            centerStationInCarousel(index, instant = instantScroll)
+        }
+
         refreshGroupButtonsUi()
         applyAmbientBackground(accentInt, animate = true)
         playerEqWave?.setAccentColor(accentInt)
         updateRightDashboardClockAndTelemetry()
 
         tvStationTitle.text = station.name
+        tvGridNowStation?.text = station.name
         tvTrackTitle.text = station.subtitle
 
         val bg = GradientDrawable().apply {
@@ -1001,14 +1317,15 @@ class MainActivity : AppCompatActivity() {
         }
         coverBox.background = bg
 
-        ivCoverLogo.tag = station.id
+        val expectedTag = "${station.id}_${station.logoUrl}"
+        ivCoverLogo.tag = expectedTag
         ivCoverLogo.visibility = View.GONE
         tvCoverMark.visibility = View.VISIBLE
         tvCoverMark.text = station.displayMark()
         tvCoverFm.visibility = if (station.isFrequencyMark()) View.VISIBLE else View.GONE
 
         LogoLoader.load(this, station) { bmp ->
-            if (ivCoverLogo.tag == station.id && bmp != null) {
+            if (ivCoverLogo.tag == expectedTag && bmp != null) {
                 ivCoverLogo.setImageBitmap(bmp)
                 ivCoverLogo.visibility = View.VISIBLE
                 tvCoverMark.visibility = View.GONE
@@ -1069,21 +1386,62 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
-    private fun maybeRunFirstLaunchSetup() {
-        if (prefs.firstLaunchDone) return
-        showFirstLaunchLanguageDialog()
+    private fun maybeShowWhatsNewOrFirstLaunch() {
+        if (!prefs.firstLaunchDone) {
+            prefs.lastSeenVersionCode = BuildConfig.VERSION_CODE
+            showFirstLaunchLanguageDialog()
+            return
+        }
+        val currentCode = BuildConfig.VERSION_CODE
+        if (prefs.lastSeenVersionCode < currentCode) {
+            prefs.lastSeenVersionCode = currentCode
+            showWhatsNewDialog()
+        }
+    }
+
+    private fun showWhatsNewDialog() {
+        val lang = prefs.languageCode
+        val title = when (lang) {
+            "az" -> "Yeniliklər (${BuildConfig.VERSION_NAME})"
+            "en" -> "What's New (${BuildConfig.VERSION_NAME})"
+            else -> "Что нового (${BuildConfig.VERSION_NAME})"
+        }
+        val body = when (lang) {
+            "az" -> "• Yeni «Plitkalar şəbəkəsi» mövzusu: Ayarlarda bu rejimi seçdikdə bütün kanallar (əsas və əlavə) rahat səhifələnən plitkalar şəklində bütün ekranı tutur, aşağıda isə idarəetmə düymələri və günlük internet sərfi görünür.\n\n" +
+                "• Kanalların yerini sərbəst dəyişin: plitkalar şəbəkəsində istənilən kanalın üzərindən basıb saxlayaraq yerini istədiyiniz kimi dəyişə bilərsiniz.\n\n" +
+                "• Yenilənmiş kanal siyahısı və loqolar: işləməyən yayım linkləri yenilənib, rəsmi kanal loqolarının avtomatik yüklənməsi və ad dəyişdirilərkən plitka yazısının yenilənməsi əlavə edilib.\n\n" +
+                "• Daha səliqəli ekran və düzgün günlük trafik sayğacı: hər yeni gün başladıqda günlük internet sərfi avtomatik sıfırlanır, hərəkət istiqaməti və hava bloku isə tam ekranda daha oxunaqlı göstərilir."
+            "en" -> "• New 'Tile Grid' theme: select it in Settings to fill the entire screen with paginated tiles for all stations (primary and extra), with playback controls and daily traffic at the bottom.\n\n" +
+                "• Drag-and-drop channel sorting: press and hold any tile in the grid to rearrange stations to your liking.\n\n" +
+                "• Updated station list & logos: fixed broken streams, added automatic station logo downloading, and instant tile title updates when renaming channels.\n\n" +
+                "• Cleaner layout & accurate daily traffic counter: daily internet usage resets automatically at the start of each new day, and course/weather blocks fit cleanly on fullscreen."
+            else -> "• Новая тема «Сетка плиток»: включите её в настройках, чтобы весь экран заполнился удобными плитками всех каналов (основных и дополнительных) с перелистыванием страниц и панелью управления внизу.\n\n" +
+                "• Свободная сортировка каналов: зажмите любую плитку в сетке и перетащите её на нужное место — порядок сохранится автоматически.\n\n" +
+                "• Обновлённый список станций и обложки: исправлены неработающие потоки, добавлена автозагрузка логотипов станций и мгновенное обновление текста на плитке при переименовании.\n\n" +
+                "• Аккуратный экран и точный счётчик трафика: расход интернета за день теперь автоматически обнуляется с наступлением новых суток, а направление движения и блок погоды отображаются полностью и ровно."
+        }
+        val okBtn = when (lang) {
+            "az" -> "Əla!"
+            "en" -> "Great!"
+            else -> "Отлично!"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(body)
+            .setPositiveButton(okBtn, null)
+            .show()
     }
 
     private fun showFirstLaunchLanguageDialog() {
         val options = arrayOf("Azərbaycanca", "Русский", "English")
         val codes = arrayOf("az", "ru", "en")
-        val initialIdx = codes.indexOf(prefs.languageCode).coerceAtLeast(1)
+        val initialIdx = codes.indexOf(prefs.languageCode).coerceAtLeast(0)
 
         AlertDialog.Builder(this)
             .setTitle("Dil seçin / Выберите язык / Language")
             .setCancelable(false)
             .setSingleChoiceItems(options, initialIdx) { dlg, which ->
-                val chosenLang = codes.getOrElse(which) { "ru" }
+                val chosenLang = codes.getOrElse(which) { "az" }
                 prefs.languageCode = chosenLang
                 prefs.applyLanguage()
                 dlg.dismiss()
@@ -1091,7 +1449,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setPositiveButton("OK") { dlg, _ ->
                 val checkedPos = (dlg as? AlertDialog)?.listView?.checkedItemPosition ?: initialIdx
-                val chosenLang = codes.getOrElse(checkedPos) { "ru" }
+                val chosenLang = codes.getOrElse(checkedPos) { "az" }
                 prefs.languageCode = chosenLang
                 prefs.applyLanguage()
                 dlg.dismiss()
@@ -1143,7 +1501,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
         val badge = tvUpdateBadge ?: return
-        badge.text = "Обновление ${info.versionName}"
+        val prefix = when (prefs.languageCode) {
+            "az" -> "Yeniləmə"
+            "en" -> "Update"
+            else -> "Обновление"
+        }
+        badge.text = "$prefix ${info.versionName}"
         badge.visibility = View.VISIBLE
     }
 
