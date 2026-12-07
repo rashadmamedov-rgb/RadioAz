@@ -57,6 +57,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.common.util.concurrent.ListenableFuture
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -65,7 +68,7 @@ import kotlin.math.sin
 class MainActivity : AppCompatActivity() {
 
     private enum class TelemetryIconType {
-        SPEED, COURSE, NETWORK, DAY_TRAFFIC, MONTH_TRAFFIC
+        SPEED, COURSE, NETWORK, DAY_TRAFFIC, MONTH_TRAFFIC, TRIP
     }
 
     private data class TelemetryColumnUi(
@@ -95,7 +98,14 @@ class MainActivity : AppCompatActivity() {
         val monthLabelTv: TextView,
         val monthValueTv: TextView,
         val netMainTv: TextView,
-        val netSubTv: TextView
+        val netSubTv: TextView,
+        val tripTitleTv: TextView,
+        val tripDistLabelTv: TextView,
+        val tripDistValueTv: TextView,
+        val tripTimeLabelTv: TextView,
+        val tripTimeValueTv: TextView,
+        val tripMaxLabelTv: TextView,
+        val tripMaxValueTv: TextView
     )
 
     private lateinit var prefs: Prefs
@@ -195,6 +205,13 @@ class MainActivity : AppCompatActivity() {
     private var currentBearingDeg: Float? = null
     private var gpsTrackingActive = false
 
+    private var tripDayKey: String = currentDayKey()
+    private var tripDistanceMeters: Double = 0.0
+    private var tripMovingTimeMs: Long = 0L
+    private var tripMaxSpeedKmh: Int = 0
+    private var lastTripTickMs: Long = 0L
+    private var lastTripLocation: Location? = null
+
     private var airTimeMs: Long = 0L
     private var lastAirTickMs: Long = 0L
 
@@ -206,6 +223,8 @@ class MainActivity : AppCompatActivity() {
     private val clockRunnable = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
+            ensureTripDayFresh(now)
+
             if (lastAirTickMs > 0L) {
                 val delta = (now - lastAirTickMs).coerceIn(0L, 5_000L)
                 val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
@@ -214,6 +233,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             lastAirTickMs = now
+
+            val movingNow = isCurrentlyMoving(now)
+            if (movingNow && lastTripTickMs > 0L) {
+                val moveDelta = (now - lastTripTickMs).coerceIn(0L, 5_000L)
+                tripMovingTimeMs += moveDelta
+            }
+            lastTripTickMs = now
 
             if (::tvWeatherLocationDate.isInitialized) {
                 tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this@MainActivity)
@@ -224,17 +250,66 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun currentDayKey(): String {
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
+
+    private fun resetTripSessionCounters(dayKey: String = currentDayKey()) {
+        tripDayKey = dayKey
+        tripDistanceMeters = 0.0
+        tripMovingTimeMs = 0L
+        tripMaxSpeedKmh = 0
+        lastTripLocation = null
+        currentSpeedKmh = null
+        currentBearingDeg = null
+    }
+
+    private fun ensureTripDayFresh(nowMs: Long = System.currentTimeMillis()) {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+        if (today != tripDayKey) {
+            resetTripSessionCounters(today)
+        }
+    }
+
+    private fun isCurrentlyMoving(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val speed = currentSpeedKmh ?: 0
+        if (speed >= 3) return true
+        val loc = lastTripLocation ?: return false
+        val ageMs = nowMs - loc.time
+        return ageMs in 0L..4_000L && loc.hasSpeed() && loc.speed >= 0.8f
+    }
+
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            if (location.hasSpeed()) {
+            ensureTripDayFresh(System.currentTimeMillis())
+
+            val speedKmh = if (location.hasSpeed()) {
                 val kmh = (location.speed * 3.6f).roundToInt().coerceAtLeast(0)
-                currentSpeedKmh = if (kmh < 2) 0 else kmh
+                if (kmh < 2) 0 else kmh
             } else {
-                currentSpeedKmh = 0
+                0
             }
-            if (location.hasBearing() && (currentSpeedKmh ?: 0) >= 3) {
+            currentSpeedKmh = speedKmh
+
+            if (speedKmh in 3..350 && speedKmh > tripMaxSpeedKmh) {
+                tripMaxSpeedKmh = speedKmh
+            }
+
+            if (location.hasBearing() && speedKmh >= 3) {
                 currentBearingDeg = ((location.bearing % 360f) + 360f) % 360f
             }
+
+            val prev = lastTripLocation
+            if (prev != null) {
+                val segMeters = prev.distanceTo(location).toDouble()
+                val accuracyOk = !location.hasAccuracy() || location.accuracy <= 35f
+                val plausibleJump = segMeters < 2_500.0
+                if (accuracyOk && plausibleJump && (segMeters >= 2.0 || speedKmh >= 3)) {
+                    tripDistanceMeters += segMeters
+                }
+            }
+            lastTripLocation = location
+
             updateRightDashboardClockAndTelemetry()
         }
 
@@ -358,6 +433,21 @@ class MainActivity : AppCompatActivity() {
                                 canvas.drawCircle(dx, ry, dotR, fillPaint)
                             }
                         }
+                    }
+                    TelemetryIconType.TRIP -> {
+                        val p1x = cx - r * 0.72f
+                        val p1y = cy + r * 0.55f
+                        val p2x = cx - r * 0.22f
+                        val p2y = cy - r * 0.55f
+                        val p3x = cx + r * 0.28f
+                        val p3y = cy + r * 0.45f
+                        val p4x = cx + r * 0.74f
+                        val p4y = cy - r * 0.48f
+                        canvas.drawLine(p1x, p1y, p2x, p2y, paint)
+                        canvas.drawLine(p2x, p2y, p3x, p3y, paint)
+                        canvas.drawLine(p3x, p3y, p4x, p4y, paint)
+                        canvas.drawCircle(p1x, p1y, max(2.4f, r * 0.16f), fillPaint)
+                        canvas.drawCircle(p4x, p4y, max(2.4f, r * 0.16f), fillPaint)
                     }
                 }
             }
@@ -537,7 +627,7 @@ class MainActivity : AppCompatActivity() {
         return TelemetryCardUi(card, speedCol, courseCol, networkCol, dayCol, monthCol)
     }
 
-    private fun buildWideRightThreeRowTelemetryCard(): WideRightTelemetryUi {
+    private fun buildWideRightFourRowTelemetryCard(): WideRightTelemetryUi {
         val d = resources.displayMetrics.density
 
         fun cardBg(): GradientDrawable = GradientDrawable().apply {
@@ -554,8 +644,8 @@ class MainActivity : AppCompatActivity() {
             setImageDrawable(createTelemetryIconDrawable(type))
         }
 
-        fun dividerView(): View = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams((1 * d).toInt().coerceAtLeast(1), (42 * d).toInt()).apply {
+        fun dividerView(heightDp: Int = 42): View = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams((1 * d).toInt().coerceAtLeast(1), (heightDp * d).toInt()).apply {
                 marginStart = (8 * d).toInt()
                 marginEnd = (8 * d).toInt()
             }
@@ -571,12 +661,12 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = cardBg()
-            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (8 * d).toInt()
+                bottomMargin = (7 * d).toInt()
             }
         }
 
@@ -648,12 +738,12 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = cardBg()
-            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (8 * d).toInt()
+                bottomMargin = (7 * d).toInt()
             }
         }
 
@@ -727,11 +817,13 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = cardBg()
-            setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+            setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                bottomMargin = (7 * d).toInt()
+            }
         }
         val netTextCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -755,9 +847,83 @@ class MainActivity : AppCompatActivity() {
         row3.addView(iconView(TelemetryIconType.NETWORK, 28))
         row3.addView(netTextCol)
 
+        val row4 = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBg()
+            setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val tripHeaderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (5 * d).toInt()
+            }
+        }
+        val tripTitleTv = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#93C5FD"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+        }
+        tripHeaderRow.addView(iconView(TelemetryIconType.TRIP, 22))
+        tripHeaderRow.addView(tripTitleTv)
+
+        val tripMetricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        fun makeTripCol(weight: Float): Pair<TextView, TextView> {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
+            }
+            val lbl = TextView(this).apply {
+                textSize = 10f
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val valTv = TextView(this).apply {
+                textSize = 14.5f
+                setTextColor(Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = null
+            }
+            col.addView(lbl)
+            col.addView(valTv)
+            tripMetricsRow.addView(col)
+            return lbl to valTv
+        }
+
+        val (tripDistLabelTv, tripDistValueTv) = makeTripCol(1.05f)
+        tripMetricsRow.addView(dividerView(28))
+        val (tripTimeLabelTv, tripTimeValueTv) = makeTripCol(0.95f)
+        tripMetricsRow.addView(dividerView(28))
+        val (tripMaxLabelTv, tripMaxValueTv) = makeTripCol(1.05f)
+
+        row4.addView(tripHeaderRow)
+        row4.addView(tripMetricsRow)
+
         root.addView(row1)
         root.addView(row2)
         root.addView(row3)
+        root.addView(row4)
 
         return WideRightTelemetryUi(
             root = root,
@@ -771,7 +937,14 @@ class MainActivity : AppCompatActivity() {
             monthLabelTv = monthLabelTv,
             monthValueTv = monthValueTv,
             netMainTv = netMainTv,
-            netSubTv = netSubTv
+            netSubTv = netSubTv,
+            tripTitleTv = tripTitleTv,
+            tripDistLabelTv = tripDistLabelTv,
+            tripDistValueTv = tripDistValueTv,
+            tripTimeLabelTv = tripTimeLabelTv,
+            tripTimeValueTv = tripTimeValueTv,
+            tripMaxLabelTv = tripMaxLabelTv,
+            tripMaxValueTv = tripMaxValueTv
         )
     }
 
@@ -779,7 +952,7 @@ class MainActivity : AppCompatActivity() {
         val dashBox = rightDashboardBox as? ViewGroup ?: return
         if (wideRightTelemetryUi != null && wideRightTelemetryUi?.root?.parent === dashBox) return
         dashBox.removeAllViews()
-        val ui = buildWideRightThreeRowTelemetryCard()
+        val ui = buildWideRightFourRowTelemetryCard()
         ui.root.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -924,6 +1097,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        resetTripSessionCounters()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         bindViews()
@@ -953,6 +1127,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        ensureTripDayFresh()
+        lastTripTickMs = System.currentTimeMillis()
         FloatingPanelService.stop(this)
         prefs.applyLanguage()
         registerVolumeListeners()
@@ -982,6 +1158,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        lastTripTickMs = 0L
         unregisterVolumeListeners()
         stopGpsSpeedUpdates()
         super.onPause()
@@ -1245,15 +1422,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatTripDuration(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+
     private fun updateRightDashboardClockAndTelemetry() {
+        ensureTripDayFresh()
         val lang = prefs.languageCode
         val speedUnit = when (lang) {
             "az" -> "km/s"
             "en" -> "km/h"
             else -> "км/ч"
         }
+        val distUnit = when (lang) {
+            "az" -> "km"
+            "en" -> "km"
+            else -> "км"
+        }
         val speedStr = currentSpeedKmh?.let { "$it $speedUnit" } ?: "—"
         val courseStr = formatCourseDir(currentBearingDeg, lang)
+
+        val distKm = tripDistanceMeters / 1000.0
+        val tripDistStr = String.format(Locale.US, "%.1f %s", distKm, distUnit)
+        val tripTimeStr = formatTripDuration(tripMovingTimeMs)
+        val tripMaxStr = "$tripMaxSpeedKmh $speedUnit"
 
         RadioService.instance?.flushTrafficUsage()
         val dayBytes = prefs.getDailyTrafficBytes()
@@ -1262,9 +1462,9 @@ class MainActivity : AppCompatActivity() {
         fun fmtTraffic(bytes: Long): String {
             val mb = bytes / (1024.0 * 1024.0)
             return if (mb >= 1024.0) {
-                String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
+                String.format(Locale.US, "%.2f GB", mb / 1024.0)
             } else {
-                String.format(java.util.Locale.US, "%.1f MB", mb)
+                String.format(Locale.US, "%.1f MB", mb)
             }
         }
 
@@ -1323,6 +1523,21 @@ class MainActivity : AppCompatActivity() {
 
             wUi.netMainTv.text = netMainStr
             wUi.netSubTv.text = netSubStr
+
+            wUi.tripTitleTv.text = when (lang) {
+                "az" -> "SƏFƏR (GPS)"
+                "en" -> "TRIP (GPS)"
+                else -> "ПОЕЗДКА (GPS)"
+            }
+            wUi.tripDistLabelTv.text = when (lang) { "az" -> "MƏSAFƏ"; "en" -> "DISTANCE"; else -> "ПУТЬ" }
+            wUi.tripDistValueTv.text = tripDistStr
+
+            wUi.tripTimeLabelTv.text = when (lang) { "az" -> "VAXT"; "en" -> "TIME"; else -> "ВРЕМЯ" }
+            wUi.tripTimeValueTv.text = tripTimeStr
+
+            wUi.tripMaxLabelTv.text = when (lang) { "az" -> "MAKS."; "en" -> "MAX"; else -> "МАКС." }
+            wUi.tripMaxValueTv.textSize = if (tripMaxStr.length >= 8) 13f else 14.5f
+            wUi.tripMaxValueTv.text = tripMaxStr
         }
 
         tvCoverTrafficValue?.text = dayStr
@@ -2236,6 +2451,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         lastAirTickMs = System.currentTimeMillis()
+        lastTripTickMs = System.currentTimeMillis()
         clockHandler.post(clockRunnable)
         val sessionToken = SessionToken(this, ComponentName(this, RadioService::class.java))
         controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
@@ -2280,6 +2496,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         lastAirTickMs = 0L
+        lastTripTickMs = 0L
         clockHandler.removeCallbacks(clockRunnable)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onStop()
@@ -2287,9 +2504,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: tam və bölünmüş ekranda ikonlu telemetriya kartları, sürət və səmt göstəricilərinin tam görünməsi."
-            "en" -> "RadioAz 2.0: full-screen 3-row and split-screen 5-column telemetry cards with full speed & course display."
-            else -> "RadioAz 2.0: карточки телеметрии с иконками на полном и разделённом экране, полные значения скорости и курса."
+            "az" -> "RadioAz 2.0: hər gedişdə və hər gün sıfırlanan canlı GPS səfər kartı (məsafə, vaxt, maksimal sürət)."
+            "en" -> "RadioAz 2.0: live car trip GPS card (distance, moving time, max speed) resetting per trip and daily."
+            else -> "RadioAz 2.0: карточка поездки по GPS (путь, время, макс. скорость) с обнулением при каждом запуске и смене дня."
         }
     }
 
