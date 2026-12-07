@@ -480,49 +480,48 @@ class MainActivity : AppCompatActivity() {
         val compact = isPhone || screenW < 760
 
         val existing = gridTelemetryCard
-        if (existing == null) {
-            val built = buildFiveColumnTelemetryCard(compact = compact, screenWidthDp = screenW)
-            built.card.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (2 * d).toInt()
-                bottomMargin = (4 * d).toInt()
-            }
-            gridContainer.addView(built.card, idx)
-            gridTelemetryCard = built
-        } else {
-            val parent = existing.card.parent as? ViewGroup
-            parent?.removeView(existing.card)
-            val built = buildFiveColumnTelemetryCard(compact = compact, screenWidthDp = screenW)
-            built.card.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (2 * d).toInt()
-                bottomMargin = (4 * d).toInt()
-            }
-            gridContainer.addView(built.card, idx)
-            gridTelemetryCard = built
+        existing?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
+
+        val built = buildFiveColumnTelemetryCard(compact = compact, screenWidthDp = screenW)
+        built.card.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = (2 * d).toInt()
+            bottomMargin = (4 * d).toInt()
         }
+        gridContainer.addView(built.card, idx)
+        gridTelemetryCard = built
+
         tvGridTelemetry?.visibility = View.GONE
+        tvGridDailyTraffic?.visibility = View.GONE
     }
 
     private fun updatePhoneClassicTelemetryCardVisibility(show: Boolean) {
         val root = mainRoot as? androidx.constraintlayout.widget.ConstraintLayout ?: return
+        val header = stationsHeader ?: return
+        val d = resources.displayMetrics.density
+
         if (!show) {
             phoneClassicTelemetryCard?.card?.visibility = View.GONE
+            (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
+                hLp.bottomToTop = R.id.rvStations
+                hLp.bottomMargin = (6 * d).toInt()
+                header.layoutParams = hLp
+            }
             return
         }
-        val d = resources.displayMetrics.density
+
         val screenW = resources.configuration.screenWidthDp
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         var cardUi = phoneClassicTelemetryCard
         if (cardUi == null) {
             cardUi = buildFiveColumnTelemetryCard(compact = true, screenWidthDp = screenW)
+            cardUi.card.id = View.generateViewId()
             phoneClassicTelemetryCard = cardUi
         }
+
         if (cardUi.card.parent == null) {
             val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
                 0,
@@ -535,9 +534,24 @@ class MainActivity : AppCompatActivity() {
             }
             cardUi.card.layoutParams = lp
             root.addView(cardUi.card)
+        } else {
+            (cardUi.card.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { cLp ->
+                cLp.bottomToTop = R.id.rvStations
+                cLp.bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
+                cardUi.card.layoutParams = cLp
+            }
         }
+
+        (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
+            hLp.bottomToTop = cardUi.card.id
+            hLp.bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
+            header.layoutParams = hLp
+        }
+
         cardUi.card.visibility = View.VISIBLE
         tvBottomTelemetry?.visibility = View.GONE
+        header.requestLayout()
+        cardUi.card.requestLayout()
     }
 
     private fun refreshFiveColumnTelemetryLabels(
@@ -745,29 +759,29 @@ class MainActivity : AppCompatActivity() {
         if (isPhoneProfile) {
             if (isPhoneLandscape) {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = (86 * d).toInt()
-                    height = (86 * d).toInt()
+                    width = (82 * d).toInt()
+                    height = (82 * d).toInt()
                 }
                 tvStationTitle.textSize = 18f
                 tvStationTitle.visibility = View.VISIBLE
                 tvTrackTitle.textSize = 12f
                 tvTrackTitle.visibility = View.VISIBLE
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (86 * d).toInt()
+                    height = (82 * d).toInt()
                 }
                 tvCoverMark.textSize = 26f
                 tvCoverFm.textSize = 11f
             } else {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = (146 * d).toInt()
-                    height = (146 * d).toInt()
+                    width = (138 * d).toInt()
+                    height = (138 * d).toInt()
                 }
-                tvStationTitle.textSize = 24f
+                tvStationTitle.textSize = 22f
                 tvTrackTitle.textSize = 14f
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (114 * d).toInt()
+                    height = (108 * d).toInt()
                 }
-                tvCoverMark.textSize = 44f
+                tvCoverMark.textSize = 42f
                 tvCoverFm.textSize = 15f
             }
             coverBox.requestLayout()
@@ -1301,7 +1315,7 @@ class MainActivity : AppCompatActivity() {
         vp.post {
             val d = resources.displayMetrics.density
             val availW = vp.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-            val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (170 * d).toInt())
+            val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (160 * d).toInt())
 
             if (!force && availW == lastGridViewportW && availH == lastGridViewportH && gridPagerAdapter != null) {
                 return@post
@@ -1314,8 +1328,7 @@ class MainActivity : AppCompatActivity() {
 
             val tileW = (112 * d).toInt().coerceAtLeast(1)
             val tileH = (if (isPhoneLandscape) 86 * d else 96 * d).toInt().coerceAtLeast(1)
-            val rawRows = max(2, availH / tileH)
-            val rows = max(1, rawRows - 1)
+            val rows = max(1, availH / tileH)
 
             val cols = max(3, availW / tileW)
             val perPage = (cols * rows).coerceAtLeast(1)
@@ -1934,9 +1947,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: 5 sütunlu telemetriya kartı, aylıq trafik sıfırlanması və bütün ekranlarda yenilənmiş görünüş."
-            "en" -> "RadioAz 2.0: 5-column telemetry card, monthly traffic reset, and updated layout across screens."
-            else -> "RadioAz 2.0: пятиколоночная карточка телеметрии, сброс месячного трафика и обновлённое оформление."
+            "az" -> "RadioAz 2.0: plitkalarda əlavə cərgə, telefon klassikasında qat-qat üst-üstə düşmənin aradan qaldırılması."
+            "en" -> "RadioAz 2.0: extra tile grid row, fixed phone classic layout overlap, and clean telemetry."
+            else -> "RadioAz 2.0: дополнительный ряд плиток, исправлено наложение в классическом режиме телефона."
         }
     }
 
