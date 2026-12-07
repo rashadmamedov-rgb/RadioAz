@@ -83,6 +83,21 @@ class MainActivity : AppCompatActivity() {
         val monthCol: TelemetryColumnUi
     )
 
+    private data class WideRightTelemetryUi(
+        val root: LinearLayout,
+        val speedLabelTv: TextView,
+        val speedValueTv: TextView,
+        val gpsHintTv: TextView,
+        val courseLabelTv: TextView,
+        val courseValueTv: TextView,
+        val dayLabelTv: TextView,
+        val dayValueTv: TextView,
+        val monthLabelTv: TextView,
+        val monthValueTv: TextView,
+        val netMainTv: TextView,
+        val netSubTv: TextView
+    )
+
     private lateinit var prefs: Prefs
     private lateinit var audioManager: AudioManager
     private lateinit var stationAdapter: StationAdapter
@@ -161,7 +176,8 @@ class MainActivity : AppCompatActivity() {
     private var lastGridViewportH: Int = -1
 
     private var gridTelemetryCard: TelemetryCardUi? = null
-    private var phoneClassicTelemetryCard: TelemetryCardUi? = null
+    private var classicBottomTelemetryCard: TelemetryCardUi? = null
+    private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
@@ -365,14 +381,16 @@ class MainActivity : AppCompatActivity() {
         type: TelemetryIconType,
         compact: Boolean,
         iconSizeDp: Int,
-        valueSizeSp: Float
+        valueSizeSp: Float,
+        weight: Float = 1f,
+        allowTwoLinesValue: Boolean = false
     ): TelemetryColumnUi {
         val d = resources.displayMetrics.density
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding((2 * d).toInt(), (1 * d).toInt(), (2 * d).toInt(), (1 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
+            setPadding((1.5f * d).toInt(), (1 * d).toInt(), (1.5f * d).toInt(), (1 * d).toInt())
         }
 
         val labelTv = TextView(this).apply {
@@ -384,7 +402,7 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = if (compact) 10f else 12f
+            textSize = if (compact) 9.5f else 11.5f
             setTypeface(typeface, Typeface.BOLD)
         }
 
@@ -403,8 +421,13 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            if (allowTwoLinesValue) {
+                maxLines = 2
+                ellipsize = null
+            } else {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
             setTextColor(Color.WHITE)
             textSize = valueSizeSp
             setTypeface(typeface, Typeface.BOLD)
@@ -424,13 +447,13 @@ class MainActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         val veryNarrow = screenWidthDp < 440
         val iconSizeDp = when {
-            veryNarrow -> 20
+            veryNarrow -> 19
             compact -> 23
             else -> 32
         }
         val valueSizeSp = when {
-            veryNarrow -> 12f
-            compact -> 13.5f
+            veryNarrow -> 11f
+            compact -> 13f
             else -> 17f
         }
 
@@ -443,18 +466,53 @@ class MainActivity : AppCompatActivity() {
                 setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
             }
             setPadding(
-                (if (compact) 6f else 12f).times(d).toInt(),
+                (if (compact) 5f else 12f).times(d).toInt(),
                 (if (compact) 4f else 8f).times(d).toInt(),
-                (if (compact) 6f else 12f).times(d).toInt(),
+                (if (compact) 5f else 12f).times(d).toInt(),
                 (if (compact) 4f else 8f).times(d).toInt()
             )
         }
 
-        val speedCol = buildTelemetryColumn(TelemetryIconType.SPEED, compact, iconSizeDp, valueSizeSp)
-        val courseCol = buildTelemetryColumn(TelemetryIconType.COURSE, compact, iconSizeDp, valueSizeSp)
-        val networkCol = buildTelemetryColumn(TelemetryIconType.NETWORK, compact, iconSizeDp, valueSizeSp)
-        val dayCol = buildTelemetryColumn(TelemetryIconType.DAY_TRAFFIC, compact, iconSizeDp, valueSizeSp)
-        val monthCol = buildTelemetryColumn(TelemetryIconType.MONTH_TRAFFIC, compact, iconSizeDp, valueSizeSp)
+        val speedCol = buildTelemetryColumn(
+            type = TelemetryIconType.SPEED,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            valueSizeSp = valueSizeSp,
+            weight = 1.08f,
+            allowTwoLinesValue = true
+        )
+        val courseCol = buildTelemetryColumn(
+            type = TelemetryIconType.COURSE,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            valueSizeSp = valueSizeSp,
+            weight = 1.16f,
+            allowTwoLinesValue = true
+        )
+        val networkCol = buildTelemetryColumn(
+            type = TelemetryIconType.NETWORK,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            valueSizeSp = valueSizeSp,
+            weight = 1.02f,
+            allowTwoLinesValue = false
+        )
+        val dayCol = buildTelemetryColumn(
+            type = TelemetryIconType.DAY_TRAFFIC,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            valueSizeSp = valueSizeSp,
+            weight = 0.96f,
+            allowTwoLinesValue = false
+        )
+        val monthCol = buildTelemetryColumn(
+            type = TelemetryIconType.MONTH_TRAFFIC,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            valueSizeSp = valueSizeSp,
+            weight = 0.96f,
+            allowTwoLinesValue = false
+        )
 
         dayCol.container.setOnLongClickListener {
             resetDailyTrafficAction()
@@ -479,6 +537,257 @@ class MainActivity : AppCompatActivity() {
         return TelemetryCardUi(card, speedCol, courseCol, networkCol, dayCol, monthCol)
     }
 
+    private fun buildWideRightThreeRowTelemetryCard(): WideRightTelemetryUi {
+        val d = resources.displayMetrics.density
+
+        fun cardBg(): GradientDrawable = GradientDrawable().apply {
+            cornerRadius = 16 * d
+            setColor(Color.parseColor("#2412263A"))
+            setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
+        }
+
+        fun iconView(type: TelemetryIconType, sizeDp: Int): ImageView = ImageView(this).apply {
+            val px = (sizeDp * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(px, px).apply {
+                marginEnd = (10 * d).toInt()
+            }
+            setImageDrawable(createTelemetryIconDrawable(type))
+        }
+
+        fun dividerView(): View = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams((1 * d).toInt().coerceAtLeast(1), (42 * d).toInt()).apply {
+                marginStart = (8 * d).toInt()
+                marginEnd = (8 * d).toInt()
+            }
+            setBackgroundColor(Color.parseColor("#3394A3B8"))
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = cardBg()
+            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * d).toInt()
+            }
+        }
+
+        val speedHalf = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f)
+        }
+        val speedTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val speedLabelTv = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+        }
+        val speedValueTv = TextView(this).apply {
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 2
+            ellipsize = null
+        }
+        val gpsHintTv = TextView(this).apply {
+            textSize = 10.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            maxLines = 1
+        }
+        speedTextCol.addView(speedLabelTv)
+        speedTextCol.addView(speedValueTv)
+        speedTextCol.addView(gpsHintTv)
+        speedHalf.addView(iconView(TelemetryIconType.SPEED, 30))
+        speedHalf.addView(speedTextCol)
+
+        val courseHalf = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f)
+        }
+        val courseTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val courseLabelTv = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+        }
+        val courseValueTv = TextView(this).apply {
+            textSize = 16.5f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 2
+            ellipsize = null
+        }
+        courseTextCol.addView(courseLabelTv)
+        courseTextCol.addView(courseValueTv)
+        courseHalf.addView(iconView(TelemetryIconType.COURSE, 30))
+        courseHalf.addView(courseTextCol)
+
+        row1.addView(speedHalf)
+        row1.addView(dividerView())
+        row1.addView(courseHalf)
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = cardBg()
+            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * d).toInt()
+            }
+        }
+
+        val dayHalf = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnLongClickListener {
+                resetDailyTrafficAction()
+                true
+            }
+        }
+        val dayTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val dayLabelTv = TextView(this).apply {
+            textSize = 10.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val dayValueTv = TextView(this).apply {
+            textSize = 17.5f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+        }
+        dayTextCol.addView(dayLabelTv)
+        dayTextCol.addView(dayValueTv)
+        dayHalf.addView(iconView(TelemetryIconType.DAY_TRAFFIC, 28))
+        dayHalf.addView(dayTextCol)
+
+        val monthHalf = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnLongClickListener {
+                resetMonthlyTrafficAction()
+                true
+            }
+        }
+        val monthTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val monthLabelTv = TextView(this).apply {
+            textSize = 10.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val monthValueTv = TextView(this).apply {
+            textSize = 17.5f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+        }
+        monthTextCol.addView(monthLabelTv)
+        monthTextCol.addView(monthValueTv)
+        monthHalf.addView(iconView(TelemetryIconType.MONTH_TRAFFIC, 28))
+        monthHalf.addView(monthTextCol)
+
+        row2.addView(dayHalf)
+        row2.addView(dividerView())
+        row2.addView(monthHalf)
+
+        val row3 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = cardBg()
+            setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val netTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val netMainTv = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val netSubTv = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        netTextCol.addView(netMainTv)
+        netTextCol.addView(netSubTv)
+        row3.addView(iconView(TelemetryIconType.NETWORK, 28))
+        row3.addView(netTextCol)
+
+        root.addView(row1)
+        root.addView(row2)
+        root.addView(row3)
+
+        return WideRightTelemetryUi(
+            root = root,
+            speedLabelTv = speedLabelTv,
+            speedValueTv = speedValueTv,
+            gpsHintTv = gpsHintTv,
+            courseLabelTv = courseLabelTv,
+            courseValueTv = courseValueTv,
+            dayLabelTv = dayLabelTv,
+            dayValueTv = dayValueTv,
+            monthLabelTv = monthLabelTv,
+            monthValueTv = monthValueTv,
+            netMainTv = netMainTv,
+            netSubTv = netSubTv
+        )
+    }
+
+    private fun ensureWideRightTelemetryAttached() {
+        val dashBox = rightDashboardBox as? ViewGroup ?: return
+        if (wideRightTelemetryUi != null && wideRightTelemetryUi?.root?.parent === dashBox) return
+        dashBox.removeAllViews()
+        val ui = buildWideRightThreeRowTelemetryCard()
+        ui.root.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dashBox.addView(ui.root)
+        wideRightTelemetryUi = ui
+    }
+
     private fun ensureGridTelemetryCardAttached() {
         val gridContainer = gridThemeContainer as? LinearLayout ?: return
         val bottomBar = findViewById<View>(R.id.gridBottomBar) ?: return
@@ -488,8 +797,7 @@ class MainActivity : AppCompatActivity() {
         val screenW = resources.configuration.screenWidthDp
         val compact = isPhone || screenW < 760
 
-        val existing = gridTelemetryCard
-        existing?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        gridTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
 
         val built = buildFiveColumnTelemetryCard(
             compact = compact,
@@ -510,13 +818,13 @@ class MainActivity : AppCompatActivity() {
         tvGridDailyTraffic?.visibility = View.GONE
     }
 
-    private fun updatePhoneClassicTelemetryCardVisibility(show: Boolean) {
+    private fun updateClassicBottomTelemetryCard(show: Boolean, isPhone: Boolean) {
         val root = mainRoot as? androidx.constraintlayout.widget.ConstraintLayout ?: return
         val header = stationsHeader ?: return
         val d = resources.displayMetrics.density
 
         if (!show) {
-            phoneClassicTelemetryCard?.card?.visibility = View.GONE
+            classicBottomTelemetryCard?.card?.visibility = View.GONE
             (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
                 hLp.bottomToTop = R.id.rvStations
                 hLp.bottomMargin = (6 * d).toInt()
@@ -527,48 +835,39 @@ class MainActivity : AppCompatActivity() {
 
         val screenW = resources.configuration.screenWidthDp
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val includeSpeedAndCourse = !isPhone
+        val compact = isPhone || screenW < 760
 
-        var cardUi = phoneClassicTelemetryCard
-        if (cardUi == null) {
-            cardUi = buildFiveColumnTelemetryCard(
-                compact = true,
-                screenWidthDp = screenW,
-                includeSpeedAndCourse = false
-            )
-            cardUi.card.id = View.generateViewId()
-            phoneClassicTelemetryCard = cardUi
-        }
+        classicBottomTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
 
-        if (cardUi.card.parent == null) {
-            val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
-                0,
-                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                bottomToTop = R.id.rvStations
-                bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
-            }
-            cardUi.card.layoutParams = lp
-            root.addView(cardUi.card)
-        } else {
-            (cardUi.card.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { cLp ->
-                cLp.bottomToTop = R.id.rvStations
-                cLp.bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
-                cardUi.card.layoutParams = cLp
-            }
+        val built = buildFiveColumnTelemetryCard(
+            compact = compact,
+            screenWidthDp = screenW,
+            includeSpeedAndCourse = includeSpeedAndCourse
+        )
+        built.card.id = View.generateViewId()
+        val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+            0,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+            endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+            bottomToTop = R.id.rvStations
+            bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
         }
+        built.card.layoutParams = lp
+        root.addView(built.card)
+        classicBottomTelemetryCard = built
 
         (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
-            hLp.bottomToTop = cardUi.card.id
+            hLp.bottomToTop = built.card.id
             hLp.bottomMargin = ((if (isLand) 3f else 5f) * d).toInt()
             header.layoutParams = hLp
         }
 
-        cardUi.card.visibility = View.VISIBLE
         tvBottomTelemetry?.visibility = View.GONE
         header.requestLayout()
-        cardUi.card.requestLayout()
+        built.card.requestLayout()
     }
 
     private fun refreshFiveColumnTelemetryLabels(
@@ -579,17 +878,31 @@ class MainActivity : AppCompatActivity() {
         monthStr: String
     ) {
         val lang = prefs.languageCode
-        val lblSpeed = when (lang) { "az" -> "HIZ:"; "en" -> "SPEED:"; else -> "СКОРОСТЬ:" }
-        val lblCourse = when (lang) { "az" -> "SƏMT:"; "en" -> "COURSE:"; else -> "КУРС:" }
-        val lblNet = when (lang) { "az" -> "ŞƏBƏKƏ:"; "en" -> "NETWORK:"; else -> "СЕТЬ:" }
-        val lblDay = when (lang) { "az" -> "GÜNLÜK:"; "en" -> "DAILY:"; else -> "ЗА ДЕНЬ:" }
-        val lblMonth = when (lang) { "az" -> "AYLIQ:"; "en" -> "MONTHLY:"; else -> "ЗА МЕСЯЦ:" }
+        val lblSpeed = when (lang) { "az" -> "HIZ"; "en" -> "SPEED"; else -> "СКОРОСТЬ" }
+        val lblCourse = when (lang) { "az" -> "SƏMT"; "en" -> "COURSE"; else -> "КУРС" }
+        val lblNet = when (lang) { "az" -> "ŞƏBƏKƏ"; "en" -> "NETWORK"; else -> "СЕТЬ" }
+        val lblDay = when (lang) { "az" -> "GÜNLÜK"; "en" -> "DAILY"; else -> "ЗА ДЕНЬ" }
+        val lblMonth = when (lang) { "az" -> "AYLIQ"; "en" -> "MONTHLY"; else -> "ЗА МЕСЯЦ" }
 
-        listOfNotNull(gridTelemetryCard, phoneClassicTelemetryCard).forEach { ui ->
+        val isNarrowSplit = resources.configuration.screenWidthDp < 720
+        val speedTextSize = when {
+            speedStr.length >= 8 -> if (isNarrowSplit) 10.5f else 12.5f
+            speedStr.length >= 6 -> if (isNarrowSplit) 11.5f else 13.5f
+            else -> if (isNarrowSplit) 12.5f else 15f
+        }
+        val courseTextSize = when {
+            courseStr.length >= 12 -> if (isNarrowSplit) 9.5f else 11.5f
+            courseStr.length >= 8 -> if (isNarrowSplit) 10.5f else 12.5f
+            else -> if (isNarrowSplit) 12.5f else 15f
+        }
+
+        listOfNotNull(gridTelemetryCard, classicBottomTelemetryCard).forEach { ui ->
             ui.speedCol.labelTv.text = lblSpeed
+            ui.speedCol.valueTv.textSize = speedTextSize
             ui.speedCol.valueTv.text = speedStr
 
             ui.courseCol.labelTv.text = lblCourse
+            ui.courseCol.valueTv.textSize = courseTextSize
             ui.courseCol.valueTv.text = courseStr
 
             ui.networkCol.labelTv.text = lblNet
@@ -721,6 +1034,7 @@ class MainActivity : AppCompatActivity() {
         val isPhoneProfile = prefs.deviceProfile == "phone"
         val isCarMode = !isPhoneProfile
         val isWideLandscape = isCarMode && rightDashboardBox != null && screenWidthDp >= 720
+        val isCompactSplitCar = isCarMode && !isWideLandscape
         val isPhoneLandscape = isPhoneProfile &&
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -741,7 +1055,7 @@ class MainActivity : AppCompatActivity() {
             tvTrackTitle.visibility = View.GONE
             controlsRow?.visibility = View.GONE
             volumeRow?.visibility = View.GONE
-            updatePhoneClassicTelemetryCardVisibility(show = false)
+            updateClassicBottomTelemetryCard(show = false, isPhone = isPhoneProfile)
 
             ensureGridHeaderUpdateBadge()
             ensureGridTelemetryCardAttached()
@@ -768,11 +1082,21 @@ class MainActivity : AppCompatActivity() {
         controlsRow?.visibility = View.VISIBLE
         volumeRow?.visibility = View.VISIBLE
 
-        rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
-        weatherWidgetBox.visibility = if (prefs.weatherEnabled && !isPhoneLandscape) View.VISIBLE else View.GONE
-        updatePhoneClassicTelemetryCardVisibility(show = isPhoneProfile)
-
         val d = resources.displayMetrics.density
+        if (isWideLandscape) {
+            rightDashboardBox?.visibility = View.VISIBLE
+            ensureWideRightTelemetryAttached()
+            updateClassicBottomTelemetryCard(show = false, isPhone = false)
+        } else {
+            rightDashboardBox?.visibility = View.GONE
+            updateClassicBottomTelemetryCard(
+                show = isPhoneProfile || isCompactSplitCar,
+                isPhone = isPhoneProfile
+            )
+        }
+
+        weatherWidgetBox.visibility = if (prefs.weatherEnabled && !isPhoneLandscape) View.VISIBLE else View.GONE
+
         if (isPhoneProfile) {
             if (isPhoneLandscape) {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
@@ -804,30 +1128,37 @@ class MainActivity : AppCompatActivity() {
             coverBox.requestLayout()
             rvStations.requestLayout()
         } else {
+            coverSplitTrafficBox?.visibility = View.GONE
+            tvCoverOnline.visibility = View.VISIBLE
+            coverMarkContainer?.gravity = Gravity.CENTER
+            coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
+
             if (isWideLandscape) {
                 tvWeatherLocationDate.textSize = 26f
                 tvWeatherDetails.textSize = 19f
                 tvWeatherDetails.maxLines = 1
-            } else {
-                tvWeatherLocationDate.textSize = 22f
-                tvWeatherDetails.textSize = 17f
-                tvWeatherDetails.maxLines = 2
-            }
-
-            val showSplitTraffic = (rightDashboardBox != null) && !isWideLandscape
-            coverSplitTrafficBox?.visibility = if (showSplitTraffic) View.VISIBLE else View.GONE
-            tvCoverOnline.visibility = if (showSplitTraffic) View.GONE else View.VISIBLE
-            if (showSplitTraffic) {
-                coverMarkContainer?.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (76 * d).toInt())
-                tvCoverMark.textSize = 36f
-                tvCoverFm.textSize = 15f
-            } else {
-                coverMarkContainer?.gravity = Gravity.CENTER
-                coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (176 * d).toInt()
+                    height = (176 * d).toInt()
+                }
                 tvCoverMark.textSize = 52f
                 tvCoverFm.textSize = 18f
+            } else {
+                tvWeatherLocationDate.textSize = 21f
+                tvWeatherDetails.textSize = 16f
+                tvWeatherDetails.maxLines = 2
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (132 * d).toInt()
+                    height = (132 * d).toInt()
+                }
+                tvCoverMark.textSize = 38f
+                tvCoverFm.textSize = 14f
+                (playerContainer?.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { pLp ->
+                    pLp.verticalBias = 0.25f
+                    playerContainer?.layoutParams = pLp
+                }
             }
+            coverBox.requestLayout()
         }
 
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
@@ -924,17 +1255,6 @@ class MainActivity : AppCompatActivity() {
         val speedStr = currentSpeedKmh?.let { "$it $speedUnit" } ?: "—"
         val courseStr = formatCourseDir(currentBearingDeg, lang)
 
-        tvDashSpeedValue?.text = currentSpeedKmh?.toString() ?: "—"
-        tvDashGpsHint?.text = if (gpsTrackingActive) "GPS" else tr("GPS sönülü", "GPS выкл", "GPS off")
-        findViewById<TextView>(R.id.tvDashSpeedUnit)?.text = speedUnit
-
-        tvDashCourseLabel?.text = when (lang) {
-            "az" -> "İSTİQAMƏT"
-            "en" -> "COURSE"
-            else -> "КУРС"
-        }
-        tvDashCourseValue?.text = courseStr
-
         RadioService.instance?.flushTrafficUsage()
         val dayBytes = prefs.getDailyTrafficBytes()
         val monthBytes = prefs.getMonthlyTrafficBytes()
@@ -951,40 +1271,6 @@ class MainActivity : AppCompatActivity() {
         val dayStr = fmtTraffic(dayBytes)
         val monthStr = fmtTraffic(monthBytes)
 
-        tvDashTrafficDayLabel?.text = when (lang) {
-            "az" -> "GÜNLÜK TRAFİK"
-            "en" -> "DAILY TRAFFIC"
-            else -> "ТРАФИК ЗА ДЕНЬ"
-        }
-        tvDashTrafficDayValue?.text = dayStr
-        tvCoverTrafficValue?.text = dayStr
-        tvCoverTrafficLabel?.text = when (lang) {
-            "az" -> "Günlük"
-            "en" -> "Today"
-            else -> "За день"
-        }
-        tvGridDailyTraffic?.text = when (lang) {
-            "az" -> "Günlük: $dayStr"
-            "en" -> "Today: $dayStr"
-            else -> "За день: $dayStr"
-        }
-
-        tvDashTrafficMonthLabel?.text = when (lang) {
-            "az" -> "AYLIQ TRAFİK"
-            "en" -> "MONTHLY TRAFFIC"
-            else -> "ТРАФИК ЗА МЕСЯЦ"
-        }
-        tvDashTrafficMonthValue?.text = monthStr
-
-        findViewById<View>(R.id.dashDayTrafficCol)?.setOnLongClickListener {
-            resetDailyTrafficAction()
-            true
-        }
-        findViewById<View>(R.id.dashMonthTrafficCol)?.setOnLongClickListener {
-            resetMonthlyTrafficAction()
-            true
-        }
-
         val netName = currentNetworkLabel(lang)
         val stateLabel = if (RadioService.isBufferingNow) {
             when (lang) {
@@ -999,7 +1285,7 @@ class MainActivity : AppCompatActivity() {
                 else -> "Стабильно"
             }
         }
-        tvDashNetStatus?.text = when (lang) {
+        val netMainStr = when (lang) {
             "az" -> "Şəbəkə: $netName • $stateLabel"
             "en" -> "Network: $netName • $stateLabel"
             else -> "Сеть: $netName • $stateLabel"
@@ -1013,12 +1299,35 @@ class MainActivity : AppCompatActivity() {
                 else -> " • Эконом"
             }
         } else ""
-        tvDashBitrateStatus?.text = when (lang) {
+        val netSubStr = when (lang) {
             "az" -> "Yayım: $br kbit/s$saveLabel"
             "en" -> "Stream: $br kbps$saveLabel"
             else -> "Поток: $br кбит/с$saveLabel"
         }
 
+        wideRightTelemetryUi?.let { wUi ->
+            wUi.speedLabelTv.text = when (lang) { "az" -> "HIZ"; "en" -> "SPEED"; else -> "СКОРОСТЬ" }
+            wUi.speedValueTv.textSize = if (speedStr.length >= 8) 15.5f else 18f
+            wUi.speedValueTv.text = speedStr
+            wUi.gpsHintTv.text = if (gpsTrackingActive) "GPS" else tr("GPS sönülü", "GPS выкл", "GPS off")
+
+            wUi.courseLabelTv.text = when (lang) { "az" -> "İSTİQAMƏT"; "en" -> "COURSE"; else -> "КУРС" }
+            wUi.courseValueTv.textSize = if (courseStr.length >= 9) 14.5f else 17f
+            wUi.courseValueTv.text = courseStr
+
+            wUi.dayLabelTv.text = when (lang) { "az" -> "GÜNLÜK TRAFİK"; "en" -> "DAILY TRAFFIC"; else -> "ТРАФИК ЗА ДЕНЬ" }
+            wUi.dayValueTv.text = dayStr
+
+            wUi.monthLabelTv.text = when (lang) { "az" -> "AYLIQ TRAFİK"; "en" -> "MONTHLY TRAFFIC"; else -> "ТРАФИК ЗА МЕСЯЦ" }
+            wUi.monthValueTv.text = monthStr
+
+            wUi.netMainTv.text = netMainStr
+            wUi.netSubTv.text = netSubStr
+        }
+
+        tvCoverTrafficValue?.text = dayStr
+        tvCoverTrafficLabel?.text = when (lang) { "az" -> "Günlük"; "en" -> "Today"; else -> "За день" }
+        tvGridDailyTraffic?.text = when (lang) { "az" -> "Günlük: $dayStr"; "en" -> "Today: $dayStr"; else -> "За день: $dayStr" }
         tvGridTelemetry?.text = "$speedStr • $courseStr • $netName • ${br}k"
         tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
 
@@ -1978,9 +2287,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: telefon ekranında kanal adlarının tam görünməsi, şəbəkə və trafik kartının təkmilləşdirilməsi."
-            "en" -> "RadioAz 2.0: full station titles on phone carousel, 3-column phone telemetry card, and clean layout."
-            else -> "RadioAz 2.0: полные названия каналов внизу на телефоне, 3-колоночная карточка сети и трафика."
+            "az" -> "RadioAz 2.0: tam və bölünmüş ekranda ikonlu telemetriya kartları, sürət və səmt göstəricilərinin tam görünməsi."
+            "en" -> "RadioAz 2.0: full-screen 3-row and split-screen 5-column telemetry cards with full speed & course display."
+            else -> "RadioAz 2.0: карточки телеметрии с иконками на полном и разделённом экране, полные значения скорости и курса."
         }
     }
 
