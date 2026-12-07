@@ -151,7 +151,7 @@
 
     <LinearLayout
         android:id="@+id/rightDashboardBox"
-        android:layout_width="380dp"
+        android:layout_width="390dp"
         android:layout_height="0dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="14dp"
@@ -166,7 +166,7 @@
             android:id="@+id/dashSpeedCourseCard"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1.15"
+            android:layout_weight="1.12"
             android:background="@drawable/bg_glass_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -186,7 +186,7 @@
                     android:layout_height="wrap_content"
                     android:text="—"
                     android:textColor="@color/text_primary"
-                    android:textSize="62sp"
+                    android:textSize="60sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
@@ -246,11 +246,12 @@
                     android:singleLine="true"
                     android:text="—"
                     android:textColor="@color/text_primary"
-                    android:textSize="31sp"
+                    android:textSize="30sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
+        <!-- ДЕНЬ И МЕСЯЦ РЯДОМ В ЕДИНОМ СТИЛЕ -->
         <LinearLayout
             android:id="@+id/dashTrafficCard"
             android:layout_width="match_parent"
@@ -259,42 +260,77 @@
             android:layout_weight="1.22"
             android:background="@drawable/bg_glass_card"
             android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingHorizontal="16dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
             android:paddingVertical="8dp">
 
-            <TextView
-                android:id="@+id/tvDashTrafficDayLabel"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:id="@+id/dashDayTrafficCol"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="GÜNLÜK TRAFİK"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tvDashTrafficDayValue"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="0.0 MB"
-                android:textColor="@color/text_primary"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/tvDashTrafficDayLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="GÜNLÜK TRAFİK"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/tvDashTrafficMonthValue"
-                android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/tvDashTrafficDayValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="0.0 MB"
+                    android:textColor="@color/text_primary"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="10dp"
+                android:background="@color/glass_card_border" />
+
+            <LinearLayout
+                android:id="@+id/dashMonthTrafficCol"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Ay ərzində: 0.0 MB"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvDashTrafficMonthLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="AYLIQ TRAFİK"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvDashTrafficMonthValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="0.0 MB"
+                    android:textColor="@color/text_primary"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
