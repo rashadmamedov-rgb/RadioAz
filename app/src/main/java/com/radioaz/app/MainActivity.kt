@@ -2326,6 +2326,9 @@ class MainActivity : AppCompatActivity() {
     private fun showWeatherDialog() {
         val lang = prefs.languageCode
         val info = latestWeather
+        if (info == null || info.dailyForecast.isEmpty()) {
+            refreshWeather(force = true)
+        }
         val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
         val titlePrefix = when (lang) {
             "az" -> "Hava"
@@ -2337,9 +2340,12 @@ class MainActivity : AppCompatActivity() {
             "en" -> "Loading weather data..."
             else -> "Загрузка данных о погоде..."
         }
-        val forecastExtra = if (info != null && info.nextHoursSummary.isNotBlank()) {
-            "\n\n${info.nextHoursSummary}"
-        } else ""
+        val threeDayBlock = info?.threeDayForecastText(lang)?.takeIf { it.isNotBlank() } ?: ""
+        val hoursExtra = info?.nextHoursSummary?.takeIf { it.isNotBlank() } ?: ""
+        val fullMessage = listOf(baseBody, threeDayBlock, hoursExtra)
+            .filter { it.isNotBlank() }
+            .joinToString("\n\n")
+
         val closeBtn = when (lang) {
             "az" -> "Bağla"
             "en" -> "Close"
@@ -2357,7 +2363,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("$titlePrefix — $city")
-            .setMessage(baseBody + forecastExtra)
+            .setMessage(fullMessage)
             .setPositiveButton(closeBtn, null)
             .setNeutralButton(refreshBtn) { _, _ ->
                 refreshWeather(force = true)
@@ -2742,9 +2748,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: split-screen və tam ekranda canlı GPS səfər telemetriyası (məsafə, vaxt, maksimal sürət) və plitə üzərində axın məlumatı."
-            "en" -> "RadioAz 2.0: live car trip GPS telemetry (distance, moving time, max speed) in split-screen and full-screen, plus stream bitrate under ONLINE."
-            else -> "RadioAz 2.0: телеметрия поездки по GPS (путь, время, макс. скорость) в разделённом и полном экранах, а также информация о потоке под ONLINE на плитке."
+            "az" -> "RadioAz 2.0: 3 günlük hava proqnozu (yağış ehtimalı ilə), split-screen və tam ekranda canlı GPS səfər telemetriyası və plitə üzərində axın məlumatı."
+            "en" -> "RadioAz 2.0: 3-day weather forecast with rain chance, live GPS trip telemetry in split-screen and full-screen, and stream bitrate under ONLINE."
+            else -> "RadioAz 2.0: прогноз погоды на 3 дня с вероятностью дождя, телеметрия поездки по GPS в разделённом и полном экранах и битрейт потока под ONLINE."
         }
     }
 
