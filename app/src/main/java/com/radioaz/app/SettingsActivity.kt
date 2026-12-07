@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
-import android.view.ViewGroup
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
@@ -42,56 +41,94 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun applyXmlLabelsByLanguage() {
-        // Заголовок экрана и разделов (если такие ID есть в activity_settings.xml)
         setTextIfPresent("tvSettingsTitle", tr("Ayarlar", "Настройки", "Settings"))
         setTextIfPresent("tvSectionAppearance", tr("GÖRÜNÜŞ", "ОФОРМЛЕНИЕ", "APPEARANCE"))
+        setTextIfPresent("tvSectionLayoutStyle", tr("EKRAN ÜSLUBU", "ТЕМА ЭКРАНА", "SCREEN THEME"))
         setTextIfPresent("tvSectionLanguage", tr("DİL", "ЯЗЫК", "LANGUAGE"))
-        setTextIfPresent("tvSectionDevice", tr("CİHAZ VƏ ŞƏBƏKƏ", "УСТРОЙСТВО И СЕТЬ", "DEVICE & NETWORK"))
+        setTextIfPresent("tvSectionDevice", tr("CİHAZ REJİMİ", "РЕЖИМ УСТРОЙСТВА", "DEVICE MODE"))
         setTextIfPresent("tvSectionWeather", tr("HAVA", "ПОГОДА", "WEATHER"))
-        setTextIfPresent("tvSectionSound", tr("SƏS VƏ EKVALAYZER", "ЗВУК И ЭКВАЛАЙЗЕР", "SOUND & AUDIO"))
-        setTextIfPresent("tvSectionCar", tr("AVTOMOBİL REJİMİ", "АВТОМОБИЛЬНЫЙ РЕЖИМ", "CAR MODE"))
-        setTextIfPresent("tvSectionPanel", tr("ÜZƏN PANEL", "ПЛАВАЮЩАЯ ПАНЕЛЬ", "FLOATING PANEL"))
-        setTextIfPresent("tvSectionInfo", tr("MƏLUMAT VƏ YARDIM", "ИНФОРМАЦИЯ И СПРАВКА", "INFO & HELP"))
+        setTextIfPresent("tvSectionSound", tr("SƏS VƏ GURULTU", "ЗВУК И ГРОМКОСТЬ", "SOUND & VOLUME"))
+        setTextIfPresent("tvSectionMobileData", tr("MOBİL İNTERNET", "МОБИЛЬНЫЙ ИНТЕРНЕТ", "MOBILE DATA"))
+        setTextIfPresent("tvSectionPanel", tr("WAZE ÜZƏRİNDƏ ÜZƏN PANEL", "ПЛАВАЮЩАЯ ПАНЕЛЬ ПОВЕРХ WAZE", "FLOATING PANEL OVER WAZE"))
+        setTextIfPresent("tvSectionCar", tr("AVTOMOBİL", "АВТОМОБИЛЬ", "CAR"))
+        setTextIfPresent("tvSectionNavFocus", tr("NAVİQATOR VƏ GERİ HƏRƏKƏT REAKSİYASI", "РЕАКЦИЯ НА НАВИГАТОР И ЗАДНИЙ ХОД", "NAVIGATION & REVERSE REACTION"))
+        setTextIfPresent("tvSectionNowPlaying", tr("İNDİ EFİRDƏ", "СЕЙЧАС В ЭФИРЕ", "NOW ON AIR"))
+        setTextIfPresent("tvSectionAuthor", tr("MÜƏLLİF", "АВТОР", "AUTHOR"))
 
-        // Радиокнопки темы оформления
-        setTextIfPresent("rbThemeLight", tr("İşıqlı", "Светлая", "Light"))
-        setTextIfPresent("rbThemeDark", tr("Qaranlıq", "Тёмная", "Dark"))
-        setTextIfPresent("rbThemeAuto", tr("Avtomatik", "Авто", "Auto"))
+        // Theme radio buttons
+        setTextIfPresent("rbThemeLight", tr("İşıqlı", "Светлое", "Light"))
+        setTextIfPresent("rbThemeDark", tr("Qaranlıq", "Тёмное", "Dark"))
+        setTextIfPresent("rbThemeAuto", tr("Avtomatik (avtomobildəki kimi)", "Авто (как в автомобиле)", "Auto (follow system)"))
 
-        // Радиокнопки стиля экрана
-        setTextIfPresent("tvLayoutStyleLabel", tr("Ekran üslubu", "Стиль экрана", "Screen style"))
-        setTextIfPresent("rbLayoutClassic", tr("Klassik", "Классический", "Classic"))
+        // Screen style radio buttons
+        setTextIfPresent("rbLayoutClassic", tr("Klassik", "Классическая", "Classic"))
         setTextIfPresent("rbLayoutGrid", tr("Plitkalar şəbəkəsi", "Сетка плиток", "Tile Grid"))
 
-        // Радиокнопки режима устройства
-        setTextIfPresent("tvDeviceProfileLabel", tr("Cihaz rejimi", "Режим устройства", "Device mode"))
+        // Device profile radio buttons
         setTextIfPresent("rbProfilePhone", tr("Telefon", "Телефон", "Phone"))
         setTextIfPresent("rbProfileCar", tr("Avtomobil", "Автомобиль", "Car"))
 
-        // Мобильный интернет
-        setTextIfPresent("tvMobileDataLabel", tr("Mobil internet", "Мобильный интернет", "Mobile data"))
-        setTextIfPresent("rbMobileFull", tr("Standart", "Обычный", "Standard"))
-        setTextIfPresent("rbMobileSave", tr("Trafikə qənaət", "Экономия трафика", "Data saver"))
+        // Weather
+        setTextIfPresent("swWeatherEnabled", tr("RadioAz və paneldə havanı göstər", "Показывать погоду в RadioAz и панели", "Show weather in RadioAz and panel"))
+        setTextIfPresent("tvWeatherCityLabel", tr("Şəhər", "Город", "City"))
 
-        // Навигатор / фокус
-        setTextIfPresent("tvNavFocusLabel", tr("Naviqator səs reaksiyası", "Реакция на навигатор", "Navigation audio focus"))
-        setTextIfPresent("rbNavDuck", tr("Səsi azalt", "Приглушать", "Duck"))
-        setTextIfPresent("rbNavPause", tr("Fasilə ver", "Ставить на паузу", "Pause"))
+        // Sound & volume
+        setTextIfPresent("swAutoVolumeLevel", tr("Kanalların səsini avtobərabərləşdir", "Автовыравнивание громкости каналов", "Auto-level channel volume"))
+        setTextIfPresent("tvSoundHelpLabel", tr("Səsi necə tənzimləməli?", "Как настроить звук?", "How to adjust sound?"))
+        setTextIfPresent(
+            "tvSoundHint",
+            tr(
+                "Hər stansiyanın fərdi səsi (50–150%) «Dəyişdir» ekranında, hazır profillər isə ekvalayzerdə tənzimlənir.",
+                "Индивидуальная громкость каждой станции (50–150%) настраивается в экране «Изменить», а пресеты — в эквалайзере.",
+                "Individual station volume (50–150%) is configured in 'Edit', and presets are in the equalizer."
+            )
+        )
+
+        // Mobile data
+        setTextIfPresent("rbMobileFull", tr("Həmişə tam keyfiyyət", "Всегда полное качество", "Always full quality"))
+        setTextIfPresent("rbMobileSave", tr("Mobil internetdə qənaət et", "Экономить на мобильном интернете", "Save data on mobile network"))
+
+        // Floating panel
+        setTextIfPresent("tvOverlayPermissionLabel", tr("«Digər pəncərələrin üzərində» icazəsi", "Разрешение «Поверх других окон»", "Display over other apps permission"))
+        setTextIfPresent("swPanelLock", tr("Panelin ölçüsünü və yerini kilidlə", "Зафиксировать размер и место панели", "Lock panel size and position"))
+        setTextIfPresent("tvPanelHelpLabel", tr("Paneldən necə istifadə etməli?", "Как пользоваться панелью?", "How to use the panel?"))
+        setTextIfPresent(
+            "tvPanelHint",
+            tr(
+                "Paneli yuxarı başlıqdan tutub sürüşdürün, ölçüsünü sağ aşağı küncdən dəyişin; başlığa uzun basmaq kilidi açır/bağlayır.",
+                "Перетаскивайте панель за верхнюю шапку, меняйте размер за правый нижний уголок; долгое нажатие на шапку включает замок.",
+                "Drag the panel by the top header, resize from the bottom-right corner; long-press the header to toggle lock."
+            )
+        )
+
+        // Car switches
+        setTextIfPresent("swAutoPlay", tr("Mühərrik işə düşəndə davam et", "Продолжать при запуске двигателя", "Resume when engine starts"))
+        setTextIfPresent("swOpenOnBoot", tr("Və ekranda aç", "И открывать на экране", "And open on screen"))
+        setTextIfPresent(
+            "tvCarHint",
+            tr(
+                "Radio yalnız enerji sönərkən efirdə olubsa avtomatik bərpa olunur.",
+                "Радио возвращается только если оно было в эфире в момент отключения питания.",
+                "Radio resumes automatically only if it was playing when power turned off."
+            )
+        )
+
+        // Navigator focus
+        setTextIfPresent("rbNavDuck", tr("Səsi azalt", "Приглушать звук", "Duck volume"))
+        setTextIfPresent("rbNavPause", tr("Fasiləyə qoy", "Ставить на паузу", "Pause playback"))
         setTextIfPresent("rbNavIgnore", tr("Nəzərə alma", "Игнорировать", "Ignore"))
 
-        // Переключатели (MaterialSwitch)
-        setTextIfPresent("swWeatherEnabled", tr("Hava vidjeti", "Виджет погоды", "Weather widget"))
-        setTextIfPresent("tvWeatherCityLabel", tr("Hava şəhəri", "Город погоды", "Weather city"))
-        setTextIfPresent("swAutoVolumeLevel", tr("Səsin avtobərabərləşdirilməsi", "Автовыравнивание громкости", "Auto volume leveling"))
-        setTextIfPresent("swAutoPlay", tr("Açılışda avtomatik başlat", "Автозапуск при открытии", "Auto-play on launch"))
-        setTextIfPresent("swOpenOnBoot", tr("Cihaz qoşulanda aç", "Открывать при подключении", "Open on connect"))
-        setTextIfPresent("btnOverlaySetup", tr("Digər pəncərələrin üzərində icazə", "Разрешение поверх окон", "Display over other apps"))
-        setTextIfPresent("swPanelLock", tr("Paneli kilidlə", "Заблокировать панель", "Lock panel position"))
-
-        // Кнопки информации и справки
-        setTextIfPresent("btnAuthorEmail", tr("Müəllifin E-Mail ünvanı", "E-Mail разработчика", "Developer E-Mail"))
-        setTextIfPresent("btnSoundHelp", tr("Səsi necə tənzimləməli", "Как настроить звук", "How to adjust sound"))
-        setTextIfPresent("btnPanelHelp", tr("Üzən paneldən necə istifadə etməli", "Как пользоваться плавающей панелью", "How to use floating panel"))
+        // Now playing & footer
+        setTextIfPresent("tvNowMobileLabel", tr("Mobil internet", "Мобильный интернет", "Mobile data"))
+        setTextIfPresent("tvAuthorRole", tr("Tərtibat", "Разработка", "Development"))
+        setTextIfPresent(
+            "tvPrivacyManifesto",
+            tr(
+                "REKLAMSIZ, İZLƏMƏSİZ, PULSUZ.",
+                "БЕЗ РЕКЛАМЫ, БЕЗ СЛЕЖКИ, БЕСПЛАТНО.",
+                "NO ADS, NO TRACKING, FREE."
+            )
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
