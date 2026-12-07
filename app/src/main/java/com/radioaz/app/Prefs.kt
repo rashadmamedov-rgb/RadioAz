@@ -159,11 +159,11 @@ class Prefs(context: Context) {
     fun markAskedLocation() = sp.edit().putBoolean("asked_location_perm", true).apply()
 
     fun saveEqBand(band: Int, level: Int) {
-        sp.edit().putInt("eq_band_$band", level).apply()
+        sp.edit().putInt("eq_band_\$band", level).apply()
     }
 
     fun getEqBand(band: Int, defaultLevel: Int): Int {
-        return sp.getInt("eq_band_$band", defaultLevel)
+        return sp.getInt("eq_band_\$band", defaultLevel)
     }
 
     fun applyTheme() {
@@ -243,6 +243,14 @@ class Prefs(context: Context) {
         sp.edit()
             .putInt("traffic_day_key", dayKey)
             .putLong("traffic_day_bytes", 0L)
+            .commit()
+    }
+
+    fun resetMonthlyTraffic() {
+        val monthKey = currentMonthKey()
+        sp.edit()
+            .putInt("traffic_month_key", monthKey)
+            .putLong("traffic_month_bytes", 0L)
             .commit()
     }
 }
