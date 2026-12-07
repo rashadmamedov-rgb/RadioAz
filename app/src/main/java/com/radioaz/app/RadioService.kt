@@ -92,7 +92,6 @@ class RadioService : MediaSessionService() {
 
         fun playPause() {
             val svc = instance ?: return
-            if (svc.enforceExpiryIfNeeded()) return
             if (svc.player.isPlaying) {
                 svc.player.pause()
             } else {
@@ -107,7 +106,6 @@ class RadioService : MediaSessionService() {
 
         fun nextStation() {
             val svc = instance ?: return
-            if (svc.enforceExpiryIfNeeded()) return
             svc.reconnectHandler.removeCallbacksAndMessages(null)
             svc.player.seekToNextMediaItem()
             svc.player.prepare()
@@ -116,7 +114,6 @@ class RadioService : MediaSessionService() {
 
         fun prevStation() {
             val svc = instance ?: return
-            if (svc.enforceExpiryIfNeeded()) return
             svc.reconnectHandler.removeCallbacksAndMessages(null)
             svc.player.seekToPreviousMediaItem()
             svc.player.prepare()
@@ -125,7 +122,6 @@ class RadioService : MediaSessionService() {
 
         fun selectStation(index: Int) {
             val svc = instance ?: return
-            if (svc.enforceExpiryIfNeeded()) return
             if (index in currentStations.indices) {
                 svc.reconnectHandler.removeCallbacksAndMessages(null)
                 svc.player.seekTo(index, C.TIME_UNSET)
@@ -135,29 +131,7 @@ class RadioService : MediaSessionService() {
         }
     }
 
-    private fun enforceExpiryIfNeeded(): Boolean {
-        if (!LegacyExpiryGuard.isExpired()) return false
-        reconnectHandler.removeCallbacksAndMessages(null)
-        currentStations = emptyList()
-        currentStationName = ""
-        currentBitrateKbps = 0
-        isPlayingNow = false
-        isBufferingNow = false
-        activeMetadata = MediaMetadata.EMPTY
-        if (::player.isInitialized) {
-            try {
-                player.stop()
-                player.clearMediaItems()
-            } catch (_: Exception) {
-            }
-        }
-        abandonAudioFocus()
-        notifyListeners()
-        return true
-    }
-
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        if (enforceExpiryIfNeeded()) return@OnAudioFocusChangeListener
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 if (player.isPlaying) {
@@ -392,7 +366,7 @@ class RadioService : MediaSessionService() {
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("Mozilla/5.0 (Linux; Android 13; BYD) AppleWebKit/537.36 RadioAz/1.6.14")
+            .setUserAgent("Mozilla/5.0 (Linux; Android 13; BYD) AppleWebKit/537.36 RadioAz/2.0.0")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
@@ -419,7 +393,6 @@ class RadioService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying && enforceExpiryIfNeeded()) return
                 isPlayingNow = isPlaying
                 if (isPlaying) {
                     requestAudioFocus()
@@ -433,7 +406,6 @@ class RadioService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (enforceExpiryIfNeeded()) return
                 val idx = player.currentMediaItemIndex
                 currentStationIndex = idx
                 prefs.lastStationIndex = idx
@@ -483,9 +455,8 @@ class RadioService : MediaSessionService() {
             override fun onPlayerError(error: PlaybackException) {
                 flushTrafficUsage()
                 reconnectHandler.removeCallbacksAndMessages(null)
-                if (enforceExpiryIfNeeded()) return
                 reconnectHandler.postDelayed({
-                    if (!enforceExpiryIfNeeded() && (player.playbackState == Player.STATE_IDLE || player.playerError != null)) {
+                    if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
                         player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
                         player.prepare()
                         player.play()
@@ -511,13 +482,7 @@ class RadioService : MediaSessionService() {
                 return if (activeMetadata != MediaMetadata.EMPTY) activeMetadata else super.getMediaMetadata()
             }
 
-            override fun prepare() {
-                if (enforceExpiryIfNeeded()) return
-                super.prepare()
-            }
-
             override fun play() {
-                if (enforceExpiryIfNeeded()) return
                 reconnectHandler.removeCallbacksAndMessages(null)
                 if (player.playerError != null || player.playbackState == Player.STATE_IDLE) {
                     player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
@@ -531,10 +496,8 @@ class RadioService : MediaSessionService() {
         lastTrafficTickMs = System.currentTimeMillis()
         val trafficTick = object : Runnable {
             override fun run() {
-                if (!enforceExpiryIfNeeded()) {
-                    flushTrafficUsage()
-                    reconnectHandler.postDelayed(this, 1000L)
-                }
+                flushTrafficUsage()
+                reconnectHandler.postDelayed(this, 1000L)
             }
         }
         reconnectHandler.postDelayed(trafficTick, 1000L)
@@ -580,8 +543,6 @@ class RadioService : MediaSessionService() {
     }
 
     fun loadStationsIntoPlayer(keepCurrent: Boolean) {
-        if (enforceExpiryIfNeeded()) return
-
         val wasPlaying = if (keepCurrent) player.isPlaying else false
         val currentId = if (keepCurrent) player.currentMediaItem?.mediaId else null
 
