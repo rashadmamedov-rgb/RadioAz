@@ -23,11 +23,12 @@ jobs:
         id: ver
         run: |
           CUR_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
-          CUR_CODE=${CUR_CODE:-29}
+          CUR_CODE=${CUR_CODE:-44}
+          if [ "$CUR_CODE" -lt 44 ]; then CUR_CODE=44; fi
           NEW_CODE=$((CUR_CODE + 1))
-          PATCH_NUM=$((NEW_CODE - 26))
-          if [ "$PATCH_NUM" -lt 1 ]; then PATCH_NUM=1; fi
-          NEW_NAME="1.6.${PATCH_NUM}"
+          PATCH_NUM=$((NEW_CODE - 45))
+          if [ "$PATCH_NUM" -lt 0 ]; then PATCH_NUM=0; fi
+          NEW_NAME="2.0.${PATCH_NUM}"
 
           sed -i "s/versionCode\s*=\s*[0-9]*/versionCode = ${NEW_CODE}/" app/build.gradle.kts
           sed -i "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" app/build.gradle.kts
@@ -41,7 +42,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/build.gradle.kts
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): bump version to v${{ steps.ver.outputs.v }} (${{ steps.ver.outputs.code }})"
+            git commit -m "chore(release): bump version to v2-${{ steps.ver.outputs.v }} (${{ steps.ver.outputs.code }})"
             git push
           fi
 
@@ -67,18 +68,18 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Copy APK
-        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v${{ steps.ver.outputs.v }}.apk
+        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v2-${{ steps.ver.outputs.v }}.apk
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: RadioAz-APK
-          path: RadioAz-v${{ steps.ver.outputs.v }}.apk
+          path: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.v }}
-          name: RadioAz v${{ steps.ver.outputs.v }}
-          files: RadioAz-v${{ steps.ver.outputs.v }}.apk
-          make_latest: true
+          tag_name: v2-${{ steps.ver.outputs.v }}
+          name: RadioAz 2.0 (${{ steps.ver.outputs.v }})
+          files: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+          make_latest: false
