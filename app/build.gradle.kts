@@ -11,8 +11,8 @@ android {
         applicationId = "com.radioaz.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 43
-        versionName = "1.6.17"
+        versionCode = 44
+        versionName = "1.6.18"
     }
 
     signingConfigs {
