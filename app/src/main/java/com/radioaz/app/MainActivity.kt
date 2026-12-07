@@ -132,7 +132,6 @@ class MainActivity : AppCompatActivity() {
 
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
-    private var expiryDialogShown = false
 
     private val volumeChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -157,9 +156,6 @@ class MainActivity : AppCompatActivity() {
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
         override fun run() {
-            if (checkAndHandleAppExpiry(showDialog = true)) {
-                return
-            }
             val now = System.currentTimeMillis()
             if (lastAirTickMs > 0L) {
                 val delta = (now - lastAirTickMs).coerceIn(0L, 5_000L)
@@ -207,50 +203,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkAndHandleAppExpiry(showDialog: Boolean = true): Boolean {
-        if (!LegacyExpiryGuard.isExpired()) return false
-
-        try {
-            mediaController?.stop()
-            mediaController?.clearMediaItems()
-        } catch (_: Exception) {
-        }
-        RadioService.reloadPlaylist(this)
-
-        if (stations.isNotEmpty()) {
-            stations.clear()
-            if (::tvStationCount.isInitialized) {
-                tvStationCount.text = "0"
-            }
-            if (::stationAdapter.isInitialized) {
-                stationAdapter.updateStations(stations)
-            }
-            gridPagerAdapter = null
-            vpGridPages?.adapter = null
-            tvGridPageIndicator?.text = "0 / 0"
-        }
-
-        if (::tvStationTitle.isInitialized) {
-            tvStationTitle.text = tr("Müddət bitib", "Срок действия истёк", "Version expired")
-        }
-        if (::tvTrackTitle.isInitialized) {
-            tvTrackTitle.text = LegacyExpiryGuard.expiredMessage(this)
-        }
-        tvGridNowStation?.text = tr("Müddət bitib", "Срок действия истёк", "Version expired")
-        updatePlayingState(false)
-
-        if (showDialog && !expiryDialogShown && !isFinishing) {
-            expiryDialogShown = true
-            AlertDialog.Builder(this)
-                .setTitle("RadioAz 1.6.14")
-                .setMessage(LegacyExpiryGuard.expiredMessage(this))
-                .setCancelable(false)
-                .setPositiveButton("OK", null)
-                .show()
-        }
-        return true
-    }
-
     private fun showTrafficResetToast() {
         Toast.makeText(
             this,
@@ -279,9 +231,10 @@ class MainActivity : AppCompatActivity() {
         setupShortcuts()
         setupTopBar()
         updateResponsiveDashboardVisibility()
-        if (!checkAndHandleAppExpiry(showDialog = true)) {
-            refreshWeather(force = false)
-            maybeShowWhatsNewOrFirstLaunch()
+        refreshWeather(force = false)
+        maybeShowWhatsNewOrFirstLaunch()
+        UpdateChecker.checkForUpdates(this, silentIfUpToDate = true) { info ->
+            applyUpdateBadge(info)
         }
     }
 
@@ -301,12 +254,8 @@ class MainActivity : AppCompatActivity() {
         prefs.applyLanguage()
         registerVolumeListeners()
         syncVolumeSeekBarFromSystem()
+        UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateResponsiveDashboardVisibility()
-
-        if (checkAndHandleAppExpiry(showDialog = true)) {
-            return
-        }
-
         refreshWeather(force = false)
         startGpsSpeedUpdates()
 
@@ -398,7 +347,9 @@ class MainActivity : AppCompatActivity() {
             controlsRow?.visibility = View.GONE
             volumeRow?.visibility = View.GONE
 
+            ensureGridHeaderUpdateBadge()
             updateGridHeaderWeatherText()
+            UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
             rebuildTileGridPages()
             updateRightDashboardClockAndTelemetry()
             return
@@ -449,6 +400,7 @@ class MainActivity : AppCompatActivity() {
             tvCoverFm.textSize = 18f
         }
 
+        UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateRightDashboardClockAndTelemetry()
     }
 
@@ -744,7 +696,10 @@ class MainActivity : AppCompatActivity() {
         tvCoverTrafficValue = findViewById(R.id.tvCoverTrafficValue)
         tvCoverSplitOnline = findViewById(R.id.tvCoverSplitOnline)
         tvUpdateBadge = findViewById(R.id.tvUpdateBadge)
-        tvUpdateBadge?.visibility = View.GONE
+        tvUpdateBadge?.setOnClickListener {
+            val info = UpdateChecker.availableUpdate ?: return@setOnClickListener
+            UpdateChecker.startDownloadAndInstall(this, info)
+        }
 
         coverSplitTrafficBox?.setOnLongClickListener {
             prefs.resetDailyTraffic()
@@ -764,15 +719,13 @@ class MainActivity : AppCompatActivity() {
         tvGridHeaderWeather?.setOnClickListener { showWeatherDialog() }
 
         val togglePlayPause = {
-            if (!checkAndHandleAppExpiry(showDialog = true)) {
-                val c = mediaController
-                if (c != null) {
-                    if (c.isPlaying) {
-                        c.pause()
-                    } else {
-                        c.prepare()
-                        c.play()
-                    }
+            val c = mediaController
+            if (c != null) {
+                if (c.isPlaying) {
+                    c.pause()
+                } else {
+                    c.prepare()
+                    c.play()
                 }
             }
         }
@@ -780,37 +733,19 @@ class MainActivity : AppCompatActivity() {
         btnPlayPause.setOnClickListener { togglePlayPause() }
         btnGridPlayPause?.setOnClickListener { togglePlayPause() }
 
-        btnPrev.setOnClickListener {
-            if (!checkAndHandleAppExpiry(showDialog = true)) {
-                mediaController?.seekToPreviousMediaItem()
-            }
-        }
-        btnGridPrev?.setOnClickListener {
-            if (!checkAndHandleAppExpiry(showDialog = true)) {
-                mediaController?.seekToPreviousMediaItem()
-            }
-        }
+        btnPrev.setOnClickListener { mediaController?.seekToPreviousMediaItem() }
+        btnGridPrev?.setOnClickListener { mediaController?.seekToPreviousMediaItem() }
 
-        btnNext.setOnClickListener {
-            if (!checkAndHandleAppExpiry(showDialog = true)) {
-                mediaController?.seekToNextMediaItem()
-            }
-        }
-        btnGridNext?.setOnClickListener {
-            if (!checkAndHandleAppExpiry(showDialog = true)) {
-                mediaController?.seekToNextMediaItem()
-            }
-        }
+        btnNext.setOnClickListener { mediaController?.seekToNextMediaItem() }
+        btnGridNext?.setOnClickListener { mediaController?.seekToNextMediaItem() }
 
         btnToggleExtra.setOnClickListener {
-            if (checkAndHandleAppExpiry(showDialog = true)) return@setOnClickListener
             prefs.showFavoritesOnly = false
             prefs.showExtraStations = !prefs.showExtraStations
             reloadStationListAndService()
         }
 
         btnFilterFavorites.setOnClickListener {
-            if (checkAndHandleAppExpiry(showDialog = true)) return@setOnClickListener
             if (!prefs.showFavoritesOnly && prefs.favoriteStationIds.isEmpty()) {
                 val msg = tr(
                     "Seçilmişlər siyahısı hələ boşdur — ☆ düyməsinə toxunun",
@@ -825,7 +760,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnAddCurrentFav.setOnClickListener {
-            if (checkAndHandleAppExpiry(showDialog = true)) return@setOnClickListener
             val cur = stations.getOrNull(stationAdapter.activeIndex) ?: return@setOnClickListener
             val added = prefs.toggleFavorite(cur.id)
             refreshGroupButtonsUi()
@@ -837,13 +771,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnEditStations.setOnClickListener {
-            if (checkAndHandleAppExpiry(showDialog = true)) return@setOnClickListener
             startActivity(Intent(this, EditStationsActivity::class.java))
         }
     }
 
     private fun reloadStationListAndService() {
-        if (checkAndHandleAppExpiry(showDialog = true)) return
         stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
         stationAdapter.updateStations(stations)
@@ -901,11 +833,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupStationList() {
         lastGridLayoutStyle = prefs.layoutStyle
-        stations = if (LegacyExpiryGuard.isExpired()) {
-            mutableListOf()
-        } else {
-            StationRepository.loadStations(this)
-        }
+        stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
 
         stationAdapter = StationAdapter(
@@ -927,7 +855,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectStationByIndex(index: Int) {
-        if (checkAndHandleAppExpiry(showDialog = true)) return
         updateUiForStation(index)
         val c = mediaController
         if (c != null) {
@@ -1525,18 +1452,12 @@ class MainActivity : AppCompatActivity() {
             val controller = controllerFuture?.get() ?: return@addListener
             mediaController = controller
 
-            if (checkAndHandleAppExpiry(showDialog = true)) {
-                return@addListener
-            }
-
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (isPlaying && checkAndHandleAppExpiry(showDialog = true)) return
                     updatePlayingState(isPlaying)
                 }
 
                 override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-                    if (checkAndHandleAppExpiry(showDialog = true)) return
                     updateUiForStation(controller.currentMediaItemIndex)
                 }
 
@@ -1559,7 +1480,7 @@ class MainActivity : AppCompatActivity() {
             updateUiForStation(controller.currentMediaItemIndex, instantScroll = true)
             updatePlayingState(controller.isPlaying)
 
-            if (prefs.autoPlayOnStart && !controller.isPlaying && !LegacyExpiryGuard.isExpired()) {
+            if (prefs.autoPlayOnStart && !controller.isPlaying) {
                 controller.prepare()
                 controller.play()
             }
@@ -1575,9 +1496,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "Final yeniləmə (1.6.14): sabitlik düzəlişləri."
-            "en" -> "Final maintenance release (1.6.14): stability improvements."
-            else -> "Финальное обновление (1.6.14): исправления стабильности."
+            "az" -> "RadioAz 2.0.0: yenilənmiş baza versiyası."
+            "en" -> "RadioAz 2.0.0: new major release."
+            else -> "RadioAz 2.0.0: новая базовая версия."
         }
     }
 
@@ -1688,7 +1609,51 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureGridHeaderUpdateBadge(): TextView? {
-        return null
+        if (gridUpdateBadge != null) return gridUpdateBadge
+        val weatherTv = tvGridHeaderWeather ?: return null
+        val parent = weatherTv.parent as? ViewGroup ?: return null
+
+        val d = resources.displayMetrics.density
+        val badge = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (2 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * d
+                setColor(Color.parseColor("#E53935"))
+            }
+            visibility = View.GONE
+            setOnClickListener {
+                val info = UpdateChecker.availableUpdate ?: return@setOnClickListener
+                UpdateChecker.startDownloadAndInstall(this@MainActivity, info)
+            }
+        }
+
+        if (parent is LinearLayout) {
+            if (parent.orientation == LinearLayout.HORIZONTAL) {
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = (8 * d).toInt()
+                }
+                badge.layoutParams = lp
+                parent.addView(badge)
+            } else {
+                val idx = parent.indexOfChild(weatherTv).coerceAtLeast(0)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (4 * d).toInt()
+                }
+                badge.layoutParams = lp
+                parent.addView(badge, idx + 1)
+            }
+            gridUpdateBadge = badge
+        }
+        return gridUpdateBadge
     }
 
     private fun startBlinkAnimation(view: View) {
@@ -1702,7 +1667,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyUpdateBadge(info: ReleaseUpdateInfo) {
-        tvUpdateBadge?.visibility = View.GONE
+        val label = "↑ ${info.versionName}"
+
+        tvUpdateBadge?.let { badge ->
+            badge.text = label
+            badge.visibility = View.VISIBLE
+            startBlinkAnimation(badge)
+        }
+
+        if (prefs.layoutStyle == 1) {
+            ensureGridHeaderUpdateBadge()?.let { gBadge ->
+                gBadge.text = label
+                gBadge.visibility = View.VISIBLE
+                startBlinkAnimation(gBadge)
+            }
+        }
     }
 
     private fun syncVolumeSeekBarFromSystem() {
