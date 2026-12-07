@@ -12,6 +12,7 @@
         android:paddingHorizontal="16dp">
 
         <TextView
+            android:id="@+id/tvSettingsTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_centerInParent="true"
@@ -45,6 +46,7 @@
 
             <!-- ОФОРМЛЕНИЕ -->
             <TextView
+                android:id="@+id/tvSectionAppearance"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -89,6 +91,7 @@
 
             <!-- ТЕМА ЭКРАНА -->
             <TextView
+                android:id="@+id/tvSectionLayoutStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -125,6 +128,7 @@
 
             <!-- ЯЗЫК -->
             <TextView
+                android:id="@+id/tvSectionLanguage"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -169,6 +173,7 @@
 
             <!-- РЕЖИМ УСТРОЙСТВА -->
             <TextView
+                android:id="@+id/tvSectionDevice"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -205,6 +210,7 @@
 
             <!-- ПОГОДА -->
             <TextView
+                android:id="@+id/tvSectionWeather"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -246,6 +252,7 @@
                     android:paddingVertical="6dp">
 
                     <TextView
+                        android:id="@+id/tvWeatherCityLabel"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -266,6 +273,7 @@
 
             <!-- ЗВУК И ГРОМКОСТЬ -->
             <TextView
+                android:id="@+id/tvSectionSound"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -328,6 +336,7 @@
                     android:paddingVertical="6dp">
 
                     <TextView
+                        android:id="@+id/tvSoundHelpLabel"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -347,6 +356,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/tvSoundHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="8dp"
@@ -358,6 +368,7 @@
 
             <!-- МОБИЛЬНЫЙ ИНТЕРНЕТ -->
             <TextView
+                android:id="@+id/tvSectionMobileData"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -394,6 +405,7 @@
 
             <!-- ПЛАВАЮЩАЯ ПАНЕЛЬ ПОВЕРХ WAZE -->
             <TextView
+                android:id="@+id/tvSectionPanel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -421,6 +433,7 @@
                     android:paddingVertical="6dp">
 
                     <TextView
+                        android:id="@+id/tvOverlayPermissionLabel"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -488,6 +501,7 @@
                     android:paddingVertical="6dp">
 
                     <TextView
+                        android:id="@+id/tvPanelHelpLabel"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -507,6 +521,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/tvPanelHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="8dp"
@@ -518,6 +533,7 @@
 
             <!-- АВТОМОБИЛЬ -->
             <TextView
+                android:id="@+id/tvSectionCar"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -558,6 +574,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/tvCarHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="8dp"
@@ -569,6 +586,7 @@
 
             <!-- РЕАКЦИЯ НА НАВИГАТОР / ЗАДНИЙ ХОД -->
             <TextView
+                android:id="@+id/tvSectionNavFocus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -613,6 +631,7 @@
 
             <!-- СЕЙЧАС В ЭФИРЕ -->
             <TextView
+                android:id="@+id/tvSectionNowPlaying"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -666,6 +685,7 @@
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/tvNowMobileLabel"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -685,6 +705,7 @@
 
             <!-- АВТОР -->
             <TextView
+                android:id="@+id/tvSectionAuthor"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -717,6 +738,7 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvAuthorRole"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Разработка"
@@ -756,6 +778,7 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/tvPrivacyManifesto"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
@@ -770,7 +793,7 @@
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="24dp"
                 android:gravity="center"
-                android:text="Версия 1.6.0"
+                android:text="Версия 2.0.0"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
