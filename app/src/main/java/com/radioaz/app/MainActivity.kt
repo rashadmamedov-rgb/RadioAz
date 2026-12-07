@@ -372,7 +372,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding((2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt())
+            setPadding((2 * d).toInt(), (1 * d).toInt(), (2 * d).toInt(), (1 * d).toInt())
         }
 
         val labelTv = TextView(this).apply {
@@ -416,17 +416,21 @@ class MainActivity : AppCompatActivity() {
         return TelemetryColumnUi(col, labelTv, valueTv)
     }
 
-    private fun buildFiveColumnTelemetryCard(compact: Boolean, screenWidthDp: Int): TelemetryCardUi {
+    private fun buildFiveColumnTelemetryCard(
+        compact: Boolean,
+        screenWidthDp: Int,
+        includeSpeedAndCourse: Boolean
+    ): TelemetryCardUi {
         val d = resources.displayMetrics.density
         val veryNarrow = screenWidthDp < 440
         val iconSizeDp = when {
             veryNarrow -> 20
-            compact -> 24
+            compact -> 23
             else -> 32
         }
         val valueSizeSp = when {
-            veryNarrow -> 11f
-            compact -> 13f
+            veryNarrow -> 12f
+            compact -> 13.5f
             else -> 17f
         }
 
@@ -440,9 +444,9 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(
                 (if (compact) 6f else 12f).times(d).toInt(),
-                (if (compact) 5f else 8f).times(d).toInt(),
+                (if (compact) 4f else 8f).times(d).toInt(),
                 (if (compact) 6f else 12f).times(d).toInt(),
-                (if (compact) 5f else 8f).times(d).toInt()
+                (if (compact) 4f else 8f).times(d).toInt()
             )
         }
 
@@ -461,8 +465,13 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        card.addView(speedCol.container)
-        card.addView(courseCol.container)
+        if (includeSpeedAndCourse) {
+            card.addView(speedCol.container)
+            card.addView(courseCol.container)
+        } else {
+            speedCol.container.visibility = View.GONE
+            courseCol.container.visibility = View.GONE
+        }
         card.addView(networkCol.container)
         card.addView(dayCol.container)
         card.addView(monthCol.container)
@@ -482,7 +491,11 @@ class MainActivity : AppCompatActivity() {
         val existing = gridTelemetryCard
         existing?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
 
-        val built = buildFiveColumnTelemetryCard(compact = compact, screenWidthDp = screenW)
+        val built = buildFiveColumnTelemetryCard(
+            compact = compact,
+            screenWidthDp = screenW,
+            includeSpeedAndCourse = !isPhone
+        )
         built.card.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -517,7 +530,11 @@ class MainActivity : AppCompatActivity() {
 
         var cardUi = phoneClassicTelemetryCard
         if (cardUi == null) {
-            cardUi = buildFiveColumnTelemetryCard(compact = true, screenWidthDp = screenW)
+            cardUi = buildFiveColumnTelemetryCard(
+                compact = true,
+                screenWidthDp = screenW,
+                includeSpeedAndCourse = false
+            )
             cardUi.card.id = View.generateViewId()
             phoneClassicTelemetryCard = cardUi
         }
@@ -544,7 +561,7 @@ class MainActivity : AppCompatActivity() {
 
         (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
             hLp.bottomToTop = cardUi.card.id
-            hLp.bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
+            hLp.bottomMargin = ((if (isLand) 3f else 5f) * d).toInt()
             header.layoutParams = hLp
         }
 
@@ -759,30 +776,30 @@ class MainActivity : AppCompatActivity() {
         if (isPhoneProfile) {
             if (isPhoneLandscape) {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = (82 * d).toInt()
-                    height = (82 * d).toInt()
+                    width = (76 * d).toInt()
+                    height = (76 * d).toInt()
                 }
                 tvStationTitle.textSize = 18f
                 tvStationTitle.visibility = View.VISIBLE
                 tvTrackTitle.textSize = 12f
                 tvTrackTitle.visibility = View.VISIBLE
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (82 * d).toInt()
+                    height = (102 * d).toInt()
                 }
-                tvCoverMark.textSize = 26f
+                tvCoverMark.textSize = 24f
                 tvCoverFm.textSize = 11f
             } else {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = (138 * d).toInt()
-                    height = (138 * d).toInt()
+                    width = (124 * d).toInt()
+                    height = (124 * d).toInt()
                 }
                 tvStationTitle.textSize = 22f
                 tvTrackTitle.textSize = 14f
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (108 * d).toInt()
+                    height = (122 * d).toInt()
                 }
-                tvCoverMark.textSize = 42f
-                tvCoverFm.textSize = 15f
+                tvCoverMark.textSize = 38f
+                tvCoverFm.textSize = 14f
             }
             coverBox.requestLayout()
             rvStations.requestLayout()
@@ -1016,6 +1033,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startGpsSpeedUpdates() {
+        if (prefs.deviceProfile == "phone") {
+            updateRightDashboardClockAndTelemetry()
+            return
+        }
         val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fineGranted && !coarseGranted) {
@@ -1235,6 +1256,8 @@ class MainActivity : AppCompatActivity() {
         val lang = prefs.languageCode
         val accent = Color.parseColor("#3B82F6")
         val normalText = ContextCompat.getColor(this, R.color.text_primary)
+        val isCompactPortraitPhone = prefs.deviceProfile == "phone" &&
+            resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
         findViewById<TextView>(R.id.tvStationsSectionTitle)?.text = when (lang) {
             "az" -> "Radiostansiyalar"
@@ -1250,10 +1273,18 @@ class MainActivity : AppCompatActivity() {
         btnToggleExtra.text = extraLabel
         btnToggleExtra.setTextColor(if (prefs.showExtraStations && !prefs.showFavoritesOnly) accent else normalText)
 
-        val favsLabel = when (lang) {
-            "az" -> if (prefs.showFavoritesOnly) "★ Seçilmişlər ✓" else "★ Seçilmişlər"
-            "en" -> if (prefs.showFavoritesOnly) "★ Favorites ✓" else "★ Favorites"
-            else -> if (prefs.showFavoritesOnly) "★ Избранные ✓" else "★ Избранные"
+        val favsLabel = if (isCompactPortraitPhone) {
+            when (lang) {
+                "az" -> if (prefs.showFavoritesOnly) "★ Seçil. ✓" else "★ Seçil."
+                "en" -> if (prefs.showFavoritesOnly) "★ Favs ✓" else "★ Favs"
+                else -> if (prefs.showFavoritesOnly) "★ Избр. ✓" else "★ Избр."
+            }
+        } else {
+            when (lang) {
+                "az" -> if (prefs.showFavoritesOnly) "★ Seçilmişlər ✓" else "★ Seçilmişlər"
+                "en" -> if (prefs.showFavoritesOnly) "★ Favorites ✓" else "★ Favorites"
+                else -> if (prefs.showFavoritesOnly) "★ Избранные ✓" else "★ Избранные"
+            }
         }
         btnFilterFavorites.text = favsLabel
         btnFilterFavorites.setTextColor(if (prefs.showFavoritesOnly) accent else normalText)
@@ -1947,9 +1978,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: plitkalarda əlavə cərgə, telefon klassikasında qat-qat üst-üstə düşmənin aradan qaldırılması."
-            "en" -> "RadioAz 2.0: extra tile grid row, fixed phone classic layout overlap, and clean telemetry."
-            else -> "RadioAz 2.0: дополнительный ряд плиток, исправлено наложение в классическом режиме телефона."
+            "az" -> "RadioAz 2.0: telefon ekranında kanal adlarının tam görünməsi, şəbəkə və trafik kartının təkmilləşdirilməsi."
+            "en" -> "RadioAz 2.0: full station titles on phone carousel, 3-column phone telemetry card, and clean layout."
+            else -> "RadioAz 2.0: полные названия каналов внизу на телефоне, 3-колоночная карточка сети и трафика."
         }
     }
 
