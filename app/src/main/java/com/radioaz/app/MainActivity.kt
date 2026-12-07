@@ -129,6 +129,8 @@ class MainActivity : AppCompatActivity() {
     private var gridPagerAdapter: GridPagesAdapter? = null
     private var lastGridLayoutStyle: Int = -1
     private var lastGridPerPage: Int = 1
+    private var lastGridViewportW: Int = -1
+    private var lastGridViewportH: Int = -1
 
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
@@ -242,7 +244,9 @@ class MainActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         updateResponsiveDashboardVisibility()
         if (prefs.layoutStyle == 1) {
-            rebuildTileGridPages()
+            lastGridViewportW = -1
+            lastGridViewportH = -1
+            rebuildTileGridPages(force = true)
         } else {
             centerStationInCarousel(stationAdapter.activeIndex, instant = true)
         }
@@ -267,7 +271,9 @@ class MainActivity : AppCompatActivity() {
             tvStationCount.text = stations.size.toString()
             stationAdapter.updateStations(stations)
             if (prefs.layoutStyle == 1) {
-                rebuildTileGridPages()
+                lastGridViewportW = -1
+                lastGridViewportH = -1
+                rebuildTileGridPages(force = true)
             }
             val idx = (mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex)
                 .coerceIn(0, stations.lastIndex.coerceAtLeast(0))
@@ -326,8 +332,11 @@ class MainActivity : AppCompatActivity() {
     private fun updateResponsiveDashboardVisibility() {
         val isGridTheme = prefs.layoutStyle == 1
         val screenWidthDp = resources.configuration.screenWidthDp
-        val isCarMode = prefs.deviceProfile != "phone"
+        val isPhoneProfile = prefs.deviceProfile == "phone"
+        val isCarMode = !isPhoneProfile
         val isWideLandscape = isCarMode && rightDashboardBox != null && screenWidthDp >= 720
+        val isPhoneLandscape = isPhoneProfile &&
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         if (isGridTheme) {
             gridThemeContainer?.visibility = View.VISIBLE
@@ -350,7 +359,7 @@ class MainActivity : AppCompatActivity() {
             ensureGridHeaderUpdateBadge()
             updateGridHeaderWeatherText()
             UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
-            rebuildTileGridPages()
+            rebuildTileGridPages(force = false)
             updateRightDashboardClockAndTelemetry()
             return
         }
@@ -372,32 +381,66 @@ class MainActivity : AppCompatActivity() {
         volumeRow?.visibility = View.VISIBLE
 
         rightDashboardBox?.visibility = if (isWideLandscape) View.VISIBLE else View.GONE
-        weatherWidgetBox.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
+        weatherWidgetBox.visibility = if (prefs.weatherEnabled && !isPhoneLandscape) View.VISIBLE else View.GONE
 
-        if (isWideLandscape) {
-            tvWeatherLocationDate.textSize = 26f
-            tvWeatherDetails.textSize = 19f
-            tvWeatherDetails.maxLines = 1
-        } else {
-            tvWeatherLocationDate.textSize = 22f
-            tvWeatherDetails.textSize = 17f
-            tvWeatherDetails.maxLines = 2
-        }
-
-        val showSplitTraffic = (rightDashboardBox != null) && !isWideLandscape
-        coverSplitTrafficBox?.visibility = if (showSplitTraffic) View.VISIBLE else View.GONE
-        tvCoverOnline.visibility = if (showSplitTraffic) View.GONE else View.VISIBLE
         val d = resources.displayMetrics.density
-        if (showSplitTraffic) {
-            coverMarkContainer?.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (76 * d).toInt())
-            tvCoverMark.textSize = 36f
-            tvCoverFm.textSize = 15f
+        if (isPhoneProfile) {
+            if (isPhoneLandscape) {
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (86 * d).toInt()
+                    height = (86 * d).toInt()
+                }
+                tvStationTitle.textSize = 18f
+                tvStationTitle.visibility = View.VISIBLE
+                tvTrackTitle.textSize = 12f
+                tvTrackTitle.visibility = View.VISIBLE
+                rvStations.layoutParams = rvStations.layoutParams.apply {
+                    height = (90 * d).toInt()
+                }
+                tvBottomTelemetry?.visibility = View.GONE
+                tvCoverMark.textSize = 26f
+                tvCoverFm.textSize = 11f
+            } else {
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (156 * d).toInt()
+                    height = (156 * d).toInt()
+                }
+                tvStationTitle.textSize = 24f
+                tvTrackTitle.textSize = 14f
+                rvStations.layoutParams = rvStations.layoutParams.apply {
+                    height = (122 * d).toInt()
+                }
+                tvBottomTelemetry?.visibility = View.VISIBLE
+                tvCoverMark.textSize = 44f
+                tvCoverFm.textSize = 15f
+            }
+            coverBox.requestLayout()
+            rvStations.requestLayout()
         } else {
-            coverMarkContainer?.gravity = Gravity.CENTER
-            coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
-            tvCoverMark.textSize = 52f
-            tvCoverFm.textSize = 18f
+            if (isWideLandscape) {
+                tvWeatherLocationDate.textSize = 26f
+                tvWeatherDetails.textSize = 19f
+                tvWeatherDetails.maxLines = 1
+            } else {
+                tvWeatherLocationDate.textSize = 22f
+                tvWeatherDetails.textSize = 17f
+                tvWeatherDetails.maxLines = 2
+            }
+
+            val showSplitTraffic = (rightDashboardBox != null) && !isWideLandscape
+            coverSplitTrafficBox?.visibility = if (showSplitTraffic) View.VISIBLE else View.GONE
+            tvCoverOnline.visibility = if (showSplitTraffic) View.GONE else View.VISIBLE
+            if (showSplitTraffic) {
+                coverMarkContainer?.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                coverMarkContainer?.setPadding(0, (4 * d).toInt(), 0, (76 * d).toInt())
+                tvCoverMark.textSize = 36f
+                tvCoverFm.textSize = 15f
+            } else {
+                coverMarkContainer?.gravity = Gravity.CENTER
+                coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
+                tvCoverMark.textSize = 52f
+                tvCoverFm.textSize = 18f
+            }
         }
 
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
@@ -681,6 +724,18 @@ class MainActivity : AppCompatActivity() {
         tvGridDailyTraffic = findViewById(R.id.tvGridDailyTraffic)
         tvBottomTelemetry = findViewById(R.id.tvBottomTelemetry)
 
+        vpGridPages?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (prefs.layoutStyle == 1) {
+                val newW = right - left
+                val newH = bottom - top
+                val oldW = oldRight - oldLeft
+                val oldH = oldBottom - oldTop
+                if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
+                    rebuildTileGridPages(force = false)
+                }
+            }
+        }
+
         findViewById<View>(R.id.dashTrafficCard)?.setOnLongClickListener {
             prefs.resetDailyTraffic()
             updateRightDashboardClockAndTelemetry()
@@ -780,7 +835,7 @@ class MainActivity : AppCompatActivity() {
         tvStationCount.text = stations.size.toString()
         stationAdapter.updateStations(stations)
         if (prefs.layoutStyle == 1) {
-            rebuildTileGridPages()
+            rebuildTileGridPages(force = true)
         }
         RadioService.reloadPlaylist(this)
         val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
@@ -866,7 +921,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun rebuildTileGridPages() {
+    private fun rebuildTileGridPages(force: Boolean = false) {
         val vp = vpGridPages ?: return
         if (stations.isEmpty()) return
 
@@ -875,11 +930,21 @@ class MainActivity : AppCompatActivity() {
             val availW = vp.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
             val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (120 * d).toInt())
 
+            if (!force && availW == lastGridViewportW && availH == lastGridViewportH && gridPagerAdapter != null) {
+                return@post
+            }
+            lastGridViewportW = availW
+            lastGridViewportH = availH
+
+            val isPhoneLandscape = prefs.deviceProfile == "phone" &&
+                resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
             val tileW = (108 * d).toInt().coerceAtLeast(1)
-            val tileH = (96 * d).toInt().coerceAtLeast(1)
+            val tileH = (if (isPhoneLandscape) 86 * d else 96 * d).toInt().coerceAtLeast(1)
+            val minRows = if (isPhoneLandscape) 2 else 3
 
             val cols = max(3, availW / tileW)
-            val rows = max(3, availH / tileH)
+            val rows = max(minRows, availH / tileH)
             val perPage = (cols * rows).coerceAtLeast(1)
             lastGridPerPage = perPage
 
@@ -913,9 +978,7 @@ class MainActivity : AppCompatActivity() {
             vp.adapter = gridPagerAdapter
 
             val activePage = (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex)
-            if (vp.currentItem != activePage) {
-                vp.setCurrentItem(activePage, false)
-            }
+            vp.setCurrentItem(activePage, false)
             tvGridPageIndicator?.text = "${activePage + 1} / ${pages.size}"
 
             vp.unregisterOnPageChangeCallback(gridPageCallback)
@@ -1055,11 +1118,13 @@ class MainActivity : AppCompatActivity() {
             tvGridHeaderWeather?.visibility = View.GONE
             return
         }
+        val isPhoneLandscape = prefs.deviceProfile == "phone" &&
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (prefs.layoutStyle == 1) {
             weatherWidgetBox.visibility = View.GONE
             tvGridHeaderWeather?.visibility = View.VISIBLE
         } else {
-            weatherWidgetBox.visibility = View.VISIBLE
+            weatherWidgetBox.visibility = if (isPhoneLandscape) View.GONE else View.VISIBLE
             tvGridHeaderWeather?.visibility = View.GONE
         }
         tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this)
@@ -1496,9 +1561,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0.0: yenilənmiş baza versiyası."
-            "en" -> "RadioAz 2.0.0: new major release."
-            else -> "RadioAz 2.0.0: новая базовая версия."
+            "az" -> "RadioAz 2.0: telefon ekranının çevrilməsi düzəldildi və menyu tam tərcümə olundu."
+            "en" -> "RadioAz 2.0: fixed phone screen rotation in tile grid & classic mode, and completed menu translations."
+            else -> "RadioAz 2.0: исправлен поворот экрана на телефоне в плитках и классике, завершён перевод меню."
         }
     }
 
