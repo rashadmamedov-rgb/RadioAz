@@ -86,6 +86,17 @@ class MainActivity : AppCompatActivity() {
         val monthCol: TelemetryColumnUi
     )
 
+    private data class CompactTripBarUi(
+        val bar: LinearLayout,
+        val titleTv: TextView,
+        val distLabelTv: TextView,
+        val distValueTv: TextView,
+        val timeLabelTv: TextView,
+        val timeValueTv: TextView,
+        val maxLabelTv: TextView,
+        val maxValueTv: TextView
+    )
+
     private data class WideRightTelemetryUi(
         val root: LinearLayout,
         val speedLabelTv: TextView,
@@ -165,6 +176,7 @@ class MainActivity : AppCompatActivity() {
     private var tvCoverTrafficLabel: TextView? = null
     private var tvCoverTrafficValue: TextView? = null
     private var tvCoverSplitOnline: TextView? = null
+    private var tvCoverStreamBitrate: TextView? = null
     private var tvUpdateBadge: TextView? = null
     private var gridUpdateBadge: TextView? = null
     private var tvBottomTelemetry: TextView? = null
@@ -187,6 +199,7 @@ class MainActivity : AppCompatActivity() {
 
     private var gridTelemetryCard: TelemetryCardUi? = null
     private var classicBottomTelemetryCard: TelemetryCardUi? = null
+    private var classicBottomTripBar: CompactTripBarUi? = null
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
     private var isSyncingVolumeFromSystem = false
@@ -356,6 +369,73 @@ class MainActivity : AppCompatActivity() {
         showTrafficResetToast(isMonthly = true)
     }
 
+    private fun ensureCoverStreamBitrateLabel() {
+        if (tvCoverStreamBitrate != null) return
+        val parent = tvCoverOnline.parent as? ViewGroup ?: return
+        val d = resources.displayMetrics.density
+
+        val bitrateTv = TextView(this).apply {
+            textSize = 11f
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+
+        when (parent) {
+            is LinearLayout -> {
+                val idx = parent.indexOfChild(tvCoverOnline).coerceAtLeast(0)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = (1 * d).toInt()
+                }
+                bitrateTv.layoutParams = lp
+                parent.addView(bitrateTv, idx + 1)
+            }
+            is android.widget.FrameLayout -> {
+                val lp = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                ).apply {
+                    bottomMargin = (5 * d).toInt()
+                }
+                bitrateTv.layoutParams = lp
+                (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { onlineLp ->
+                    onlineLp.bottomMargin = (19 * d).toInt()
+                    tvCoverOnline.layoutParams = onlineLp
+                }
+                parent.addView(bitrateTv)
+            }
+            is androidx.constraintlayout.widget.ConstraintLayout -> {
+                bitrateTv.id = View.generateViewId()
+                val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT,
+                    androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    bottomMargin = (5 * d).toInt()
+                }
+                bitrateTv.layoutParams = lp
+                (tvCoverOnline.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { onlineLp ->
+                    onlineLp.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+                    onlineLp.bottomToTop = bitrateTv.id
+                    onlineLp.bottomMargin = (1 * d).toInt()
+                    tvCoverOnline.layoutParams = onlineLp
+                }
+                parent.addView(bitrateTv)
+            }
+        }
+        tvCoverStreamBitrate = bitrateTv
+    }
+
     private fun createTelemetryIconDrawable(type: TelemetryIconType): Drawable {
         val iconColor = Color.parseColor("#60A5FA")
         return object : Drawable() {
@@ -499,8 +579,8 @@ class MainActivity : AppCompatActivity() {
         val iconView = ImageView(this).apply {
             val px = (iconSizeDp * d).toInt()
             layoutParams = LinearLayout.LayoutParams(px, px).apply {
-                topMargin = (if (compact) 2f else 4f).times(d).toInt()
-                bottomMargin = (if (compact) 2f else 4f).times(d).toInt()
+                topMargin = (if (compact) 1.5f else 4f).times(d).toInt()
+                bottomMargin = (if (compact) 1.5f else 4f).times(d).toInt()
             }
             setImageDrawable(createTelemetryIconDrawable(type))
         }
@@ -537,13 +617,13 @@ class MainActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         val veryNarrow = screenWidthDp < 440
         val iconSizeDp = when {
-            veryNarrow -> 19
-            compact -> 23
+            veryNarrow -> 18
+            compact -> 21
             else -> 32
         }
         val valueSizeSp = when {
             veryNarrow -> 11f
-            compact -> 13f
+            compact -> 12.5f
             else -> 17f
         }
 
@@ -557,9 +637,9 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(
                 (if (compact) 5f else 12f).times(d).toInt(),
-                (if (compact) 4f else 8f).times(d).toInt(),
+                (if (compact) 3.5f else 8f).times(d).toInt(),
                 (if (compact) 5f else 12f).times(d).toInt(),
-                (if (compact) 4f else 8f).times(d).toInt()
+                (if (compact) 3.5f else 8f).times(d).toInt()
             )
         }
 
@@ -584,7 +664,7 @@ class MainActivity : AppCompatActivity() {
             compact = compact,
             iconSizeDp = iconSizeDp,
             valueSizeSp = valueSizeSp,
-            weight = 1.02f,
+            weight = 0.96f,
             allowTwoLinesValue = false
         )
         val dayCol = buildTelemetryColumn(
@@ -592,7 +672,7 @@ class MainActivity : AppCompatActivity() {
             compact = compact,
             iconSizeDp = iconSizeDp,
             valueSizeSp = valueSizeSp,
-            weight = 0.96f,
+            weight = 1.0f,
             allowTwoLinesValue = false
         )
         val monthCol = buildTelemetryColumn(
@@ -600,7 +680,7 @@ class MainActivity : AppCompatActivity() {
             compact = compact,
             iconSizeDp = iconSizeDp,
             valueSizeSp = valueSizeSp,
-            weight = 0.96f,
+            weight = 1.0f,
             allowTwoLinesValue = false
         )
 
@@ -625,6 +705,89 @@ class MainActivity : AppCompatActivity() {
         card.addView(monthCol.container)
 
         return TelemetryCardUi(card, speedCol, courseCol, networkCol, dayCol, monthCol)
+    }
+
+    private fun buildCompactTripBar(): CompactTripBarUi {
+        val d = resources.displayMetrics.density
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = 13 * d
+                setColor(Color.parseColor("#2212263A"))
+                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
+            }
+            setPadding((8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
+        }
+
+        val iconView = ImageView(this).apply {
+            val px = (20 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(px, px).apply {
+                marginEnd = (6 * d).toInt()
+            }
+            setImageDrawable(createTelemetryIconDrawable(TelemetryIconType.TRIP))
+        }
+
+        val titleTv = TextView(this).apply {
+            textSize = 10.5f
+            setTextColor(Color.parseColor("#93C5FD"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = (8 * d).toInt()
+            }
+        }
+
+        fun makeItem(weight: Float): Pair<TextView, TextView> {
+            val itemBox = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
+            }
+            val lbl = TextView(this).apply {
+                textSize = 10f
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (3 * d).toInt()
+                }
+            }
+            val valTv = TextView(this).apply {
+                textSize = 11.5f
+                setTextColor(Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = null
+            }
+            itemBox.addView(lbl)
+            itemBox.addView(valTv)
+            bar.addView(itemBox)
+            return lbl to valTv
+        }
+
+        bar.addView(iconView)
+        bar.addView(titleTv)
+        val (distLabelTv, distValueTv) = makeItem(1.05f)
+        val (timeLabelTv, timeValueTv) = makeItem(0.95f)
+        val (maxLabelTv, maxValueTv) = makeItem(1.05f)
+
+        return CompactTripBarUi(
+            bar = bar,
+            titleTv = titleTv,
+            distLabelTv = distLabelTv,
+            distValueTv = distValueTv,
+            timeLabelTv = timeLabelTv,
+            timeValueTv = timeValueTv,
+            maxLabelTv = maxLabelTv,
+            maxValueTv = maxValueTv
+        )
     }
 
     private fun buildWideRightFourRowTelemetryCard(): WideRightTelemetryUi {
@@ -998,6 +1161,7 @@ class MainActivity : AppCompatActivity() {
 
         if (!show) {
             classicBottomTelemetryCard?.card?.visibility = View.GONE
+            classicBottomTripBar?.bar?.visibility = View.GONE
             (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
                 hLp.bottomToTop = R.id.rvStations
                 hLp.bottomMargin = (6 * d).toInt()
@@ -1009,9 +1173,12 @@ class MainActivity : AppCompatActivity() {
         val screenW = resources.configuration.screenWidthDp
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val includeSpeedAndCourse = !isPhone
+        val showTripBar = !isPhone
         val compact = isPhone || screenW < 760
 
         classicBottomTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        classicBottomTripBar?.bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        classicBottomTripBar = null
 
         val built = buildFiveColumnTelemetryCard(
             compact = compact,
@@ -1019,17 +1186,47 @@ class MainActivity : AppCompatActivity() {
             includeSpeedAndCourse = includeSpeedAndCourse
         )
         built.card.id = View.generateViewId()
-        val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
-            0,
-            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-            endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-            bottomToTop = R.id.rvStations
-            bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
+
+        if (showTripBar) {
+            val tripBar = buildCompactTripBar()
+            tripBar.bar.id = View.generateViewId()
+            val tripLp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                0,
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToTop = R.id.rvStations
+                bottomMargin = (3 * d).toInt()
+            }
+            tripBar.bar.layoutParams = tripLp
+            root.addView(tripBar.bar)
+            classicBottomTripBar = tripBar
+
+            val cardLp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                0,
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToTop = tripBar.bar.id
+                bottomMargin = (4 * d).toInt()
+            }
+            built.card.layoutParams = cardLp
+            root.addView(built.card)
+        } else {
+            val lp = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                0,
+                androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                bottomToTop = R.id.rvStations
+                bottomMargin = ((if (isLand) 4f else 6f) * d).toInt()
+            }
+            built.card.layoutParams = lp
+            root.addView(built.card)
         }
-        built.card.layoutParams = lp
-        root.addView(built.card)
         classicBottomTelemetryCard = built
 
         (header.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { hLp ->
@@ -1259,6 +1456,8 @@ class MainActivity : AppCompatActivity() {
         controlsRow?.visibility = View.VISIBLE
         volumeRow?.visibility = View.VISIBLE
 
+        ensureCoverStreamBitrateLabel()
+
         val d = resources.displayMetrics.density
         if (isWideLandscape) {
             rightDashboardBox?.visibility = View.VISIBLE
@@ -1275,6 +1474,7 @@ class MainActivity : AppCompatActivity() {
         weatherWidgetBox.visibility = if (prefs.weatherEnabled && !isPhoneLandscape) View.VISIBLE else View.GONE
 
         if (isPhoneProfile) {
+            tvCoverStreamBitrate?.visibility = View.GONE
             if (isPhoneLandscape) {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
                     width = (76 * d).toInt()
@@ -1308,9 +1508,10 @@ class MainActivity : AppCompatActivity() {
             coverSplitTrafficBox?.visibility = View.GONE
             tvCoverOnline.visibility = View.VISIBLE
             coverMarkContainer?.gravity = Gravity.CENTER
-            coverMarkContainer?.setPadding(0, 0, 0, (18 * d).toInt())
+            coverMarkContainer?.setPadding(0, 0, 0, (24 * d).toInt())
 
             if (isWideLandscape) {
+                tvCoverStreamBitrate?.visibility = View.GONE
                 tvWeatherLocationDate.textSize = 26f
                 tvWeatherDetails.textSize = 19f
                 tvWeatherDetails.maxLines = 1
@@ -1320,22 +1521,35 @@ class MainActivity : AppCompatActivity() {
                 }
                 tvCoverMark.textSize = 52f
                 tvCoverFm.textSize = 18f
-            } else {
-                tvWeatherLocationDate.textSize = 21f
-                tvWeatherDetails.textSize = 16f
-                tvWeatherDetails.maxLines = 2
-                coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = (132 * d).toInt()
+                rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (132 * d).toInt()
                 }
-                tvCoverMark.textSize = 38f
-                tvCoverFm.textSize = 14f
                 (playerContainer?.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { pLp ->
-                    pLp.verticalBias = 0.25f
+                    pLp.verticalBias = 0.45f
+                    playerContainer?.layoutParams = pLp
+                }
+            } else {
+                tvCoverStreamBitrate?.visibility = View.VISIBLE
+                tvWeatherLocationDate.textSize = 20f
+                tvWeatherDetails.textSize = 15f
+                tvWeatherDetails.maxLines = 2
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (126 * d).toInt()
+                    height = (126 * d).toInt()
+                }
+                tvCoverMark.textSize = 35f
+                tvCoverFm.textSize = 13f
+                rvStations.layoutParams = rvStations.layoutParams.apply {
+                    height = (114 * d).toInt()
+                }
+                (playerContainer?.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { pLp ->
+                    pLp.topMargin = (2 * d).toInt()
+                    pLp.verticalBias = 0.08f
                     playerContainer?.layoutParams = pLp
                 }
             }
             coverBox.requestLayout()
+            rvStations.requestLayout()
         }
 
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
@@ -1499,11 +1713,18 @@ class MainActivity : AppCompatActivity() {
                 else -> " • Эконом"
             }
         } else ""
-        val netSubStr = when (lang) {
-            "az" -> "Yayım: $br kbit/s$saveLabel"
-            "en" -> "Stream: $br kbps$saveLabel"
-            else -> "Поток: $br кбит/с$saveLabel"
+        val tileBitrateStr = when (lang) {
+            "az" -> "$br kbit/s$saveLabel"
+            "en" -> "$br kbps$saveLabel"
+            else -> "$br кбит/с$saveLabel"
         }
+        val netSubStr = when (lang) {
+            "az" -> "Yayım: $tileBitrateStr"
+            "en" -> "Stream: $tileBitrateStr"
+            else -> "Поток: $tileBitrateStr"
+        }
+
+        tvCoverStreamBitrate?.text = tileBitrateStr
 
         wideRightTelemetryUi?.let { wUi ->
             wUi.speedLabelTv.text = when (lang) { "az" -> "HIZ"; "en" -> "SPEED"; else -> "СКОРОСТЬ" }
@@ -1540,17 +1761,34 @@ class MainActivity : AppCompatActivity() {
             wUi.tripMaxValueTv.text = tripMaxStr
         }
 
+        classicBottomTripBar?.let { tBar ->
+            tBar.titleTv.text = when (lang) {
+                "az" -> "SƏFƏR (GPS)"
+                "en" -> "TRIP (GPS)"
+                else -> "ПОЕЗДКА (GPS)"
+            }
+            tBar.distLabelTv.text = when (lang) { "az" -> "MƏSAFƏ"; "en" -> "DIST"; else -> "ПУТЬ" }
+            tBar.distValueTv.text = tripDistStr
+
+            tBar.timeLabelTv.text = when (lang) { "az" -> "VAXT"; "en" -> "TIME"; else -> "ВРЕМЯ" }
+            tBar.timeValueTv.text = tripTimeStr
+
+            tBar.maxLabelTv.text = when (lang) { "az" -> "MAKS."; "en" -> "MAX"; else -> "МАКС." }
+            tBar.maxValueTv.text = tripMaxStr
+        }
+
         tvCoverTrafficValue?.text = dayStr
         tvCoverTrafficLabel?.text = when (lang) { "az" -> "Günlük"; "en" -> "Today"; else -> "За день" }
         tvGridDailyTraffic?.text = when (lang) { "az" -> "Günlük: $dayStr"; "en" -> "Today: $dayStr"; else -> "За день: $dayStr" }
         tvGridTelemetry?.text = "$speedStr • $courseStr • $netName • ${br}k"
         tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
 
-        val netShort = "$netName / ${br}k"
+        val isSplitCarMode = prefs.deviceProfile != "phone" && resources.configuration.screenWidthDp < 720
+        val netColumnValue = if (isSplitCarMode) netName else "$netName / ${br}k"
         refreshFiveColumnTelemetryLabels(
             speedStr = speedStr,
             courseStr = courseStr,
-            netCompactStr = netShort,
+            netCompactStr = netColumnValue,
             dayStr = dayStr,
             monthStr = monthStr
         )
@@ -2504,9 +2742,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: hər gedişdə və hər gün sıfırlanan canlı GPS səfər kartı (məsafə, vaxt, maksimal sürət)."
-            "en" -> "RadioAz 2.0: live car trip GPS card (distance, moving time, max speed) resetting per trip and daily."
-            else -> "RadioAz 2.0: карточка поездки по GPS (путь, время, макс. скорость) с обнулением при каждом запуске и смене дня."
+            "az" -> "RadioAz 2.0: split-screen və tam ekranda canlı GPS səfər telemetriyası (məsafə, vaxt, maksimal sürət) və plitə üzərində axın məlumatı."
+            "en" -> "RadioAz 2.0: live car trip GPS telemetry (distance, moving time, max speed) in split-screen and full-screen, plus stream bitrate under ONLINE."
+            else -> "RadioAz 2.0: телеметрия поездки по GPS (путь, время, макс. скорость) в разделённом и полном экранах, а также информация о потоке под ONLINE на плитке."
         }
     }
 
