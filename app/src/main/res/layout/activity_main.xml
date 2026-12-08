@@ -155,6 +155,21 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/btnSlot1" />
 
+    <LinearLayout
+        android:id="@+id/wideTelemetryPanel"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/stationsHeader"
+        app:layout_constraintEnd_toStartOf="@id/btnSlot1"
+        app:layout_constraintStart_toEndOf="@id/weatherWidgetBox"
+        app:layout_constraintTop_toBottomOf="@id/headerBottomBarrier" />
+
     <FrameLayout
         android:id="@+id/coverBox"
         android:layout_width="156dp"
@@ -323,6 +338,7 @@
         app:layout_constraintStart_toStartOf="parent">
 
         <LinearLayout
+            android:id="@+id/stationsHeaderRow1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -380,6 +396,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/stationsHeaderRow2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -401,6 +418,7 @@
                 android:textStyle="bold" />
 
             <View
+                android:id="@+id/stationsHeaderSpacer"
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
