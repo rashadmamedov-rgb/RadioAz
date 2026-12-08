@@ -3188,9 +3188,15 @@ class MainActivity : AppCompatActivity() {
         lastTripTickMs = System.currentTimeMillis()
         clockHandler.post(clockRunnable)
         val sessionToken = SessionToken(this, ComponentName(this, RadioService::class.java))
-        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        controllerFuture?.addListener({
-            val controller = controllerFuture?.get() ?: return@addListener
+        val future = MediaController.Builder(this, sessionToken).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            val controller = try {
+                if (future.isCancelled) return@addListener
+                future.get()
+            } catch (_: Exception) {
+                return@addListener
+            } ?: return@addListener
             mediaController = controller
 
             controller.addListener(object : Player.Listener {
@@ -3232,7 +3238,14 @@ class MainActivity : AppCompatActivity() {
         lastAirTickMs = 0L
         lastTripTickMs = 0L
         clockHandler.removeCallbacks(clockRunnable)
-        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture?.let {
+            try {
+                MediaController.releaseFuture(it)
+            } catch (_: Exception) {
+            }
+        }
+        controllerFuture = null
+        mediaController = null
         super.onStop()
     }
 
