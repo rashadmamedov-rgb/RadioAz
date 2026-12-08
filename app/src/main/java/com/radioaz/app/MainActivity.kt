@@ -1953,6 +1953,7 @@ class MainActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         if (isWideLandscape) {
             widePanel?.visibility = View.VISIBLE
+            tvBottomTelemetry?.visibility = View.GONE
             ensureWideRightTelemetryAttached()
             updateClassicBottomTelemetryCard(show = false, isPhone = false)
         } else {
@@ -1997,7 +1998,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             tvCoverOnline.visibility = View.VISIBLE
             if (isWideLandscape) {
-                tvCoverStreamBitrate?.visibility = View.VISIBLE
+                tvCoverStreamBitrate?.visibility = View.GONE
                 tvWeatherLocationDate.textSize = 21f
                 tvWeatherDetails.textSize = 14.5f
                 tvWeatherDetails.maxLines = 2
@@ -2117,6 +2118,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateRightDashboardClockAndTelemetry() {
         ensureTripDayFresh()
         val lang = prefs.languageCode
+        val isWideCarMode = prefs.deviceProfile != "phone" && resources.configuration.screenWidthDp >= 720
         val speedUnit = when (lang) {
             "az" -> "km/s"
             "en" -> "km/h"
@@ -2190,7 +2192,12 @@ class MainActivity : AppCompatActivity() {
             else -> "Поток: $tileBitrateStr"
         }
 
-        tvCoverStreamBitrate?.text = tileBitrateStr
+        if (isWideCarMode) {
+            tvCoverStreamBitrate?.visibility = View.GONE
+            tvBottomTelemetry?.visibility = View.GONE
+        } else {
+            tvCoverStreamBitrate?.text = tileBitrateStr
+        }
 
         wideRightTelemetryUi?.let { wUi ->
             wUi.speedLabelTv.text = when (lang) { "az" -> "HIZ"; "en" -> "SPEED"; else -> "СКОРОСТЬ" }
@@ -2245,7 +2252,9 @@ class MainActivity : AppCompatActivity() {
 
         tvGridDailyTraffic?.text = when (lang) { "az" -> "Günlük: $dayStr"; "en" -> "Today: $dayStr"; else -> "За день: $dayStr" }
         tvGridTelemetry?.text = "$speedStr • $courseStr • $netName • ${br}k"
-        tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
+        if (!isWideCarMode) {
+            tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
+        }
 
         val isClassicSplitCar = prefs.layoutStyle == 0 &&
             prefs.deviceProfile != "phone" &&
