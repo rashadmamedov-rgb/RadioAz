@@ -2,7 +2,6 @@ package com.radioaz.app
 
 import android.Manifest
 import android.animation.ValueAnimator
-import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -16,7 +15,6 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -208,25 +206,6 @@ class MainActivity : AppCompatActivity() {
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
 
-    private var carAutoLaunchTriggeredThisSession = false
-    private var carAutoLaunchRunnable: Runnable? = null
-
-    private val autoLaunchSp by lazy {
-        getSharedPreferences("radioaz_autolaunch_prefs", Context.MODE_PRIVATE)
-    }
-
-    private var carAutoLaunchEnabled: Boolean
-        get() = autoLaunchSp.getBoolean("car_autolaunch_enabled", false)
-        set(value) = autoLaunchSp.edit().putBoolean("car_autolaunch_enabled", value).apply()
-
-    private var carAutoLaunchPackage: String?
-        get() = autoLaunchSp.getString("car_autolaunch_pkg", null)
-        set(value) = autoLaunchSp.edit().putString("car_autolaunch_pkg", value).apply()
-
-    private var carAutoLaunchDelaySec: Int
-        get() = autoLaunchSp.getInt("car_autolaunch_delay_sec", 3).coerceIn(1, 10)
-        set(value) = autoLaunchSp.edit().putInt("car_autolaunch_delay_sec", value.coerceIn(1, 10)).apply()
-
     private val volumeChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == "android.media.VOLUME_CHANGED_ACTION") {
@@ -389,209 +368,6 @@ class MainActivity : AppCompatActivity() {
         prefs.resetMonthlyTraffic()
         updateRightDashboardClockAndTelemetry()
         showTrafficResetToast(isMonthly = true)
-    }
-
-    private fun scheduleCarAutoLaunchIfNeeded() {
-        if (carAutoLaunchTriggeredThisSession) return
-        if (prefs.deviceProfile == "phone") return
-        if (!carAutoLaunchEnabled) return
-        val pkg = carAutoLaunchPackage ?: return
-        if (pkg == packageName) return
-
-        carAutoLaunchTriggeredThisSession = true
-        val delayMs = carAutoLaunchDelaySec * 1000L
-        carAutoLaunchRunnable?.let { clockHandler.removeCallbacks(it) }
-
-        val runnable = Runnable {
-            launchTargetAppInAdjacentSplit(pkg)
-        }
-        carAutoLaunchRunnable = runnable
-        clockHandler.postDelayed(runnable, delayMs)
-    }
-
-    private fun launchTargetAppInAdjacentSplit(pkg: String) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
-        if (launchIntent == null) {
-            Toast.makeText(
-                this,
-                tr("Avto-başlatma tətbiqi tapılmadı", "Программа автозапуска не найдена", "Auto-launch app not found"),
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        launchIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
-                Intent.FLAG_ACTIVITY_MULTIPLE_TASK
-        )
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                val dm = resources.displayMetrics
-                val rightHalfBounds = Rect(dm.widthPixels / 2, 0, dm.widthPixels, dm.heightPixels)
-                val options = ActivityOptions.makeBasic().setLaunchBounds(rightHalfBounds)
-                startActivity(launchIntent, options.toBundle())
-            } else {
-                startActivity(launchIntent)
-            }
-        } catch (_: Exception) {
-            try {
-                val fallback = packageManager.getLaunchIntentForPackage(pkg)?.apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
-                }
-                if (fallback != null) {
-                    startActivity(fallback)
-                }
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    private fun showCarAutoLaunchConfigDialog() {
-        val currentPkg = carAutoLaunchPackage
-        val appName = if (currentPkg.isNullOrEmpty()) {
-            tr("Seçilməyib", "Не выбрана", "Not selected")
-        } else {
-            try {
-                packageManager.getApplicationLabel(packageManager.getApplicationInfo(currentPkg, 0)).toString()
-            } catch (_: Exception) {
-                currentPkg
-            }
-        }
-
-        val statusStr = if (carAutoLaunchEnabled) {
-            tr("Aktivdir", "Включён", "Enabled")
-        } else {
-            tr("Sönülüdür", "Выключен", "Disabled")
-        }
-
-        val title = tr(
-            "Avtomatik Split-Screen başlatma",
-            "Автозапуск в Split-Screen (Авто)",
-            "Auto-launch in Split-Screen (Car)"
-        )
-        val items = arrayOf(
-            tr(
-                "Status: $statusStr (dəyişdir)",
-                "Статус: $statusStr (переключить)",
-                "Status: $statusStr (toggle)"
-            ),
-            tr(
-                "Proqram: $appName",
-                "Программа: $appName",
-                "App: $appName"
-            ),
-            tr(
-                "Gecikmə: ${carAutoLaunchDelaySec} san.",
-                "Задержка после старта: ${carAutoLaunchDelaySec} сек.",
-                "Delay after start: ${carAutoLaunchDelaySec} sec"
-            ),
-            tr(
-                "İndi yoxla",
-                "Проверить запуск сейчас",
-                "Test launch now"
-            )
-        )
-
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> {
-                        if (!carAutoLaunchEnabled && carAutoLaunchPackage.isNullOrEmpty()) {
-                            showCarAutoLaunchAppPickerDialog()
-                        } else {
-                            carAutoLaunchEnabled = !carAutoLaunchEnabled
-                            val msg = if (carAutoLaunchEnabled) {
-                                tr("Avto-başlatma aktiv edildi", "Автозапуск включён", "Auto-launch enabled")
-                            } else {
-                                tr("Avto-başlatma söndürüldü", "Автозапуск выключен", "Auto-launch disabled")
-                            }
-                            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    1 -> showCarAutoLaunchAppPickerDialog()
-                    2 -> showCarAutoLaunchDelayDialog()
-                    3 -> {
-                        val pkg = carAutoLaunchPackage
-                        if (pkg.isNullOrEmpty()) {
-                            showCarAutoLaunchAppPickerDialog()
-                        } else {
-                            launchTargetAppInAdjacentSplit(pkg)
-                        }
-                    }
-                }
-            }
-            .setPositiveButton(tr("Bağla", "Закрыть", "Close"), null)
-            .show()
-    }
-
-    private fun showCarAutoLaunchDelayDialog() {
-        val delays = arrayOf(2, 3, 4, 5)
-        val labels = delays.map { sec ->
-            tr("$sec saniyə", "$sec сек.", "$sec sec")
-        }.toTypedArray()
-        val curIdx = delays.indexOf(carAutoLaunchDelaySec).coerceAtLeast(1)
-
-        AlertDialog.Builder(this)
-            .setTitle(tr("Başlatma gecikməsi", "Задержка после запуска радио", "Launch delay"))
-            .setSingleChoiceItems(labels, curIdx) { dlg, which ->
-                carAutoLaunchDelaySec = delays[which]
-                dlg.dismiss()
-                showCarAutoLaunchConfigDialog()
-            }
-            .show()
-    }
-
-    private fun showCarAutoLaunchAppPickerDialog() {
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-        val rawApps = packageManager.queryIntentActivities(mainIntent, 0)
-            .filter { it.activityInfo.packageName != packageName }
-            .sortedWith(
-                compareByDescending<android.content.pm.ResolveInfo> {
-                    it.activityInfo.packageName.contains("waze", ignoreCase = true)
-                }.thenBy {
-                    it.loadLabel(packageManager).toString().lowercase()
-                }
-            )
-
-        val labels = rawApps.map { info ->
-            val lbl = info.loadLabel(packageManager).toString()
-            if (info.activityInfo.packageName.contains("waze", ignoreCase = true)) {
-                "★ $lbl"
-            } else {
-                lbl
-            }
-        }.toMutableList()
-
-        val disableLabel = tr("Söndür / Təmizlə", "Выключить / Очистить", "Disable / Clear")
-        labels.add(0, disableLabel)
-
-        AlertDialog.Builder(this)
-            .setTitle(tr("Avto-başlatma üçün proqram", "Выберите программу (Waze и др.)", "Select auto-launch app"))
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which == 0) {
-                    carAutoLaunchPackage = null
-                    carAutoLaunchEnabled = false
-                } else {
-                    val chosen = rawApps[which - 1].activityInfo.packageName
-                    carAutoLaunchPackage = chosen
-                    carAutoLaunchEnabled = true
-                    Toast.makeText(
-                        this,
-                        tr(
-                            "Seçildi (${carAutoLaunchDelaySec} san. gecikmə ilə)",
-                            "Сохранено (запуск через ${carAutoLaunchDelaySec} сек.)",
-                            "Saved (launches after ${carAutoLaunchDelaySec}s)"
-                        ),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-            .show()
     }
 
     private fun ensureCoverStreamBitrateLabel() {
@@ -2602,14 +2378,6 @@ class MainActivity : AppCompatActivity() {
         btnSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        btnSettings.setOnLongClickListener {
-            if (prefs.deviceProfile != "phone") {
-                showCarAutoLaunchConfigDialog()
-                true
-            } else {
-                false
-            }
-        }
     }
 
     private fun setupShortcuts() {
@@ -2650,14 +2418,6 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
             showAppPickerDialog(slot)
-            return
-        }
-
-        val isCarSplitOrLandscape = prefs.deviceProfile != "phone" &&
-            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-        if (isCarSplitOrLandscape) {
-            startActivity(intent)
             return
         }
 
@@ -2976,15 +2736,12 @@ class MainActivity : AppCompatActivity() {
                 controller.prepare()
                 controller.play()
             }
-
-            scheduleCarAutoLaunchIfNeeded()
         }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStop() {
         lastAirTickMs = 0L
         lastTripTickMs = 0L
-        carAutoLaunchRunnable?.let { clockHandler.removeCallbacks(it) }
         clockHandler.removeCallbacks(clockRunnable)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onStop()
