@@ -29,6 +29,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -38,6 +39,7 @@ import android.view.ViewGroup
 import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -51,6 +53,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -390,7 +393,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun findDownloadedApkFile(info: ReleaseUpdateInfo): File? {
         val candidates = mutableListOf<File>()
-        getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.let { dir ->
+        getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { dir ->
             dir.listFiles()?.filter { it.name.endsWith(".apk", ignoreCase = true) }?.let { candidates.addAll(it) }
         }
         cacheDir.listFiles()?.filter { it.name.endsWith(".apk", ignoreCase = true) }?.let { candidates.addAll(it) }
@@ -493,16 +496,16 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
 
-        if (parent is android.widget.FrameLayout) {
-            val lp = android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+        if (parent is FrameLayout) {
+            val lp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
                 bottomMargin = (3 * d).toInt()
             }
             bitrateTv.layoutParams = lp
-            (tvCoverOnline.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { onlineLp ->
+            (tvCoverOnline.layoutParams as? FrameLayout.LayoutParams)?.let { onlineLp ->
                 onlineLp.bottomMargin = (17 * d).toInt()
                 tvCoverOnline.layoutParams = onlineLp
             }
@@ -1229,7 +1232,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureWideRightTelemetryAttached() {
-        val dashBox = wideTelemetryPanel ?: return
+        val dashBox = wideTelemetryPanel ?: findViewById(R.id.wideTelemetryPanel) ?: return
+        wideTelemetryPanel = dashBox
         if (wideRightTelemetryUi != null && wideRightTelemetryUi?.root?.parent === dashBox) return
         dashBox.removeAllViews()
         val ui = buildWideRightFourRowTelemetryCard()
@@ -2353,17 +2357,22 @@ class MainActivity : AppCompatActivity() {
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
-        val r1 = stationsHeaderRow1
-        val r2 = stationsHeaderRow2
+        val r1 = stationsHeaderRow1 ?: findViewById(R.id.stationsHeaderRow1)
+        val r2 = stationsHeaderRow2 ?: findViewById(R.id.stationsHeaderRow2)
+        val sp = stationsHeaderSpacer ?: findViewById<View>(R.id.stationsHeaderSpacer)
+        stationsHeaderRow1 = r1
+        stationsHeaderRow2 = r2
+        stationsHeaderSpacer = sp
+
         if (r1 != null && r2 != null) {
             if (!isPhone) {
                 if (btnAddCurrentFav.parent !== r1) {
                     (btnAddCurrentFav.parent as? ViewGroup)?.removeView(btnAddCurrentFav)
                     r1.addView(btnAddCurrentFav)
                 }
-                if (stationsHeaderSpacer?.parent !== r1) {
-                    (stationsHeaderSpacer?.parent as? ViewGroup)?.removeView(stationsHeaderSpacer)
-                    stationsHeaderSpacer?.let { r1.addView(it) }
+                if (sp != null && sp.parent !== r1) {
+                    (sp.parent as? ViewGroup)?.removeView(sp)
+                    r1.addView(sp)
                 }
                 if (btnEditStations.parent !== r1) {
                     (btnEditStations.parent as? ViewGroup)?.removeView(btnEditStations)
@@ -2375,9 +2384,9 @@ class MainActivity : AppCompatActivity() {
                     (btnAddCurrentFav.parent as? ViewGroup)?.removeView(btnAddCurrentFav)
                     r2.addView(btnAddCurrentFav)
                 }
-                if (stationsHeaderSpacer?.parent !== r2) {
-                    (stationsHeaderSpacer?.parent as? ViewGroup)?.removeView(stationsHeaderSpacer)
-                    stationsHeaderSpacer?.let { r2.addView(it) }
+                if (sp != null && sp.parent !== r2) {
+                    (sp.parent as? ViewGroup)?.removeView(sp)
+                    r2.addView(sp)
                 }
                 if (btnEditStations.parent !== r2) {
                     (btnEditStations.parent as? ViewGroup)?.removeView(btnEditStations)
@@ -3084,7 +3093,7 @@ class MainActivity : AppCompatActivity() {
                     updatePlayingState(isPlaying)
                 }
 
-                override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     updateUiForStation(controller.currentMediaItemIndex)
                 }
 
