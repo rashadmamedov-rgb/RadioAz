@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -294,6 +295,25 @@ object UpdateChecker {
         }.start()
     }
 
+    private fun grantUriPermissionToInstallers(activity: Activity, uri: Uri, intent: Intent) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val targets = mutableSetOf(
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller"
+        )
+        try {
+            val resolved = activity.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolved.forEach { targets.add(it.activityInfo.packageName) }
+        } catch (_: Exception) {
+        }
+        for (pkg in targets) {
+            try {
+                activity.grantUriPermission(pkg, uri, flags)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun installApkFile(activity: Activity, apkFile: File) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
@@ -310,19 +330,63 @@ object UpdateChecker {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${activity.packageName}")
-                )
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 activity.startActivity(permIntent)
                 return
             }
 
             val authority = "${activity.packageName}.fileprovider"
             val apkUri: Uri = FileProvider.getUriForFile(activity, authority, apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
+
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            activity.startActivity(intent)
+            grantUriPermissionToInstallers(activity, apkUri, viewIntent)
+
+            try {
+                activity.startActivity(viewIntent)
+                return
+            } catch (_: Exception) {
+            }
+
+            val activityViewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            grantUriPermissionToInstallers(activity, apkUri, activityViewIntent)
+
+            try {
+                activity.startActivity(activityViewIntent)
+                return
+            } catch (_: Exception) {
+            }
+
+            @Suppress("DEPRECATION")
+            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                data = apkUri
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            grantUriPermissionToInstallers(activity, apkUri, installIntent)
+
+            try {
+                activity.startActivity(installIntent)
+                return
+            } catch (_: Exception) {
+            }
+
+            Toast.makeText(
+                activity,
+                "${tr(activity, "Quraşdırıcı açıla bilmədi", "Не удалось запустить установщик APK", "Failed to launch APK installer")}: ${apkFile.absolutePath}",
+                Toast.LENGTH_LONG
+            ).show()
         } catch (_: Exception) {
             Toast.makeText(
                 activity,
