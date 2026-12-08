@@ -1232,7 +1232,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureWideRightTelemetryAttached() {
-        val dashBox = wideTelemetryPanel ?: findViewById(R.id.wideTelemetryPanel) ?: return
+        val dashBox = findViewById<LinearLayout>(R.id.wideTelemetryPanel) ?: return
         wideTelemetryPanel = dashBox
         if (wideRightTelemetryUi != null && wideRightTelemetryUi?.root?.parent === dashBox) return
         dashBox.removeAllViews()
@@ -1797,11 +1797,14 @@ class MainActivity : AppCompatActivity() {
         val isPhoneLandscape = isPhoneProfile &&
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+        val widePanel = wideTelemetryPanel ?: findViewById<LinearLayout>(R.id.wideTelemetryPanel)
+        wideTelemetryPanel = widePanel
+
         if (isGridTheme) {
             gridThemeContainer?.visibility = View.VISIBLE
             tvGridHeaderWeather?.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
             weatherWidgetBox.visibility = View.GONE
-            wideTelemetryPanel?.visibility = View.GONE
+            widePanel?.visibility = View.GONE
             stationsHeader?.visibility = View.GONE
             rvStations.visibility = View.GONE
             btnSlot1.visibility = View.GONE
@@ -1847,11 +1850,11 @@ class MainActivity : AppCompatActivity() {
 
         val d = resources.displayMetrics.density
         if (isWideLandscape) {
-            wideTelemetryPanel?.visibility = View.VISIBLE
+            widePanel?.visibility = View.VISIBLE
             ensureWideRightTelemetryAttached()
             updateClassicBottomTelemetryCard(show = false, isPhone = false)
         } else {
-            wideTelemetryPanel?.visibility = View.GONE
+            widePanel?.visibility = View.GONE
             updateClassicBottomTelemetryCard(
                 show = isPhoneProfile || isCompactSplitCar,
                 isPhone = isPhoneProfile
@@ -2357,42 +2360,42 @@ class MainActivity : AppCompatActivity() {
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
-        val r1 = stationsHeaderRow1 ?: findViewById(R.id.stationsHeaderRow1)
-        val r2 = stationsHeaderRow2 ?: findViewById(R.id.stationsHeaderRow2)
-        val sp = stationsHeaderSpacer ?: findViewById<View>(R.id.stationsHeaderSpacer)
-        stationsHeaderRow1 = r1
-        stationsHeaderRow2 = r2
-        stationsHeaderSpacer = sp
+        val row1 = findViewById<LinearLayout>(R.id.stationsHeaderRow1)
+        val row2 = findViewById<LinearLayout>(R.id.stationsHeaderRow2)
+        val spacer = findViewById<View>(R.id.stationsHeaderSpacer)
+        stationsHeaderRow1 = row1
+        stationsHeaderRow2 = row2
+        stationsHeaderSpacer = spacer
 
-        if (r1 != null && r2 != null) {
+        if (row1 != null && row2 != null) {
             if (!isPhone) {
-                if (btnAddCurrentFav.parent !== r1) {
+                if (btnAddCurrentFav.parent !== row1) {
                     (btnAddCurrentFav.parent as? ViewGroup)?.removeView(btnAddCurrentFav)
-                    r1.addView(btnAddCurrentFav)
+                    row1.addView(btnAddCurrentFav)
                 }
-                if (sp != null && sp.parent !== r1) {
-                    (sp.parent as? ViewGroup)?.removeView(sp)
-                    r1.addView(sp)
+                if (spacer != null && spacer.parent !== row1) {
+                    (spacer.parent as? ViewGroup)?.removeView(spacer)
+                    row1.addView(spacer)
                 }
-                if (btnEditStations.parent !== r1) {
+                if (btnEditStations.parent !== row1) {
                     (btnEditStations.parent as? ViewGroup)?.removeView(btnEditStations)
-                    r1.addView(btnEditStations)
+                    row1.addView(btnEditStations)
                 }
-                r2.visibility = View.GONE
+                row2.visibility = View.GONE
             } else {
-                if (btnAddCurrentFav.parent !== r2) {
+                if (btnAddCurrentFav.parent !== row2) {
                     (btnAddCurrentFav.parent as? ViewGroup)?.removeView(btnAddCurrentFav)
-                    r2.addView(btnAddCurrentFav)
+                    row2.addView(btnAddCurrentFav)
                 }
-                if (sp != null && sp.parent !== r2) {
-                    (sp.parent as? ViewGroup)?.removeView(sp)
-                    r2.addView(sp)
+                if (spacer != null && spacer.parent !== row2) {
+                    (spacer.parent as? ViewGroup)?.removeView(spacer)
+                    row2.addView(spacer)
                 }
-                if (btnEditStations.parent !== r2) {
+                if (btnEditStations.parent !== row2) {
                     (btnEditStations.parent as? ViewGroup)?.removeView(btnEditStations)
-                    r2.addView(btnEditStations)
+                    row2.addView(btnEditStations)
                 }
-                r2.visibility = View.VISIBLE
+                row2.visibility = View.VISIBLE
             }
         }
 
