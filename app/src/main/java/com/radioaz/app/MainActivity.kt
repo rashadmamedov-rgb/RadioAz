@@ -4,6 +4,7 @@ import android.Manifest
 import android.animation.ValueAnimator
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -33,6 +34,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -254,6 +256,29 @@ class MainActivity : AppCompatActivity() {
             updateGridHeaderWeatherText()
             updateRightDashboardClockAndTelemetry()
             clockHandler.postDelayed(this, 1_000L)
+        }
+    }
+
+    private fun showFatalErrorDialog(title: String, throwable: Throwable) {
+        val stack = Log.getStackTraceString(throwable)
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("RadioAz Crash", stack))
+        } catch (_: Exception) {
+        }
+        try {
+            AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(stack.take(2800))
+                .setPositiveButton("Скопировать") { _, _ ->
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("RadioAz Crash", stack))
+                    } catch (_: Exception) {
+                    }
+                }
+                .show()
+        } catch (_: Exception) {
         }
     }
 
@@ -1283,14 +1308,22 @@ class MainActivity : AppCompatActivity() {
         val header = stationsHeader ?: return
         val d = resources.displayMetrics.density
 
+        classicBottomTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        classicBottomTelemetryCard = null
+        classicBottomTripBar?.bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        classicBottomTripBar = null
+
         if (!show) {
-            classicBottomTelemetryCard?.card?.visibility = View.GONE
-            classicBottomTripBar?.bar?.visibility = View.GONE
             (header.layoutParams as? ConstraintLayout.LayoutParams)?.let { hLp ->
                 hLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 hLp.bottomToTop = R.id.rvStations
                 hLp.bottomMargin = (6 * d).toInt()
                 header.layoutParams = hLp
+            }
+            (volumeRow?.layoutParams as? ConstraintLayout.LayoutParams)?.let { vLp ->
+                vLp.bottomToTop = R.id.stationsHeader
+                vLp.bottomMargin = (8 * d).toInt()
+                volumeRow?.layoutParams = vLp
             }
             return
         }
@@ -1300,10 +1333,6 @@ class MainActivity : AppCompatActivity() {
         val includeSpeedAndCourse = !isPhone
         val showTripBar = !isPhone
         val compact = isPhone || screenW < 760
-
-        classicBottomTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        classicBottomTripBar?.bar?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        classicBottomTripBar = null
 
         val built = buildFiveColumnTelemetryCard(
             compact = compact,
@@ -1454,26 +1483,53 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        prefs = Prefs(this)
-        prefs.ensureDefaultAzerbaijaniOnce()
-        prefs.applyLanguage()
-        prefs.applyTheme()
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
+            val stack = Log.getStackTraceString(throwable)
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("RadioAz Crash", stack))
+            } catch (_: Exception) {
+            }
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+
+        try {
+            prefs = Prefs(this)
+            prefs.ensureDefaultAzerbaijaniOnce()
+            prefs.applyLanguage()
+            prefs.applyTheme()
+        } catch (e: Throwable) {
+            super.onCreate(savedInstanceState)
+            showFatalErrorDialog("Ошибка инициализации Prefs", e)
+            return
+        }
+
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
 
-        resetTripSessionCounters()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            setContentView(R.layout.activity_main)
+        } catch (e: Throwable) {
+            showFatalErrorDialog("Ошибка разметки activity_main.xml", e)
+            return
+        }
 
-        bindViews()
-        setupStationList()
-        setupVolumeControl()
-        setupShortcuts()
-        setupTopBar()
-        updateResponsiveDashboardVisibility()
-        refreshWeather(force = false)
-        maybeShowWhatsNewOrFirstLaunch()
-        UpdateChecker.checkForUpdates(this, silentIfUpToDate = true) { info ->
-            applyUpdateBadge(info)
+        try {
+            resetTripSessionCounters()
+            audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+            bindViews()
+            setupStationList()
+            setupVolumeControl()
+            setupShortcuts()
+            setupTopBar()
+            updateResponsiveDashboardVisibility()
+            refreshWeather(force = false)
+            maybeShowWhatsNewOrFirstLaunch()
+            UpdateChecker.checkForUpdates(this, silentIfUpToDate = true) { info ->
+                applyUpdateBadge(info)
+            }
+        } catch (e: Throwable) {
+            showFatalErrorDialog("Ошибка запуска MainActivity", e)
         }
     }
 
