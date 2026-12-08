@@ -3,6 +3,7 @@ package com.radioaz.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.ProgressDialog
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -36,6 +37,14 @@ object UpdateChecker {
     var availableUpdate: ReleaseUpdateInfo? = null
         private set
 
+    fun clearStaleUpdateIfInstalled(activity: Activity) {
+        val curInfo = availableUpdate ?: return
+        val currentVer = getCurrentVersionName(activity)
+        if (compareVersions(curInfo.versionName, currentVer) <= 0) {
+            availableUpdate = null
+        }
+    }
+
     private fun tr(activity: Activity, az: String, ru: String, en: String): String {
         val lang = try {
             Prefs(activity).languageCode
@@ -65,12 +74,14 @@ object UpdateChecker {
         silentIfUpToDate: Boolean = true,
         onUpdateAvailable: ((ReleaseUpdateInfo) -> Unit)? = null
     ) {
+        clearStaleUpdateIfInstalled(activity)
         val mainHandler = Handler(Looper.getMainLooper())
         Thread {
             try {
                 val url = "$RELEASES_LIST_API?per_page=20&ts=${System.currentTimeMillis()}"
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    instanceFollowRedirects = true
                     useCaches = false
                     connectTimeout = 8000
                     readTimeout = 8000
@@ -138,7 +149,7 @@ object UpdateChecker {
                     }
                 }
 
-                if (bestUpdate != null) {
+                if (bestUpdate != null && compareVersions(bestUpdate.versionName, currentVer) > 0) {
                     val info = bestUpdate
                     availableUpdate = info
                     mainHandler.post {
@@ -187,6 +198,10 @@ object UpdateChecker {
     fun showUpdateDialog(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
         val currentVer = getCurrentVersionName(activity)
+        if (compareVersions(info.versionName, currentVer) <= 0) {
+            availableUpdate = null
+            return
+        }
         val availLabel = tr(activity, "Yeni versiya", "Доступна версия", "Available version")
         val curLabel = tr(activity, "Cari versiya", "Текущая версия", "Current version")
         val whatsNewLabel = tr(activity, "Yeniliklər", "Что нового", "What's new")
@@ -209,6 +224,12 @@ object UpdateChecker {
 
     fun startDownloadAndInstall(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
+        val currentVer = getCurrentVersionName(activity)
+        if (compareVersions(info.versionName, currentVer) <= 0) {
+            availableUpdate = null
+            return
+        }
+
         val mainHandler = Handler(Looper.getMainLooper())
         @Suppress("DEPRECATION")
         val progressDialog = ProgressDialog(activity).apply {
@@ -242,6 +263,11 @@ object UpdateChecker {
                     setRequestProperty("User-Agent", "RadioAz-Updater-V2")
                 }
 
+                if (conn.responseCode !in 200..299) {
+                    conn.disconnect()
+                    throw IllegalStateException("HTTP ${conn.responseCode}")
+                }
+
                 val totalBytes = conn.contentLength.toLong()
                 var downloadedBytes = 0L
 
@@ -263,6 +289,15 @@ object UpdateChecker {
                                         )
                                     }
                                 }
+                            } else {
+                                val mb = downloadedBytes / (1024.0 * 1024.0)
+                                mainHandler.post {
+                                    if (!activity.isFinishing && progressDialog.isShowing) {
+                                        progressDialog.setMessage(
+                                            "${tr(activity, "Yükləndi", "Загружено", "Downloaded")}: ${String.format("%.1f MB", mb)}"
+                                        )
+                                    }
+                                }
                             }
                         }
                         output.flush()
@@ -270,11 +305,17 @@ object UpdateChecker {
                 }
                 conn.disconnect()
 
+                if (!outFile.exists() || outFile.length() < 100_000L) {
+                    outFile.delete()
+                    throw IllegalStateException("Invalid APK size")
+                }
+
                 mainHandler.post {
                     if (progressDialog.isShowing) {
                         progressDialog.dismiss()
                     }
                     if (!activity.isFinishing) {
+                        availableUpdate = null
                         installApkFile(activity, outFile)
                     }
                 }
@@ -343,6 +384,7 @@ object UpdateChecker {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
             }
             grantUriPermissionToInstallers(activity, apkUri, viewIntent)
 
@@ -356,6 +398,7 @@ object UpdateChecker {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
             }
             grantUriPermissionToInstallers(activity, apkUri, activityViewIntent)
 
@@ -373,6 +416,7 @@ object UpdateChecker {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
             }
             grantUriPermissionToInstallers(activity, apkUri, installIntent)
 
