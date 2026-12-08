@@ -66,7 +66,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // Device profile radio buttons
         setTextIfPresent("rbProfilePhone", tr("Telefon", "Телефон", "Phone"))
-        setTextIfPresent("rbProfileCar", tr("Avtomobil", "Автомобиль", "Car"))
+        setTextIfPresent("rbProfileCar", tr("Avtomobil / Planşet", "Автомобиль / Планшет", "Car / Tablet"))
 
         // Weather
         setTextIfPresent("swWeatherEnabled", tr("RadioAz və paneldə havanı göstər", "Показывать погоду в RadioAz и панели", "Show weather in RadioAz and panel"))
@@ -245,7 +245,7 @@ class SettingsActivity : AppCompatActivity() {
             val msg = if (prefs.deviceProfile == "phone") {
                 tr("Rejim: Telefon", "Режим: Телефон", "Mode: Phone")
             } else {
-                tr("Rejim: Avtomobil", "Режим: Автомобиль", "Mode: Car")
+                tr("Rejim: Avtomobil / Planşet", "Режим: Автомобиль / Планшет", "Mode: Car / Tablet")
             }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
