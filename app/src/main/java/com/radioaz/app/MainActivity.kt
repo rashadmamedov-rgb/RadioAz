@@ -3339,9 +3339,9 @@ class MainActivity : AppCompatActivity() {
             else -> "Телефон"
         }
         val carLabel = when (lang) {
-            "az" -> "Avtomobil"
-            "en" -> "Car"
-            else -> "Автомобиль"
+            "az" -> "Avtomobil / Planşet"
+            "en" -> "Car / Tablet"
+            else -> "Автомобиль / Планшет"
         }
 
         val items = arrayOf(phoneLabel, carLabel)
