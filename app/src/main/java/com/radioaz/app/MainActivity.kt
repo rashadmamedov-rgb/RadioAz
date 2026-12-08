@@ -1232,7 +1232,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureWideRightTelemetryAttached() {
-        val dashBox = findViewById<LinearLayout>(R.id.wideTelemetryPanel) ?: return
+        val dashBox = wideTelemetryPanel ?: findViewById<LinearLayout>(R.id.wideTelemetryPanel) ?: return
+        wideTelemetryPanel = dashBox
         if (wideRightTelemetryUi != null && wideRightTelemetryUi?.root?.parent === dashBox) return
         dashBox.removeAllViews()
         val ui = buildWideRightFourRowTelemetryCard()
@@ -1797,7 +1798,8 @@ class MainActivity : AppCompatActivity() {
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         val widePanel = wideTelemetryPanel ?: findViewById<LinearLayout>(R.id.wideTelemetryPanel)
-        
+        wideTelemetryPanel = widePanel
+
         if (isGridTheme) {
             gridThemeContainer?.visibility = View.VISIBLE
             tvGridHeaderWeather?.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
@@ -2236,8 +2238,11 @@ class MainActivity : AppCompatActivity() {
         tvWeatherLocationDate = findViewById(R.id.tvWeatherLocationDate)
         tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
 
-        
+        wideTelemetryPanel = findViewById(R.id.wideTelemetryPanel)
         stationsHeader = findViewById(R.id.stationsHeader)
+        stationsHeaderRow1 = findViewById(R.id.stationsHeaderRow1)
+        stationsHeaderRow2 = findViewById(R.id.stationsHeaderRow2)
+        stationsHeaderSpacer = findViewById(R.id.stationsHeaderSpacer)
         controlsRow = findViewById(R.id.controlsRow)
         volumeRow = findViewById(R.id.volumeRow)
 
@@ -2355,10 +2360,13 @@ class MainActivity : AppCompatActivity() {
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
-        val row1 = findViewById<LinearLayout>(R.id.stationsHeaderRow1)
-        val row2 = findViewById<LinearLayout>(R.id.stationsHeaderRow2)
-        val spacer = findViewById<View>(R.id.stationsHeaderSpacer)
-        
+        val row1 = stationsHeaderRow1 ?: findViewById(R.id.stationsHeaderRow1)
+        val row2 = stationsHeaderRow2 ?: findViewById(R.id.stationsHeaderRow2)
+        val spacer = stationsHeaderSpacer ?: findViewById(R.id.stationsHeaderSpacer)
+        stationsHeaderRow1 = row1
+        stationsHeaderRow2 = row2
+        stationsHeaderSpacer = spacer
+
         if (row1 != null && row2 != null) {
             if (!isPhone) {
                 if (btnAddCurrentFav.parent !== row1) {
