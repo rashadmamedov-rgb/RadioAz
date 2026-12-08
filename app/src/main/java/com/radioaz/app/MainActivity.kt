@@ -1630,60 +1630,77 @@ class MainActivity : AppCompatActivity() {
         isSplitCar: Boolean
     ) {
         val d = resources.displayMetrics.density
-        val weatherLp = weatherWidgetBox.layoutParams as ConstraintLayout.LayoutParams
-        val coverLp = coverBox.layoutParams as ConstraintLayout.LayoutParams
-        val titleLp = tvStationTitle.layoutParams as ConstraintLayout.LayoutParams
-        val trackLp = tvTrackTitle.layoutParams as ConstraintLayout.LayoutParams
+        val weatherLp = weatherWidgetBox.layoutParams as? ConstraintLayout.LayoutParams
+        val coverLp = coverBox.layoutParams as? ConstraintLayout.LayoutParams
+        val titleLp = tvStationTitle.layoutParams as? ConstraintLayout.LayoutParams
+        val trackLp = tvTrackTitle.layoutParams as? ConstraintLayout.LayoutParams
         val ctrlLp = controlsRow?.layoutParams as? ConstraintLayout.LayoutParams
         val volLp = volumeRow?.layoutParams as? ConstraintLayout.LayoutParams
-        val slot1Lp = btnSlot1.layoutParams as ConstraintLayout.LayoutParams
-        val slot2Lp = btnSlot2.layoutParams as ConstraintLayout.LayoutParams
+        val slot1Lp = btnSlot1.layoutParams as? ConstraintLayout.LayoutParams
+        val slot2Lp = btnSlot2.layoutParams as? ConstraintLayout.LayoutParams
 
         if (isWideFullCar) {
-            weatherLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            weatherLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            weatherLp.matchConstraintPercentWidth = 0.47f
-            weatherWidgetBox.layoutParams = weatherLp
+            weatherLp?.let {
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.matchConstraintPercentWidth = 0.47f
+                weatherWidgetBox.layoutParams = it
+            }
 
-            slot1Lp.topToBottom = R.id.headerBottomBarrier
-            slot1Lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            slot1Lp.topMargin = (8 * d).toInt()
-            btnSlot1.layoutParams = slot1Lp
+            slot1Lp?.let {
+                it.topToBottom = R.id.headerBottomBarrier
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topMargin = (8 * d).toInt()
+                btnSlot1.layoutParams = it
+            }
 
-            slot2Lp.topToBottom = R.id.btnSlot1
-            slot2Lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            btnSlot2.layoutParams = slot2Lp
+            slot2Lp?.let {
+                it.topToBottom = R.id.btnSlot1
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                btnSlot2.layoutParams = it
+            }
 
-            coverLp.width = (146 * d).toInt()
-            coverLp.height = (146 * d).toInt()
-            coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            coverLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            coverLp.topToBottom = R.id.weatherWidgetBox
-            coverLp.bottomToTop = R.id.stationsHeader
-            coverLp.topMargin = (10 * d).toInt()
-            coverLp.verticalBias = 0.42f
-            coverBox.layoutParams = coverLp
+            if (coverLp != null) {
+                coverLp.width = (146 * d).toInt()
+                coverLp.height = (146 * d).toInt()
+                coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                coverLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                coverLp.topToBottom = R.id.weatherWidgetBox
+                coverLp.bottomToTop = R.id.stationsHeader
+                coverLp.topMargin = (10 * d).toInt()
+                coverLp.verticalBias = 0.42f
+                coverBox.layoutParams = coverLp
+            } else {
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (146 * d).toInt()
+                    height = (146 * d).toInt()
+                }
+            }
 
-            titleLp.startToEnd = R.id.coverBox
-            titleLp.startToStart = ConstraintLayout.LayoutParams.UNSET
-            titleLp.endToEnd = R.id.weatherWidgetBox
-            titleLp.topToTop = R.id.coverBox
-            titleLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            titleLp.bottomToTop = R.id.tvTrackTitle
-            titleLp.marginStart = (12 * d).toInt()
-            titleLp.topMargin = 0
+            titleLp?.let {
+                it.startToEnd = R.id.coverBox
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = R.id.weatherWidgetBox
+                it.topToTop = R.id.coverBox
+                it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToTop = R.id.tvTrackTitle
+                it.marginStart = (12 * d).toInt()
+                it.topMargin = 0
+                tvStationTitle.layoutParams = it
+            }
             tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             tvStationTitle.textSize = 23f
-            tvStationTitle.layoutParams = titleLp
 
-            trackLp.startToStart = R.id.tvStationTitle
-            trackLp.endToEnd = R.id.weatherWidgetBox
-            trackLp.topToBottom = R.id.tvStationTitle
-            trackLp.bottomToTop = R.id.controlsRow
-            trackLp.topMargin = (2 * d).toInt()
+            trackLp?.let {
+                it.startToStart = R.id.tvStationTitle
+                it.endToEnd = R.id.weatherWidgetBox
+                it.topToBottom = R.id.tvStationTitle
+                it.bottomToTop = R.id.controlsRow
+                it.topMargin = (2 * d).toInt()
+                tvTrackTitle.layoutParams = it
+            }
             tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             tvTrackTitle.textSize = 14.5f
-            tvTrackTitle.layoutParams = trackLp
 
             ctrlLp?.let {
                 it.startToStart = R.id.tvStationTitle
@@ -1710,51 +1727,68 @@ class MainActivity : AppCompatActivity() {
             tvCoverMark.textSize = 42f
             tvCoverFm.textSize = 15f
         } else if (isSplitCar) {
-            weatherLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            weatherLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            weatherLp.matchConstraintPercentWidth = 1.0f
-            weatherWidgetBox.layoutParams = weatherLp
+            weatherLp?.let {
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.matchConstraintPercentWidth = 1.0f
+                weatherWidgetBox.layoutParams = it
+            }
 
-            slot1Lp.topToBottom = R.id.weatherWidgetBox
-            slot1Lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            slot1Lp.topMargin = (8 * d).toInt()
-            btnSlot1.layoutParams = slot1Lp
+            slot1Lp?.let {
+                it.topToBottom = R.id.weatherWidgetBox
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topMargin = (8 * d).toInt()
+                btnSlot1.layoutParams = it
+            }
 
-            slot2Lp.topToBottom = R.id.btnSlot1
-            slot2Lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            btnSlot2.layoutParams = slot2Lp
+            slot2Lp?.let {
+                it.topToBottom = R.id.btnSlot1
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                btnSlot2.layoutParams = it
+            }
 
-            coverLp.width = (118 * d).toInt()
-            coverLp.height = (118 * d).toInt()
-            coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            coverLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            coverLp.topToBottom = R.id.weatherWidgetBox
-            coverLp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            coverLp.topMargin = (8 * d).toInt()
-            coverBox.layoutParams = coverLp
+            if (coverLp != null) {
+                coverLp.width = (118 * d).toInt()
+                coverLp.height = (118 * d).toInt()
+                coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                coverLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                coverLp.topToBottom = R.id.weatherWidgetBox
+                coverLp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                coverLp.topMargin = (8 * d).toInt()
+                coverBox.layoutParams = coverLp
+            } else {
+                coverBox.layoutParams = coverBox.layoutParams.apply {
+                    width = (118 * d).toInt()
+                    height = (118 * d).toInt()
+                }
+            }
 
-            titleLp.startToEnd = R.id.coverBox
-            titleLp.startToStart = ConstraintLayout.LayoutParams.UNSET
-            titleLp.endToStart = R.id.btnSlot1
-            titleLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            titleLp.topToTop = R.id.coverBox
-            titleLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            titleLp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            titleLp.marginStart = (12 * d).toInt()
-            titleLp.marginEnd = (8 * d).toInt()
-            titleLp.topMargin = 0
+            titleLp?.let {
+                it.startToEnd = R.id.coverBox
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToStart = R.id.btnSlot1
+                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.topToTop = R.id.coverBox
+                it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = (12 * d).toInt()
+                it.marginEnd = (8 * d).toInt()
+                it.topMargin = 0
+                tvStationTitle.layoutParams = it
+            }
             tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             tvStationTitle.textSize = 22f
-            tvStationTitle.layoutParams = titleLp
 
-            trackLp.startToStart = R.id.tvStationTitle
-            trackLp.endToEnd = R.id.tvStationTitle
-            trackLp.topToBottom = R.id.tvStationTitle
-            trackLp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            trackLp.topMargin = (2 * d).toInt()
+            trackLp?.let {
+                it.startToStart = R.id.tvStationTitle
+                it.endToEnd = R.id.tvStationTitle
+                it.topToBottom = R.id.tvStationTitle
+                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                it.topMargin = (2 * d).toInt()
+                tvTrackTitle.layoutParams = it
+            }
             tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             tvTrackTitle.textSize = 14f
-            tvTrackTitle.layoutParams = trackLp
 
             ctrlLp?.let {
                 it.startToStart = R.id.tvStationTitle
@@ -1781,45 +1815,57 @@ class MainActivity : AppCompatActivity() {
             tvCoverMark.textSize = 34f
             tvCoverFm.textSize = 13f
         } else {
-            weatherLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            weatherLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            weatherLp.matchConstraintPercentWidth = 1.0f
-            weatherWidgetBox.layoutParams = weatherLp
+            weatherLp?.let {
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.matchConstraintPercentWidth = 1.0f
+                weatherWidgetBox.layoutParams = it
+            }
 
-            slot1Lp.topToBottom = R.id.weatherWidgetBox
-            slot1Lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            slot1Lp.topMargin = (10 * d).toInt()
-            btnSlot1.layoutParams = slot1Lp
+            slot1Lp?.let {
+                it.topToBottom = R.id.weatherWidgetBox
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topMargin = (10 * d).toInt()
+                btnSlot1.layoutParams = it
+            }
 
-            slot2Lp.topToBottom = R.id.btnSlot1
-            slot2Lp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            btnSlot2.layoutParams = slot2Lp
+            slot2Lp?.let {
+                it.topToBottom = R.id.btnSlot1
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                btnSlot2.layoutParams = it
+            }
 
-            coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            coverLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            coverLp.topToBottom = R.id.weatherWidgetBox
-            coverLp.bottomToTop = R.id.tvStationTitle
-            coverLp.topMargin = 0
-            coverBox.layoutParams = coverLp
+            coverLp?.let {
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topToBottom = R.id.weatherWidgetBox
+                it.bottomToTop = R.id.tvStationTitle
+                it.topMargin = 0
+                coverBox.layoutParams = it
+            }
 
-            titleLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            titleLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            titleLp.topToBottom = R.id.coverBox
-            titleLp.topToTop = ConstraintLayout.LayoutParams.UNSET
-            titleLp.bottomToTop = R.id.tvTrackTitle
-            titleLp.marginStart = 0
-            titleLp.marginEnd = 0
-            titleLp.topMargin = (10 * d).toInt()
+            titleLp?.let {
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topToBottom = R.id.coverBox
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToTop = R.id.tvTrackTitle
+                it.marginStart = 0
+                it.marginEnd = 0
+                it.topMargin = (10 * d).toInt()
+                tvStationTitle.layoutParams = it
+            }
             tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.layoutParams = titleLp
 
-            trackLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            trackLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            trackLp.topToBottom = R.id.tvStationTitle
-            trackLp.bottomToTop = R.id.controlsRow
-            trackLp.topMargin = (4 * d).toInt()
+            trackLp?.let {
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topToBottom = R.id.tvStationTitle
+                it.bottomToTop = R.id.controlsRow
+                it.topMargin = (4 * d).toInt()
+                tvTrackTitle.layoutParams = it
+            }
             tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.layoutParams = trackLp
 
             ctrlLp?.let {
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
