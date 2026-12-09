@@ -2,12 +2,14 @@ package com.radioaz.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.ProgressDialog
-import android.content.ClipData
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -15,7 +17,6 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -45,9 +46,9 @@ object UpdateChecker {
         }
     }
 
-    private fun tr(activity: Activity, az: String, ru: String, en: String): String {
+    private fun tr(context: Context, az: String, ru: String, en: String): String {
         val lang = try {
-            Prefs(activity).languageCode
+            Prefs(context).languageCode
         } catch (_: Exception) {
             "ru"
         }
@@ -230,219 +231,139 @@ object UpdateChecker {
             return
         }
 
-        val mainHandler = Handler(Looper.getMainLooper())
-        @Suppress("DEPRECATION")
-        val progressDialog = ProgressDialog(activity).apply {
-            setTitle("${tr(activity, "Yüklənir", "Скачивание", "Downloading")} RadioAz ${info.versionName}")
-            setMessage(tr(activity, "Yükləmə hazırlanır...", "Подготовка загрузки...", "Preparing download..."))
-            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
-            max = 100
-            progress = 0
-            setCancelable(false)
-            show()
-        }
-
-        Thread {
-            try {
-                val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
-                updatesDir.listFiles()?.forEach { old ->
-                    if (old.isFile && old.name.endsWith(".apk", ignoreCase = true)) {
-                        old.delete()
-                    }
-                }
-                val outFile = File(updatesDir, "RadioAz-${info.versionName}.apk")
-
-                val sep = if (info.apkUrl.contains("?")) "&" else "?"
-                val dlUrl = "${info.apkUrl}${sep}ts=${System.currentTimeMillis()}"
-                val conn = (URL(dlUrl).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    useCaches = false
-                    connectTimeout = 10000
-                    readTimeout = 20000
-                    setRequestProperty("Cache-Control", "no-cache")
-                    setRequestProperty("User-Agent", "RadioAz-Updater-V2")
-                }
-
-                if (conn.responseCode !in 200..299) {
-                    conn.disconnect()
-                    throw IllegalStateException("HTTP ${conn.responseCode}")
-                }
-
-                val totalBytes = conn.contentLength.toLong()
-                var downloadedBytes = 0L
-
-                conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buf = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            output.write(buf, 0, read)
-                            downloadedBytes += read
-                            if (totalBytes > 0L) {
-                                val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                                mainHandler.post {
-                                    if (!activity.isFinishing && progressDialog.isShowing) {
-                                        progressDialog.progress = pct
-                                        progressDialog.setMessage(
-                                            "${tr(activity, "Yükləndi", "Загружено", "Downloaded")}: $pct%"
-                                        )
-                                    }
-                                }
-                            } else {
-                                val mb = downloadedBytes / (1024.0 * 1024.0)
-                                mainHandler.post {
-                                    if (!activity.isFinishing && progressDialog.isShowing) {
-                                        progressDialog.setMessage(
-                                            "${tr(activity, "Yükləndi", "Загружено", "Downloaded")}: ${String.format("%.1f MB", mb)}"
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        output.flush()
-                    }
-                }
-                conn.disconnect()
-
-                if (!outFile.exists() || outFile.length() < 100_000L) {
-                    outFile.delete()
-                    throw IllegalStateException("Invalid APK size")
-                }
-
-                mainHandler.post {
-                    if (progressDialog.isShowing) {
-                        progressDialog.dismiss()
-                    }
-                    if (!activity.isFinishing) {
-                        availableUpdate = null
-                        installApkFile(activity, outFile)
-                    }
-                }
-            } catch (_: Exception) {
-                mainHandler.post {
-                    if (progressDialog.isShowing) {
-                        progressDialog.dismiss()
-                    }
-                    if (!activity.isFinishing) {
-                        Toast.makeText(
-                            activity,
-                            tr(activity, "Yeniləmə yüklənmədi", "Не удалось скачать обновление", "Failed to download update"),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            }
-        }.start()
-    }
-
-    private fun grantUriPermissionToInstallers(activity: Activity, uri: Uri, intent: Intent) {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        val targets = mutableSetOf(
-            "com.android.packageinstaller",
-            "com.google.android.packageinstaller"
-        )
-        try {
-            val resolved = activity.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            resolved.forEach { targets.add(it.activityInfo.packageName) }
-        } catch (_: Exception) {
-        }
-        for (pkg in targets) {
-            try {
-                activity.grantUriPermission(pkg, uri, flags)
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    private fun installApkFile(activity: Activity, apkFile: File) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
-                Toast.makeText(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(
+                activity,
+                tr(
                     activity,
-                    tr(
-                        activity,
-                        "Tətbiqlərin quraşdırılmasına icazə verin",
-                        "Разрешите установку приложений для RadioAz",
-                        "Allow installing unknown apps for RadioAz"
-                    ),
-                    Toast.LENGTH_LONG
-                ).show()
+                    "Tətbiqlərin quraşdırılmasına icazə verin",
+                    "Разрешите установку приложений для RadioAz",
+                    "Allow installing unknown apps for RadioAz"
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+            try {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:${activity.packageName}")
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 activity.startActivity(permIntent)
-                return
-            }
-
-            val authority = "${activity.packageName}.fileprovider"
-            val apkUri: Uri = FileProvider.getUriForFile(activity, authority, apkFile)
-
-            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-            }
-            grantUriPermissionToInstallers(activity, apkUri, viewIntent)
-
-            try {
-                activity.startActivity(viewIntent)
-                return
             } catch (_: Exception) {
             }
+            return
+        }
 
-            val activityViewIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
+        val appContext = activity.applicationContext
+        val fileName = "RadioAz-v2-${info.versionName}.apk"
+
+        // Удаляем старые скачанные версии из приватной папки загрузок приложения
+        val appDownloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        appDownloadsDir?.listFiles()?.forEach { old ->
+            if (old.isFile && old.name.endsWith(".apk", ignoreCase = true)) {
+                old.delete()
             }
-            grantUriPermissionToInstallers(activity, apkUri, activityViewIntent)
+        }
 
-            try {
-                activity.startActivity(activityViewIntent)
-                return
-            } catch (_: Exception) {
-            }
-
-            @Suppress("DEPRECATION")
-            val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                data = apkUri
-                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                putExtra(Intent.EXTRA_RETURN_RESULT, false)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-            }
-            grantUriPermissionToInstallers(activity, apkUri, installIntent)
-
-            try {
-                activity.startActivity(installIntent)
-                return
-            } catch (_: Exception) {
+        try {
+            val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val request = DownloadManager.Request(Uri.parse(info.apkUrl)).apply {
+                setTitle("RadioAz ${info.versionName}")
+                setDescription(tr(appContext, "Yeniləmə yüklənir...", "Загрузка обновления...", "Downloading update..."))
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setMimeType("application/vnd.android.package-archive")
+                setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, fileName)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
             }
 
+            val downloadId = dm.enqueue(request)
             Toast.makeText(
                 activity,
-                "${tr(activity, "Quraşdırıcı açıla bilmədi", "Не удалось запустить установщик APK", "Failed to launch APK installer")}: ${apkFile.absolutePath}",
+                tr(
+                    activity,
+                    "Yükləmə başladı, bitdikdə quraşdırıcı açılacaq...",
+                    "Загрузка началась, по завершении откроется установщик...",
+                    "Download started, installer will open when finished..."
+                ),
                 Toast.LENGTH_LONG
             ).show()
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                    if (id != downloadId) return
+                    try {
+                        appContext.unregisterReceiver(this)
+                    } catch (_: Exception) {
+                    }
+
+                    val query = DownloadManager.Query().setFilterById(downloadId)
+                    val cursor = dm.query(query)
+                    var success = false
+                    if (cursor != null && cursor.moveToFirst()) {
+                        val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                        if (statusIdx >= 0 && cursor.getInt(statusIdx) == DownloadManager.STATUS_SUCCESSFUL) {
+                            success = true
+                        }
+                    }
+                    cursor?.close()
+
+                    if (!success) {
+                        Toast.makeText(
+                            appContext,
+                            tr(appContext, "Yeniləmə yüklənmədi", "Не удалось скачать обновление", "Failed to download update"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return
+                    }
+
+                    val downloadedFile = File(appDownloadsDir, fileName)
+                    if (downloadedFile.exists() && downloadedFile.length() > 100_000L) {
+                        availableUpdate = null
+                        installApkFile(appContext, downloadedFile)
+                    }
+                }
+            }
+
+            val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.registerReceiver(receiver, filter)
+            }
+        } catch (_: Exception) {
+            // Запасной вариант — открыть прямую ссылку в браузере, как при ручном скачивании
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun installApkFile(context: Context, apkFile: File) {
+        try {
+            val authority = "${context.packageName}.fileprovider"
+            val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
+
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(installIntent)
         } catch (_: Exception) {
             Toast.makeText(
-                activity,
-                tr(activity, "Quraşdırıcı açıla bilmədi", "Не удалось запустить установщик APK", "Failed to launch APK installer"),
-                Toast.LENGTH_SHORT
+                context,
+                tr(context, "Quraşdırıcı açıla bilmədi", "Не удалось запустить установщик APK", "Failed to launch APK installer"),
+                Toast.LENGTH_LONG
             ).show()
         }
     }
 
-    private fun getCurrentVersionName(activity: Activity): String {
+    private fun getCurrentVersionName(context: Context): String {
         return try {
-            val pInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
+            val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             pInfo.versionName ?: "2.0.0"
         } catch (_: Exception) {
             "2.0.0"
