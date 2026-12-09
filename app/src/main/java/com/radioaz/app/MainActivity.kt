@@ -2109,35 +2109,42 @@ class MainActivity : AppCompatActivity() {
         val info = latestWeather
         val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
         val detail = info?.detailedLine(lang) ?: ""
-        val isCompactWidth = resources.configuration.screenWidthDp < 720
-        val cleanDetail = if (isCompactWidth && detail.isNotBlank()) {
+        val isWideScreen = resources.configuration.screenWidthDp >= 720
+        val cleanDetail = if (detail.isNotBlank()) {
             detail
                 .replace(", ощущается ", " (ощ. ")
                 .replace(", hiss olunur ", " (hiss ")
                 .replace(", feels like ", " (feels ")
-                .replace(", пасмурно,", ") •")
-                .replace(", облачно,", ") •")
-                .replace(", ясно,", ") •")
-                .replace(", дождь,", ") •")
-                .replace(", снег,", ") •")
-                .replace(", туман,", ") •")
-                .replace(", buludlu,", ") •")
-                .replace(", açıq,", ") •")
-                .replace(", yağış,", ") •")
-                .replace(", qar,", ") •")
-                .replace(", duman,", ") •")
-                .replace(", cloudy,", ") •")
-                .replace(", clear,", ") •")
-                .replace(", rain,", ") •")
-                .replace(", snow,", ") •")
-                .replace(", fog,", ") •")
-                .replace("ветер ", "💨 ")
-                .replace("külək ", "💨 ")
-                .replace("wind ", "💨 ")
+                .replace(", пасмурно,", ")")
+                .replace(", облачно,", ")")
+                .replace(", ясно,", ")")
+                .replace(", дождь,", ")")
+                .replace(", снег,", ")")
+                .replace(", туман,", ")")
+                .replace(", buludlu,", ")")
+                .replace(", açıq,", ")")
+                .replace(", yağış,", ")")
+                .replace(", qar,", ")")
+                .replace(", duman,", ")")
+                .replace(", cloudy,", ")")
+                .replace(", clear,", ")")
+                .replace(", rain,", ")")
+                .replace(", snow,", ")")
+                .replace(", fog,", ")")
+                .replace("ветер ", "💨")
+                .replace("külək ", "💨")
+                .replace("wind ", "💨")
         } else {
-            detail
+            ""
         }
-        tv.text = if (cleanDetail.isNotBlank()) "$city • $cleanDetail" else city
+        val combined = if (cleanDetail.isNotBlank()) "$city • $cleanDetail" else city
+        tv.text = combined
+        tv.textSize = when {
+            isWideScreen && combined.length <= 36 -> 20f
+            isWideScreen -> 18.5f
+            combined.length <= 32 -> 17.5f
+            else -> 16.5f
+        }
     }
 
     private fun formatCourseDir(deg: Float?, lang: String): String {
