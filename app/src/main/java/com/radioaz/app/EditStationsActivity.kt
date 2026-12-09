@@ -17,7 +17,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import java.util.Collections
 
 class EditStationsActivity : AppCompatActivity() {
 
@@ -67,8 +66,8 @@ class EditStationsActivity : AppCompatActivity() {
             "tvEditStationsHint",
             tr(
                 "Sıranı dəyişmək üçün sürüşdürün, ★ seçilmişdir, ✎ redaktədir",
-                "Перетаскивайте для сортировки, ★ — избранное, ✎ — редактировать",
-                "Drag to reorder, ★ — favorite, ✎ — edit"
+                "Перетаскивайте или используйте стрелки для порядка, ★ — избранное, ✎ — настройки и звук",
+                "Drag or use arrows to reorder, ★ — favorite, ✎ — edit & volume"
             )
         )
 
@@ -80,12 +79,13 @@ class EditStationsActivity : AppCompatActivity() {
             }
         }
 
-        stations = StationRepository.loadAllStations(this)
+        stations = StationRepository.loadAllStations(this).toMutableList()
 
         val rvId = findId("rvEditStations")
         if (rvId != 0) {
             findViewById<RecyclerView>(rvId)?.let { rv ->
                 rv.layoutManager = LinearLayoutManager(this)
+                rv.setHasFixedSize(false)
                 adapter = EditAdapter(stations)
                 rv.adapter = adapter
 
@@ -100,11 +100,8 @@ class EditStationsActivity : AppCompatActivity() {
                     ): Boolean {
                         val from = viewHolder.bindingAdapterPosition
                         val to = target.bindingAdapterPosition
-                        if (from != RecyclerView.NO_POSITION && to != RecyclerView.NO_POSITION) {
-                            Collections.swap(stations, from, to)
-                            adapter.notifyItemMoved(from, to)
-                            StationRepository.saveStations(this@EditStationsActivity, stations)
-                            RadioService.reloadPlaylist(this@EditStationsActivity)
+                        if (from != RecyclerView.NO_POSITION && to != RecyclerView.NO_POSITION && from != to) {
+                            moveStation(from, to)
                             return true
                         }
                         return false
@@ -115,6 +112,18 @@ class EditStationsActivity : AppCompatActivity() {
                 touchHelper.attachToRecyclerView(rv)
             }
         }
+    }
+
+    private fun moveStation(from: Int, to: Int) {
+        if (from !in stations.indices || to !in stations.indices || from == to) return
+        val item = stations.removeAt(from)
+        stations.add(to, item)
+        adapter.notifyItemMoved(from, to)
+        val minIdx = minOf(from, to)
+        val maxIdx = maxOf(from, to)
+        adapter.notifyItemRangeChanged(minIdx, maxIdx - minIdx + 1)
+        StationRepository.saveStations(this, stations)
+        RadioService.reloadPlaylist(this)
     }
 
     private fun autofillFromStreamUrl(
@@ -258,52 +267,58 @@ class EditStationsActivity : AppCompatActivity() {
         val builder = AlertDialog.Builder(this)
             .setTitle(tr("Kanalı dəyişdir", "Изменить станцию", "Edit Station"))
             .setPositiveButton(tr("Yadda saxla", "Сохранить", "Save")) { _, _ ->
+                val targetPos = stations.indexOfFirst { it.id == station.id }.takeIf { it >= 0 } ?: position
+                if (targetPos !in stations.indices) return@setPositiveButton
+                val targetStation = stations[targetPos]
+
                 val newName = etName?.text?.toString()?.trim().orEmpty()
                 val newUrl = etUrl?.text?.toString()?.trim().orEmpty()
                 val newSubtitle = etSubtitle?.text?.toString()?.trim().orEmpty()
                 val newLogoUrl = etLogoUrl?.text?.toString()?.trim()?.ifBlank { null }
                 val newVol = ((sbVol?.progress ?: (initVol - 50)) + 50).coerceIn(50, 150)
 
-                if (newName.isNotEmpty()) station.name = newName
-                if (newUrl.isNotEmpty()) station.streamUrl = newUrl
-                station.subtitle = newSubtitle
-                station.logoUrl = newLogoUrl
-                station.isExtra = cbExtra?.isChecked ?: station.isExtra
-                station.volumePercent = newVol
+                if (newName.isNotEmpty()) targetStation.name = newName
+                if (newUrl.isNotEmpty()) targetStation.streamUrl = newUrl
+                targetStation.subtitle = newSubtitle
+                targetStation.logoUrl = newLogoUrl
+                targetStation.isExtra = cbExtra?.isChecked ?: targetStation.isExtra
+                targetStation.volumePercent = newVol
 
-                val isCurrentlyFav = prefs.isFavorite(station.id)
+                val isCurrentlyFav = prefs.isFavorite(targetStation.id)
                 val targetFav = cbFav?.isChecked ?: isCurrentlyFav
                 if (targetFav != isCurrentlyFav) {
-                    prefs.toggleFavorite(station.id)
+                    prefs.toggleFavorite(targetStation.id)
                 }
 
-                if (station.streamUrl.isNotBlank() && (station.logoUrl.isNullOrBlank() || station.name.isBlank())) {
-                    LogoLoader.resolveMetadataFromStream(station.streamUrl) { meta ->
+                StationRepository.saveStations(this, stations)
+                adapter.notifyItemChanged(targetPos)
+                RadioService.reloadPlaylist(this)
+                RadioService.refreshAudioLeveling()
+
+                if (targetStation.streamUrl.isNotBlank() && (targetStation.logoUrl.isNullOrBlank() || targetStation.name.isBlank())) {
+                    LogoLoader.resolveMetadataFromStream(targetStation.streamUrl) { meta ->
+                        if (isFinishing) return@resolveMetadataFromStream
                         var changed = false
-                        if (station.name.isBlank() && !meta.stationName.isNullOrBlank()) {
-                            station.name = meta.stationName
+                        if (targetStation.name.isBlank() && !meta.stationName.isNullOrBlank()) {
+                            targetStation.name = meta.stationName
                             changed = true
                         }
-                        if (station.subtitle.isBlank() && !meta.genreOrSubtitle.isNullOrBlank()) {
-                            station.subtitle = meta.genreOrSubtitle
+                        if (targetStation.subtitle.isBlank() && !meta.genreOrSubtitle.isNullOrBlank()) {
+                            targetStation.subtitle = meta.genreOrSubtitle
                             changed = true
                         }
-                        if (station.logoUrl.isNullOrBlank() && !meta.logoUrl.isNullOrBlank()) {
-                            station.logoUrl = meta.logoUrl
+                        if (targetStation.logoUrl.isNullOrBlank() && !meta.logoUrl.isNullOrBlank()) {
+                            targetStation.logoUrl = meta.logoUrl
                             changed = true
                         }
                         if (changed) {
                             StationRepository.saveStations(this@EditStationsActivity, stations)
-                            adapter.notifyItemChanged(position)
+                            val curIdx = stations.indexOfFirst { it.id == targetStation.id }.takeIf { it >= 0 } ?: targetPos
+                            adapter.notifyItemChanged(curIdx)
                             RadioService.reloadPlaylist(this@EditStationsActivity)
                         }
                     }
                 }
-
-                StationRepository.saveStations(this, stations)
-                adapter.notifyItemChanged(position)
-                RadioService.reloadPlaylist(this)
-                RadioService.refreshAudioLeveling()
             }
             .setNegativeButton(tr("Ləğv et", "Отмена", "Cancel"), null)
 
@@ -313,13 +328,27 @@ class EditStationsActivity : AppCompatActivity() {
         builder.show()
     }
 
-    inner class EditAdapter(private val items: List<Station>) : RecyclerView.Adapter<EditAdapter.VH>() {
+    inner class EditAdapter(private val items: MutableList<Station>) : RecyclerView.Adapter<EditAdapter.VH>() {
+
+        init {
+            setHasStableIds(true)
+        }
+
+        override fun getItemId(position: Int): Long {
+            if (position !in items.indices) return RecyclerView.NO_ID
+            return items[position].id.hashCode().toLong()
+        }
 
         inner class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val tvNumber: TextView? = view.findViewById(findId("tvEditStationNumber"))
             val tvName: TextView? = view.findViewById(findId("tvEditStationName"))
+            val tvSubtitle: TextView? = view.findViewById(findId("tvEditStationSubtitle"))
             val tvGroup: TextView? = view.findViewById(findId("tvEditStationGroup"))
+            val tvVolume: TextView? = view.findViewById(findId("tvEditStationVolume"))
             val btnFav: ImageButton? = view.findViewById(findId("btnEditFav"))
             val btnEdit: ImageButton? = view.findViewById(findId("btnEditItem"))
+            val btnMoveUp: ImageButton? = view.findViewById(findId("btnMoveUp"))
+            val btnMoveDown: ImageButton? = view.findViewById(findId("btnMoveDown"))
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -333,13 +362,19 @@ class EditStationsActivity : AppCompatActivity() {
         }
 
         override fun onBindViewHolder(holder: VH, position: Int) {
+            if (position !in items.indices) return
             val st = items[position]
+            val vol = st.volumePercent.coerceIn(50, 150)
+
+            holder.tvNumber?.text = (position + 1).toString()
             holder.tvName?.text = st.name
+            holder.tvSubtitle?.text = st.subtitle
             holder.tvGroup?.text = if (st.isExtra) {
                 tr("Əlavə", "Доп.", "Extra")
             } else {
                 tr("Əsas", "Осн.", "Main")
             }
+            holder.tvVolume?.text = "$vol%"
 
             val fav = prefs.isFavorite(st.id)
             val starFilledId = findDrawableId("ic_star_filled")
@@ -354,7 +389,7 @@ class EditStationsActivity : AppCompatActivity() {
 
             holder.btnFav?.setOnClickListener {
                 val pos = holder.bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
+                if (pos != RecyclerView.NO_POSITION && pos in items.indices) {
                     val cur = items[pos]
                     val nowFav = prefs.toggleFavorite(cur.id)
                     notifyItemChanged(pos)
@@ -369,8 +404,22 @@ class EditStationsActivity : AppCompatActivity() {
 
             holder.btnEdit?.setOnClickListener {
                 val pos = holder.bindingAdapterPosition
-                if (pos != RecyclerView.NO_POSITION) {
+                if (pos != RecyclerView.NO_POSITION && pos in items.indices) {
                     showEditStationDialog(pos)
+                }
+            }
+
+            holder.btnMoveUp?.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos > 0 && pos in items.indices) {
+                    moveStation(pos, pos - 1)
+                }
+            }
+
+            holder.btnMoveDown?.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && pos < items.lastIndex) {
+                    moveStation(pos, pos + 1)
                 }
             }
         }
