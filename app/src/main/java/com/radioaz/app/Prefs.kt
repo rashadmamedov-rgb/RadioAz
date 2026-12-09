@@ -158,12 +158,62 @@ class Prefs(context: Context) {
     fun spHasAskedLocation(): Boolean = sp.getBoolean("asked_location_perm", false)
     fun markAskedLocation() = sp.edit().putBoolean("asked_location_perm", true).apply()
 
+    data class TripSessionState(
+        val dayKey: String,
+        val distanceMeters: Double,
+        val movingTimeMs: Long,
+        val maxSpeedKmh: Int,
+        val lastElapsedRealtimeMs: Long,
+        val lastWallClockMs: Long
+    )
+
+    fun loadTripSession(): TripSessionState? {
+        if (!sp.contains("trip_session_day_key")) return null
+        return TripSessionState(
+            dayKey = sp.getString("trip_session_day_key", "") ?: "",
+            distanceMeters = java.lang.Double.longBitsToDouble(sp.getLong("trip_session_dist_bits", 0L)),
+            movingTimeMs = sp.getLong("trip_session_moving_ms", 0L).coerceAtLeast(0L),
+            maxSpeedKmh = sp.getInt("trip_session_max_speed", 0).coerceAtLeast(0),
+            lastElapsedRealtimeMs = sp.getLong("trip_session_elapsed_ms", -1L),
+            lastWallClockMs = sp.getLong("trip_session_wall_ms", 0L)
+        )
+    }
+
+    fun saveTripSession(
+        dayKey: String,
+        distanceMeters: Double,
+        movingTimeMs: Long,
+        maxSpeedKmh: Int,
+        elapsedRealtimeMs: Long,
+        wallClockMs: Long
+    ) {
+        sp.edit()
+            .putString("trip_session_day_key", dayKey)
+            .putLong("trip_session_dist_bits", java.lang.Double.doubleToRawLongBits(distanceMeters.coerceAtLeast(0.0)))
+            .putLong("trip_session_moving_ms", movingTimeMs.coerceAtLeast(0L))
+            .putInt("trip_session_max_speed", maxSpeedKmh.coerceAtLeast(0))
+            .putLong("trip_session_elapsed_ms", elapsedRealtimeMs.coerceAtLeast(0L))
+            .putLong("trip_session_wall_ms", wallClockMs.coerceAtLeast(0L))
+            .apply()
+    }
+
+    fun clearTripSession() {
+        sp.edit()
+            .remove("trip_session_day_key")
+            .remove("trip_session_dist_bits")
+            .remove("trip_session_moving_ms")
+            .remove("trip_session_max_speed")
+            .remove("trip_session_elapsed_ms")
+            .remove("trip_session_wall_ms")
+            .apply()
+    }
+
     fun saveEqBand(band: Int, level: Int) {
-        sp.edit().putInt("eq_band_\$band", level).apply()
+        sp.edit().putInt("eq_band_$band", level).apply()
     }
 
     fun getEqBand(band: Int, defaultLevel: Int): Int {
-        return sp.getInt("eq_band_\$band", defaultLevel)
+        return sp.getInt("eq_band_$band", defaultLevel)
     }
 
     fun applyTheme() {
