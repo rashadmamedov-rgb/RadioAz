@@ -1,5 +1,6 @@
 package com.radioaz.app
 
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -7,13 +8,16 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -33,8 +37,6 @@ class EditStationsActivity : AppCompatActivity() {
     }
 
     private fun findId(name: String): Int = resources.getIdentifier(name, "id", packageName)
-
-    private fun findDrawableId(name: String): Int = resources.getIdentifier(name, "drawable", packageName)
 
     private fun setTextIfPresent(idName: String, text: String) {
         val id = findId(idName)
@@ -65,9 +67,9 @@ class EditStationsActivity : AppCompatActivity() {
         setTextIfPresent(
             "tvEditStationsHint",
             tr(
-                "Sıranı dəyişmək üçün sürüşdürün, ★ seçilmişdir, ✎ redaktədir",
-                "Перетаскивайте или используйте стрелки для порядка, ★ — избранное, ✎ — настройки и звук",
-                "Drag or use arrows to reorder, ★ — favorite, ✎ — edit & volume"
+                "Sıranı dəyişmək üçün sürüşdürün və ya oxları basın, ★ seçilmişdir, ✎ səs və ayarlar",
+                "Перетаскивайте или жмите стрелки для порядка, ★ — избранное, ✎ — громкость и настройки",
+                "Drag or tap arrows to reorder, ★ — favorite, ✎ — volume & settings"
             )
         )
 
@@ -119,9 +121,9 @@ class EditStationsActivity : AppCompatActivity() {
         val item = stations.removeAt(from)
         stations.add(to, item)
         adapter.notifyItemMoved(from, to)
-        val minIdx = minOf(from, to)
-        val maxIdx = maxOf(from, to)
-        adapter.notifyItemRangeChanged(minIdx, maxIdx - minIdx + 1)
+        val start = minOf(from, to)
+        val count = kotlin.math.abs(from - to) + 1
+        adapter.notifyItemRangeChanged(start, count)
         StationRepository.saveStations(this, stations)
         RadioService.reloadPlaylist(this)
     }
@@ -245,9 +247,9 @@ class EditStationsActivity : AppCompatActivity() {
 
         val initVol = station.volumePercent.coerceIn(50, 150)
         tvVol?.text = tr(
-            "Kanalın səsi: $initVol%",
-            "Громкость канала: $initVol%",
-            "Channel volume: $initVol%"
+            "Kanalın səsi: \$initVol%",
+            "Громкость канала: \$initVol%",
+            "Channel volume: \$initVol%"
         )
         sbVol?.max = 100
         sbVol?.progress = initVol - 50
@@ -255,9 +257,9 @@ class EditStationsActivity : AppCompatActivity() {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                 val pct = p + 50
                 tvVol?.text = tr(
-                    "Kanalın səsi: $pct%",
-                    "Громкость канала: $pct%",
-                    "Channel volume: $pct%"
+                    "Kanalın səsi: \$pct%",
+                    "Громкость канала: \$pct%",
+                    "Channel volume: \$pct%"
                 )
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -340,12 +342,13 @@ class EditStationsActivity : AppCompatActivity() {
         }
 
         inner class VH(view: View) : RecyclerView.ViewHolder(view) {
-            val tvNumber: TextView? = view.findViewById(findId("tvEditStationNumber"))
-            val tvName: TextView? = view.findViewById(findId("tvEditStationName"))
-            val tvSubtitle: TextView? = view.findViewById(findId("tvEditStationSubtitle"))
-            val tvGroup: TextView? = view.findViewById(findId("tvEditStationGroup"))
-            val tvVolume: TextView? = view.findViewById(findId("tvEditStationVolume"))
-            val btnFav: ImageButton? = view.findViewById(findId("btnEditFav"))
+            val logoBox: FrameLayout? = view.findViewById(findId("editLogoBox"))
+            val ivLogo: ImageView? = view.findViewById(findId("ivEditLogo"))
+            val tvMark: TextView? = view.findViewById(findId("tvEditMark"))
+            val tvName: TextView? = view.findViewById(findId("tvEditName"))
+            val tvSubtitle: TextView? = view.findViewById(findId("tvEditSubtitle"))
+            val btnFav: TextView? = view.findViewById(findId("btnToggleFav"))
+            val btnGroup: TextView? = view.findViewById(findId("btnToggleGroup"))
             val btnEdit: ImageButton? = view.findViewById(findId("btnEditItem"))
             val btnMoveUp: ImageButton? = view.findViewById(findId("btnMoveUp"))
             val btnMoveDown: ImageButton? = view.findViewById(findId("btnMoveDown"))
@@ -366,25 +369,65 @@ class EditStationsActivity : AppCompatActivity() {
             val st = items[position]
             val vol = st.volumePercent.coerceIn(50, 150)
 
-            holder.tvNumber?.text = (position + 1).toString()
+            holder.logoBox?.background = GradientDrawable().apply {
+                cornerRadius = 12 * resources.displayMetrics.density
+                setColor(st.accentColorInt())
+            }
+
+            val tagKey = "\${st.id}_${st.logoUrl}_${st.name}"
+            holder.ivLogo?.tag = tagKey
+            holder.ivLogo?.visibility = View.GONE
+            holder.tvMark?.visibility = View.VISIBLE
+            holder.tvMark?.text = st.displayMark()
+
+            holder.ivLogo?.let { logoView ->
+                LogoLoader.load(logoView.context, st) { bmp ->
+                    if (logoView.tag == tagKey && bmp != null) {
+                        logoView.setImageBitmap(bmp)
+                        logoView.visibility = View.VISIBLE
+                        holder.tvMark?.visibility = View.GONE
+                    }
+                }
+            }
+
             holder.tvName?.text = st.name
-            holder.tvSubtitle?.text = st.subtitle
-            holder.tvGroup?.text = if (st.isExtra) {
+            val volPrefix = if (vol != 100) "[\$vol%] " else ""
+            holder.tvSubtitle?.text = if (st.subtitle.isNotBlank()) {
+                "$volPrefix${st.subtitle}"
+            } else {
+                "$volPrefix${st.streamUrl}"
+            }
+
+            holder.btnGroup?.text = if (st.isExtra) {
                 tr("Əlavə", "Доп.", "Extra")
             } else {
                 tr("Əsas", "Осн.", "Main")
             }
-            holder.tvVolume?.text = "$vol%"
+            holder.btnGroup?.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && pos in items.indices) {
+                    val cur = items[pos]
+                    cur.isExtra = !cur.isExtra
+                    StationRepository.saveStations(this@EditStationsActivity, items)
+                    notifyItemChanged(pos)
+                    RadioService.reloadPlaylist(this@EditStationsActivity)
+                    val msg = if (cur.isExtra) {
+                        tr("Əlavə kanal edildi", "Сделан дополнительным каналом", "Set as extra channel")
+                    } else {
+                        tr("Əsas kanal edildi", "Сделан основным каналом", "Set as main channel")
+                    }
+                    Toast.makeText(this@EditStationsActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
 
             val fav = prefs.isFavorite(st.id)
-            val starFilledId = findDrawableId("ic_star_filled")
-            val starOutlineId = findDrawableId("ic_star_outline")
-            if (fav && starFilledId != 0) {
-                holder.btnFav?.setImageResource(starFilledId)
-            } else if (!fav && starOutlineId != 0) {
-                holder.btnFav?.setImageResource(starOutlineId)
-            } else {
-                holder.btnFav?.contentDescription = if (fav) "★" else "☆"
+            holder.btnFav?.text = if (fav) "★" else "☆"
+            val accentId = resources.getIdentifier("accent_blue", "color", packageName)
+            val secId = resources.getIdentifier("text_secondary", "color", packageName)
+            if (accentId != 0 && secId != 0) {
+                holder.btnFav?.setTextColor(
+                    ContextCompat.getColor(this@EditStationsActivity, if (fav) accentId else secId)
+                )
             }
 
             holder.btnFav?.setOnClickListener {
@@ -409,6 +452,8 @@ class EditStationsActivity : AppCompatActivity() {
                 }
             }
 
+            holder.btnMoveUp?.isEnabled = position > 0
+            holder.btnMoveUp?.alpha = if (position > 0) 1.0f else 0.35f
             holder.btnMoveUp?.setOnClickListener {
                 val pos = holder.bindingAdapterPosition
                 if (pos > 0 && pos in items.indices) {
@@ -416,6 +461,8 @@ class EditStationsActivity : AppCompatActivity() {
                 }
             }
 
+            holder.btnMoveDown?.isEnabled = position < items.lastIndex
+            holder.btnMoveDown?.alpha = if (position < items.lastIndex) 1.0f else 0.35f
             holder.btnMoveDown?.setOnClickListener {
                 val pos = holder.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION && pos < items.lastIndex) {
