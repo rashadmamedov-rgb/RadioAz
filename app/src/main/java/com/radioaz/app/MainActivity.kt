@@ -33,6 +33,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -259,6 +260,10 @@ class MainActivity : AppCompatActivity() {
             }
             lastTripTickMs = now
 
+            if (movingNow || lastTripTickMs > 0L) {
+                persistTripSessionState(now)
+            }
+
             if (::tvWeatherLocationDate.isInitialized) {
                 tvWeatherLocationDate.text = WeatherHelper.formatCityDateTime(this@MainActivity)
             }
@@ -295,7 +300,7 @@ class MainActivity : AppCompatActivity() {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
 
-    private fun resetTripSessionCounters(dayKey: String = currentDayKey()) {
+    private fun resetTripSessionCounters(dayKey: String = currentDayKey(), clearPersisted: Boolean = true) {
         tripDayKey = dayKey
         tripDistanceMeters = 0.0
         tripMovingTimeMs = 0L
@@ -303,12 +308,69 @@ class MainActivity : AppCompatActivity() {
         lastTripLocation = null
         currentSpeedKmh = null
         currentBearingDeg = null
+        if (clearPersisted && ::prefs.isInitialized) {
+            prefs.clearTripSession()
+        }
+    }
+
+    private fun initOrRestoreTripSession(nowWallMs: Long = System.currentTimeMillis()) {
+        if (!::prefs.isInitialized) return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowWallMs))
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val saved = prefs.loadTripSession()
+
+        if (saved == null || saved.dayKey != today) {
+            resetTripSessionCounters(today, clearPersisted = true)
+            persistTripSessionState(nowWallMs)
+            return
+        }
+
+        // Если аптайм уменьшился — устройство/магнитола перезагружалась или была обесточена
+        val rebooted = saved.lastElapsedRealtimeMs >= 0L && nowElapsed < saved.lastElapsedRealtimeMs
+        // Если после последнего сохранения прошло более 6 часов — новая поездка после стоянки
+        val longIdleGapMs = 6L * 3600L * 1000L
+        val elapsedGap = if (saved.lastElapsedRealtimeMs >= 0L) {
+            (nowElapsed - saved.lastElapsedRealtimeMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val wallGap = if (saved.lastWallClockMs > 0L) {
+            (nowWallMs - saved.lastWallClockMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val staleSession = elapsedGap > longIdleGapMs || wallGap > longIdleGapMs
+
+        if (rebooted || staleSession) {
+            resetTripSessionCounters(today, clearPersisted = true)
+            persistTripSessionState(nowWallMs)
+            return
+        }
+
+        tripDayKey = saved.dayKey
+        tripDistanceMeters = saved.distanceMeters.coerceAtLeast(0.0)
+        tripMovingTimeMs = saved.movingTimeMs.coerceAtLeast(0L)
+        tripMaxSpeedKmh = saved.maxSpeedKmh.coerceAtLeast(0)
+        persistTripSessionState(nowWallMs)
+    }
+
+    private fun persistTripSessionState(nowWallMs: Long = System.currentTimeMillis()) {
+        if (!::prefs.isInitialized) return
+        prefs.saveTripSession(
+            dayKey = tripDayKey,
+            distanceMeters = tripDistanceMeters,
+            movingTimeMs = tripMovingTimeMs,
+            maxSpeedKmh = tripMaxSpeedKmh,
+            elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            wallClockMs = nowWallMs
+        )
     }
 
     private fun ensureTripDayFresh(nowMs: Long = System.currentTimeMillis()) {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
         if (today != tripDayKey) {
-            resetTripSessionCounters(today)
+            resetTripSessionCounters(today, clearPersisted = true)
+            persistTripSessionState(nowMs)
         }
     }
 
@@ -322,7 +384,8 @@ class MainActivity : AppCompatActivity() {
 
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            ensureTripDayFresh(System.currentTimeMillis())
+            val nowMs = System.currentTimeMillis()
+            ensureTripDayFresh(nowMs)
 
             val speedKmh = if (location.hasSpeed()) {
                 val kmh = (location.speed * 3.6f).roundToInt().coerceAtLeast(0)
@@ -351,6 +414,7 @@ class MainActivity : AppCompatActivity() {
             }
             lastTripLocation = location
 
+            persistTripSessionState(nowMs)
             updateRightDashboardClockAndTelemetry()
         }
 
@@ -1586,7 +1650,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         try {
-            resetTripSessionCounters()
+            initOrRestoreTripSession()
             audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
             bindViews()
@@ -1619,8 +1683,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        ensureTripDayFresh()
-        lastTripTickMs = System.currentTimeMillis()
+        val nowMs = System.currentTimeMillis()
+        initOrRestoreTripSession(nowMs)
+        lastTripTickMs = nowMs
         FloatingPanelService.stop(this)
         prefs.applyLanguage()
         registerVolumeListeners()
@@ -1650,6 +1715,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        persistTripSessionState()
         lastTripTickMs = 0L
         unregisterVolumeListeners()
         stopGpsSpeedUpdates()
@@ -2695,7 +2761,6 @@ class MainActivity : AppCompatActivity() {
         btnEditStations.textSize = headerTextSize
         btnEditStations.text = editLabel
 
-        // Нижняя панель режима «Плитка»
         val gridBtnSize = if (isVeryCompactGridBar) 11f else 12.5f
         val gridPadH = if (isVeryCompactGridBar) (6 * d).toInt() else (8 * d).toInt()
         val gridPadV = if (isVeryCompactGridBar) (4 * d).toInt() else (5 * d).toInt()
@@ -3432,6 +3497,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        persistTripSessionState()
         lastAirTickMs = 0L
         lastTripTickMs = 0L
         clockHandler.removeCallbacks(clockRunnable)
