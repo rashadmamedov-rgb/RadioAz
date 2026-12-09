@@ -743,9 +743,9 @@ object UpdateChecker {
                     context,
                     tr(
                         context,
-                        "Quraşdırıcı açılmadı: ${e.javaClass.simpleName}: ${e.message ?: ""}",
-                        "Не удалось открыть установщик: ${e.javaClass.simpleName}: ${e.message ?: ""}",
-                        "Failed to open installer: ${e.javaClass.simpleName}: ${e.message ?: ""}"
+                        "Quraşdırıcı xətası: ${e.javaClass.simpleName}: ${e.message ?: ""}",
+                        "Ошибка установщика: ${e.javaClass.simpleName}: ${e.message ?: ""}",
+                        "Installer error: ${e.javaClass.simpleName}: ${e.message ?: ""}"
                     ),
                     Toast.LENGTH_LONG
                 ).show()
