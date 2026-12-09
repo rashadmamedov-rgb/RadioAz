@@ -90,6 +90,9 @@ class MainActivity : AppCompatActivity() {
     private data class TelemetryCardUi(
         val card: LinearLayout,
         val speedCol: TelemetryColumnUi,
+        val tripDistCol: TelemetryColumnUi,
+        val tripTimeCol: TelemetryColumnUi,
+        val tripMaxCol: TelemetryColumnUi,
         val courseCol: TelemetryColumnUi,
         val networkCol: TelemetryColumnUi,
         val dayCol: TelemetryColumnUi,
@@ -704,6 +707,7 @@ class MainActivity : AppCompatActivity() {
         compact: Boolean,
         screenWidthDp: Int,
         includeSpeedAndCourse: Boolean,
+        includeTripColumns: Boolean = false,
         showIcons: Boolean = true,
         largeCarMode: Boolean = false
     ): TelemetryCardUi {
@@ -715,12 +719,14 @@ class MainActivity : AppCompatActivity() {
             else -> 32
         }
         val labelSizeSp = when {
+            includeTripColumns && largeCarMode && !showIcons -> if (screenWidthDp >= 720) 13.5f else 11.5f
             largeCarMode && !showIcons -> if (screenWidthDp >= 720) 16f else 13.5f
             largeCarMode -> 13f
             compact -> 9.5f
             else -> 11.5f
         }
         val valueSizeSp = when {
+            includeTripColumns && largeCarMode && !showIcons -> if (screenWidthDp >= 720) 21f else 16.5f
             largeCarMode && !showIcons -> if (screenWidthDp >= 720) 27f else 21f
             largeCarMode -> 19f
             veryNarrow -> 11f
@@ -737,10 +743,10 @@ class MainActivity : AppCompatActivity() {
                 setStroke((1.3f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
             }
             setPadding(
-                (if (largeCarMode) 10f else if (compact) 5f else 12f).times(d).toInt(),
-                (if (largeCarMode) 8f else if (compact) 4f else 8f).times(d).toInt(),
-                (if (largeCarMode) 10f else if (compact) 5f else 12f).times(d).toInt(),
-                (if (largeCarMode) 8f else if (compact) 4f else 8f).times(d).toInt()
+                (if (largeCarMode) 8f else if (compact) 5f else 12f).times(d).toInt(),
+                (if (largeCarMode) 7f else if (compact) 4f else 8f).times(d).toInt(),
+                (if (largeCarMode) 8f else if (compact) 5f else 12f).times(d).toInt(),
+                (if (largeCarMode) 7f else if (compact) 4f else 8f).times(d).toInt()
             )
         }
 
@@ -751,8 +757,38 @@ class MainActivity : AppCompatActivity() {
             labelSizeSp = labelSizeSp,
             valueSizeSp = valueSizeSp,
             showIcon = showIcons,
-            weight = 1.08f,
+            weight = 1.05f,
             allowTwoLinesValue = true
+        )
+        val tripDistCol = buildTelemetryColumn(
+            type = TelemetryIconType.TRIP,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            labelSizeSp = labelSizeSp,
+            valueSizeSp = valueSizeSp,
+            showIcon = showIcons,
+            weight = 1.0f,
+            allowTwoLinesValue = false
+        )
+        val tripTimeCol = buildTelemetryColumn(
+            type = TelemetryIconType.TRIP,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            labelSizeSp = labelSizeSp,
+            valueSizeSp = valueSizeSp,
+            showIcon = showIcons,
+            weight = 0.95f,
+            allowTwoLinesValue = false
+        )
+        val tripMaxCol = buildTelemetryColumn(
+            type = TelemetryIconType.TRIP,
+            compact = compact,
+            iconSizeDp = iconSizeDp,
+            labelSizeSp = labelSizeSp,
+            valueSizeSp = valueSizeSp,
+            showIcon = showIcons,
+            weight = 1.0f,
+            allowTwoLinesValue = false
         )
         val courseCol = buildTelemetryColumn(
             type = TelemetryIconType.COURSE,
@@ -761,7 +797,7 @@ class MainActivity : AppCompatActivity() {
             labelSizeSp = labelSizeSp,
             valueSizeSp = valueSizeSp,
             showIcon = showIcons,
-            weight = 1.12f,
+            weight = 1.05f,
             allowTwoLinesValue = true
         )
         val networkCol = buildTelemetryColumn(
@@ -806,16 +842,38 @@ class MainActivity : AppCompatActivity() {
 
         if (includeSpeedAndCourse) {
             card.addView(speedCol.container)
+            if (includeTripColumns) {
+                card.addView(tripDistCol.container)
+                card.addView(tripTimeCol.container)
+                card.addView(tripMaxCol.container)
+            } else {
+                tripDistCol.container.visibility = View.GONE
+                tripTimeCol.container.visibility = View.GONE
+                tripMaxCol.container.visibility = View.GONE
+            }
             card.addView(courseCol.container)
         } else {
             speedCol.container.visibility = View.GONE
+            tripDistCol.container.visibility = View.GONE
+            tripTimeCol.container.visibility = View.GONE
+            tripMaxCol.container.visibility = View.GONE
             courseCol.container.visibility = View.GONE
         }
         card.addView(networkCol.container)
         card.addView(dayCol.container)
         card.addView(monthCol.container)
 
-        return TelemetryCardUi(card, speedCol, courseCol, networkCol, dayCol, monthCol)
+        return TelemetryCardUi(
+            card = card,
+            speedCol = speedCol,
+            tripDistCol = tripDistCol,
+            tripTimeCol = tripTimeCol,
+            tripMaxCol = tripMaxCol,
+            courseCol = courseCol,
+            networkCol = networkCol,
+            dayCol = dayCol,
+            monthCol = monthCol
+        )
     }
 
     private fun buildCompactTripBar(largeCarMode: Boolean = false): CompactTripBarUi {
@@ -1265,6 +1323,7 @@ class MainActivity : AppCompatActivity() {
             compact = compact,
             screenWidthDp = screenW,
             includeSpeedAndCourse = isCarMode,
+            includeTripColumns = isCarMode,
             showIcons = isPhone,
             largeCarMode = isCarMode
         )
@@ -1317,6 +1376,7 @@ class MainActivity : AppCompatActivity() {
             compact = compact,
             screenWidthDp = screenW,
             includeSpeedAndCourse = includeSpeedAndCourse,
+            includeTripColumns = false,
             showIcons = isPhone,
             largeCarMode = !isPhone
         )
@@ -1397,6 +1457,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshFiveColumnTelemetryLabels(
         speedStr: String,
+        tripDistStr: String,
+        tripTimeStr: String,
+        tripMaxStr: String,
         courseStr: String,
         netCompactStr: String,
         dayStr: String,
@@ -1404,6 +1467,9 @@ class MainActivity : AppCompatActivity() {
     ) {
         val lang = prefs.languageCode
         val lblSpeed = when (lang) { "az" -> "HIZ"; "en" -> "SPEED"; else -> "СКОРОСТЬ" }
+        val lblTripDist = when (lang) { "az" -> "MƏSAFƏ"; "en" -> "DIST"; else -> "ПУТЬ" }
+        val lblTripTime = when (lang) { "az" -> "VAXT"; "en" -> "TIME"; else -> "ВРЕМЯ" }
+        val lblTripMax = when (lang) { "az" -> "MAKS."; "en" -> "MAX"; else -> "МАКС." }
         val lblCourse = when (lang) { "az" -> "SƏMT"; "en" -> "COURSE"; else -> "КУРС" }
         val lblNet = when (lang) { "az" -> "ŞƏBƏKƏ"; "en" -> "NETWORK"; else -> "СЕТЬ" }
         val lblDay = when (lang) { "az" -> "GÜNLÜK"; "en" -> "DAILY"; else -> "ЗА ДЕНЬ" }
@@ -1412,36 +1478,58 @@ class MainActivity : AppCompatActivity() {
         val isCarMode = prefs.deviceProfile != "phone"
         val isWide = resources.configuration.screenWidthDp >= 720
 
-        val speedTextSize = if (isCarMode) {
-            when {
-                isWide -> if (speedStr.length >= 8) 22f else 27f
-                speedStr.length >= 8 -> 17.5f
-                else -> 21f
-            }
-        } else {
-            if (speedStr.length >= 8) 10.5f else 12.5f
-        }
-
-        val courseTextSize = if (isCarMode) {
-            when {
-                isWide -> if (courseStr.length >= 9) 20f else 26f
-                courseStr.length >= 9 -> 15.5f
-                else -> 21f
-            }
-        } else {
-            if (courseStr.length >= 9) 10f else 12.5f
-        }
-
-        val standardValSize = if (isCarMode) {
-            if (isWide) 25f else 19.5f
-        } else {
-            12.5f
-        }
-
         listOfNotNull(gridTelemetryCard, classicBottomTelemetryCard).forEach { ui ->
+            val hasTripCols = ui === gridTelemetryCard && isCarMode
+            val speedTextSize = if (isCarMode) {
+                when {
+                    hasTripCols && isWide -> if (speedStr.length >= 8) 18f else 21f
+                    hasTripCols -> if (speedStr.length >= 8) 14.5f else 16.5f
+                    isWide -> if (speedStr.length >= 8) 22f else 27f
+                    speedStr.length >= 8 -> 17.5f
+                    else -> 21f
+                }
+            } else {
+                if (speedStr.length >= 8) 10.5f else 12.5f
+            }
+
+            val courseTextSize = if (isCarMode) {
+                when {
+                    hasTripCols && isWide -> if (courseStr.length >= 9) 17f else 20.5f
+                    hasTripCols -> if (courseStr.length >= 9) 13.5f else 16f
+                    isWide -> if (courseStr.length >= 9) 20f else 26f
+                    courseStr.length >= 9 -> 15.5f
+                    else -> 21f
+                }
+            } else {
+                if (courseStr.length >= 9) 10f else 12.5f
+            }
+
+            val standardValSize = if (isCarMode) {
+                when {
+                    hasTripCols && isWide -> 20.5f
+                    hasTripCols -> 16.5f
+                    isWide -> 25f
+                    else -> 19.5f
+                }
+            } else {
+                12.5f
+            }
+
             ui.speedCol.labelTv.text = lblSpeed
             ui.speedCol.valueTv.textSize = speedTextSize
             ui.speedCol.valueTv.text = speedStr
+
+            ui.tripDistCol.labelTv.text = lblTripDist
+            ui.tripDistCol.valueTv.textSize = standardValSize
+            ui.tripDistCol.valueTv.text = tripDistStr
+
+            ui.tripTimeCol.labelTv.text = lblTripTime
+            ui.tripTimeCol.valueTv.textSize = standardValSize
+            ui.tripTimeCol.valueTv.text = tripTimeStr
+
+            ui.tripMaxCol.labelTv.text = lblTripMax
+            ui.tripMaxCol.valueTv.textSize = standardValSize
+            ui.tripMaxCol.valueTv.text = tripMaxStr
 
             ui.courseCol.labelTv.text = lblCourse
             ui.courseCol.valueTv.textSize = courseTextSize
@@ -2236,7 +2324,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvGridDailyTraffic?.text = when (lang) { "az" -> "Günlük: $dayStr"; "en" -> "Today: $dayStr"; else -> "За день: $dayStr" }
-        tvGridTelemetry?.text = "$speedStr • $courseStr • $netName • ${br}k"
+        tvGridTelemetry?.text = "$speedStr • $tripDistStr • $tripTimeStr • $tripMaxStr • $courseStr • $netName • ${br}k"
         if (!isWideCarMode) {
             tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
         }
@@ -2247,6 +2335,9 @@ class MainActivity : AppCompatActivity() {
         val netColumnValue = if (isClassicSplitCar) netName else "$netName • ${br}k"
         refreshFiveColumnTelemetryLabels(
             speedStr = speedStr,
+            tripDistStr = tripDistStr,
+            tripTimeStr = tripTimeStr,
+            tripMaxStr = tripMaxStr,
             courseStr = courseStr,
             netCompactStr = netColumnValue,
             dayStr = dayStr,
