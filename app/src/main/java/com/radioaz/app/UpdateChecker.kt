@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -259,28 +258,6 @@ object UpdateChecker {
             return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(
-                activity,
-                tr(
-                    activity,
-                    "Tətbiqlərin quraşdırılmasına icazə verin",
-                    "Разрешите установку приложений для RadioAz",
-                    "Allow installing unknown apps for RadioAz"
-                ),
-                Toast.LENGTH_LONG
-            ).show()
-            try {
-                val permIntent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(permIntent)
-            } catch (_: Exception) {
-            }
-            return
-        }
-
         val appContext = activity.applicationContext
         val fileName = "RadioAz-v2-${info.versionName}.apk"
 
@@ -304,9 +281,9 @@ object UpdateChecker {
                 activity,
                 tr(
                     activity,
-                    "Yükləmə başladı, bitdikdə quraşdırıcı açılacaq...",
-                    "Загрузка началась, по завершении откроется установщик...",
-                    "Download started, installer will open when finished..."
+                    "Yükləmə başladı...",
+                    "Загрузка обновления началась...",
+                    "Update download started..."
                 ),
                 Toast.LENGTH_LONG
             ).show()
@@ -392,9 +369,36 @@ object UpdateChecker {
                 context.startActivity(installIntent)
             }
         } catch (_: Exception) {
+            openFileInTotalCommanderOrManager(context, apkFile)
+        }
+    }
+
+    private fun openFileInTotalCommanderOrManager(context: Context, apkFile: File) {
+        try {
+            val authority = "${context.packageName}.fileprovider"
+            val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
+            val tcIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "*/*")
+                setPackage("com.ghisler.android.TotalCommander")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
+            }
+            context.grantUriPermission(
+                "com.ghisler.android.TotalCommander",
+                apkUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            context.startActivity(tcIntent)
+        } catch (_: Exception) {
             Toast.makeText(
                 context,
-                tr(context, "Quraşdırıcı açıla bilmədi", "Не удалось запустить установщик APK", "Failed to launch APK installer"),
+                tr(
+                    context,
+                    "Faylı Total Commander ilə açın: ${apkFile.name}",
+                    "Откройте скачанный APK через Total Commander: ${apkFile.name}",
+                    "Open downloaded APK via Total Commander: ${apkFile.name}"
+                ),
                 Toast.LENGTH_LONG
             ).show()
         }
