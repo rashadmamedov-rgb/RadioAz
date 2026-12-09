@@ -2162,7 +2162,7 @@ class MainActivity : AppCompatActivity() {
             updateGridHeaderWeatherText()
             UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
             refreshGroupButtonsUi()
-            rebuildTileGridPages(force = false)
+            rebuildTileGridPages(force = true)
             updateRightDashboardClockAndTelemetry()
             return
         }
@@ -2580,17 +2580,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
         prefs.showFavoritesOnly = !prefs.showFavoritesOnly
-        reloadStationListAndService()
+        reloadStationListAndService(resetToFirstPage = true)
     }
 
     private fun toggleCurrentStationFavoriteAction() {
-        val cur = stations.getOrNull(stationAdapter.activeIndex) ?: return
-        val added = prefs.toggleFavorite(cur.id)
+        val activeStation = stations.getOrNull(stationAdapter.activeIndex)
+            ?: gridPagerAdapter?.currentSelectedOrActiveStation()
+            ?: stations.firstOrNull()
+            ?: return
+        val added = prefs.toggleFavorite(activeStation.id)
         refreshGroupButtonsUi()
-        val msg = if (added) "★ ${cur.name}" else "☆ ${cur.name}"
+        val msg = if (added) "★ ${activeStation.name}" else "☆ ${activeStation.name}"
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         if (prefs.showFavoritesOnly && !added) {
-            reloadStationListAndService()
+            reloadStationListAndService(resetToFirstPage = true)
         }
     }
 
@@ -2695,7 +2698,7 @@ class MainActivity : AppCompatActivity() {
         val toggleExtraAction = {
             prefs.showFavoritesOnly = false
             prefs.showExtraStations = !prefs.showExtraStations
-            reloadStationListAndService()
+            reloadStationListAndService(resetToFirstPage = true)
         }
 
         btnToggleExtra.setOnClickListener { toggleExtraAction() }
@@ -2712,7 +2715,7 @@ class MainActivity : AppCompatActivity() {
                 changed = true
             }
             if (changed) {
-                reloadStationListAndService()
+                reloadStationListAndService(resetToFirstPage = true)
             } else {
                 refreshGroupButtonsUi()
             }
@@ -2731,17 +2734,17 @@ class MainActivity : AppCompatActivity() {
         btnGridEdit?.setOnClickListener { openEditAction() }
     }
 
-    private fun reloadStationListAndService() {
+    private fun reloadStationListAndService(resetToFirstPage: Boolean = false) {
         stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
         stationAdapter.updateStations(stations)
+        RadioService.reloadPlaylist(this)
+        val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
         if (prefs.layoutStyle == 1) {
             lastGridViewportW = -1
             lastGridViewportH = -1
-            rebuildTileGridPages(force = true, resetToFirstPage = true)
+            rebuildTileGridPages(force = true, resetToFirstPage = resetToFirstPage)
         }
-        RadioService.reloadPlaylist(this)
-        val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
         updateUiForStation(idx, instantScroll = true)
         refreshGroupButtonsUi()
         updateRightDashboardClockAndTelemetry()
@@ -2842,6 +2845,7 @@ class MainActivity : AppCompatActivity() {
         btnFilterFavorites.setTextColor(if (prefs.showFavoritesOnly) accent else normalText)
 
         val cur = stations.getOrNull(stationAdapter.activeIndex)
+            ?: gridPagerAdapter?.currentSelectedOrActiveStation()
         val isFav = cur != null && prefs.isFavorite(cur.id)
         btnAddCurrentFav.text = when (lang) {
             "az" -> if (isFav) "★ Seçilmişdə" else "☆ Seçilmişə"
@@ -2991,7 +2995,7 @@ class MainActivity : AppCompatActivity() {
             val activeId = stations.getOrNull(stationAdapter.activeIndex)?.id
             val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
-            gridPagerAdapter = GridPagesAdapter(
+            val newAdapter = GridPagesAdapter(
                 pages = pages,
                 cols = cols,
                 activeStationId = activeId,
@@ -3014,7 +3018,9 @@ class MainActivity : AppCompatActivity() {
                     RadioService.reloadPlaylist(this)
                 }
             )
-            vp.adapter = gridPagerAdapter
+            gridPagerAdapter = newAdapter
+            vp.adapter = null
+            vp.adapter = newAdapter
 
             val targetPage = if (resetToFirstPage) {
                 0
@@ -3046,6 +3052,15 @@ class MainActivity : AppCompatActivity() {
     ) : RecyclerView.Adapter<GridPagesAdapter.PageVH>() {
 
         private val pageAdapters = mutableMapOf<Int, StationAdapter>()
+
+        fun currentSelectedOrActiveStation(): Station? {
+            if (!activeStationId.isNullOrBlank()) {
+                pages.forEach { page ->
+                    page.firstOrNull { it.id == activeStationId }?.let { return it }
+                }
+            }
+            return pages.firstOrNull()?.firstOrNull()
+        }
 
         fun updatePlaybackState(stationId: String?, playing: Boolean) {
             activeStationId = stationId
