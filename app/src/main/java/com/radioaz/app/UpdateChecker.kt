@@ -4,9 +4,11 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -17,6 +19,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import java.io.File
+import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -38,9 +41,12 @@ object UpdateChecker {
     var availableUpdate: ReleaseUpdateInfo? = null
         private set
 
-    fun clearStaleUpdateIfInstalled(activity: Activity) {
+    @Volatile
+    private var activeActivityRef: WeakReference<Activity>? = null
+
+    fun clearStaleUpdateIfInstalled(context: Context) {
         val curInfo = availableUpdate ?: return
-        val currentVer = getCurrentVersionName(activity)
+        val currentVer = getCurrentVersionName(context)
         if (compareVersions(curInfo.versionName, currentVer) <= 0) {
             availableUpdate = null
         }
@@ -70,11 +76,31 @@ object UpdateChecker {
         }
     }
 
+    private fun cleanupOldApks(context: Context) {
+        val dirs = listOfNotNull(
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            context.getExternalFilesDir(null),
+            context.cacheDir,
+            File(context.cacheDir, "updates")
+        )
+        dirs.forEach { dir ->
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.endsWith(".apk", ignoreCase = true)) {
+                    try {
+                        file.delete()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
     fun checkForUpdates(
         activity: Activity,
         silentIfUpToDate: Boolean = true,
         onUpdateAvailable: ((ReleaseUpdateInfo) -> Unit)? = null
     ) {
+        activeActivityRef = WeakReference(activity)
         clearStaleUpdateIfInstalled(activity)
         val mainHandler = Handler(Looper.getMainLooper())
         Thread {
@@ -198,6 +224,7 @@ object UpdateChecker {
 
     fun showUpdateDialog(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
+        activeActivityRef = WeakReference(activity)
         val currentVer = getCurrentVersionName(activity)
         if (compareVersions(info.versionName, currentVer) <= 0) {
             availableUpdate = null
@@ -225,6 +252,7 @@ object UpdateChecker {
 
     fun startDownloadAndInstall(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
+        activeActivityRef = WeakReference(activity)
         val currentVer = getCurrentVersionName(activity)
         if (compareVersions(info.versionName, currentVer) <= 0) {
             availableUpdate = null
@@ -256,13 +284,8 @@ object UpdateChecker {
         val appContext = activity.applicationContext
         val fileName = "RadioAz-v2-${info.versionName}.apk"
 
-        // Удаляем старые скачанные версии из приватной папки загрузок приложения
+        cleanupOldApks(appContext)
         val appDownloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        appDownloadsDir?.listFiles()?.forEach { old ->
-            if (old.isFile && old.name.endsWith(".apk", ignoreCase = true)) {
-                old.delete()
-            }
-        }
 
         try {
             val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -319,8 +342,9 @@ object UpdateChecker {
 
                     val downloadedFile = File(appDownloadsDir, fileName)
                     if (downloadedFile.exists() && downloadedFile.length() > 100_000L) {
-                        availableUpdate = null
-                        installApkFile(appContext, downloadedFile)
+                        Handler(Looper.getMainLooper()).post {
+                            installApkFile(appContext, downloadedFile)
+                        }
                     }
                 }
             }
@@ -333,7 +357,6 @@ object UpdateChecker {
                 appContext.registerReceiver(receiver, filter)
             }
         } catch (_: Exception) {
-            // Запасной вариант — открыть прямую ссылку в браузере, как при ручном скачивании
             try {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
             } catch (_: Exception) {
@@ -341,7 +364,7 @@ object UpdateChecker {
         }
     }
 
-    private fun installApkFile(context: Context, apkFile: File) {
+    fun installApkFile(context: Context, apkFile: File) {
         try {
             val authority = "${context.packageName}.fileprovider"
             val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
@@ -349,9 +372,25 @@ object UpdateChecker {
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
             }
-            context.startActivity(installIntent)
+
+            val resolved = context.packageManager.queryIntentActivities(
+                installIntent,
+                PackageManager.MATCH_DEFAULT_ONLY
+            )
+            for (info in resolved) {
+                val targetPkg = info.activityInfo?.packageName ?: continue
+                context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+            val act = activeActivityRef?.get()
+            if (act != null && !act.isFinishing && !act.isDestroyed) {
+                act.startActivity(installIntent)
+            } else {
+                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(installIntent)
+            }
         } catch (_: Exception) {
             Toast.makeText(
                 context,
