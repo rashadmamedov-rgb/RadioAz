@@ -74,7 +74,7 @@ object UpdateChecker {
             pendingInstallApkPath = null
             mainHandler.postDelayed({
                 installApkFile(activity.applicationContext, file)
-            }, 250L)
+            }, 300L)
         }
     }
 
@@ -447,6 +447,40 @@ object UpdateChecker {
         return dialog
     }
 
+    private fun waitForStableApkAndInstall(
+        context: Context,
+        apkFile: File,
+        lastSize: Long = -1L,
+        attemptsLeft: Int = 10
+    ) {
+        if (!apkFile.exists()) {
+            if (attemptsLeft > 0) {
+                mainHandler.postDelayed({
+                    waitForStableApkAndInstall(context, apkFile, lastSize, attemptsLeft - 1)
+                }, 250L)
+            } else {
+                openFileInTotalCommanderOrManager(context, apkFile)
+            }
+            return
+        }
+
+        val curSize = apkFile.length()
+        if (curSize > 100_000L && (curSize == lastSize || attemptsLeft <= 4)) {
+            installApkFile(context, apkFile)
+            return
+        }
+
+        if (attemptsLeft > 0) {
+            mainHandler.postDelayed({
+                waitForStableApkAndInstall(context, apkFile, curSize, attemptsLeft - 1)
+            }, 250L)
+        } else if (curSize > 100_000L) {
+            installApkFile(context, apkFile)
+        } else {
+            openFileInTotalCommanderOrManager(context, apkFile)
+        }
+    }
+
     fun startDownloadAndInstall(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
         activeActivityRef = WeakReference(activity)
@@ -483,20 +517,13 @@ object UpdateChecker {
             var finished = false
             var progressDialog: AlertDialog? = null
 
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) {
-                    val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-                    if (id != downloadId || finished) return
+            val finishDownloadIfReady = {
+                if (!finished) {
                     finished = true
-                    try {
-                        appContext.unregisterReceiver(this)
-                    } catch (_: Exception) {
-                    }
                     try {
                         progressDialog?.dismiss()
                     } catch (_: Exception) {
                     }
-
                     val query = DownloadManager.Query().setFilterById(downloadId)
                     val cursor = dm.query(query)
                     var success = false
@@ -519,15 +546,26 @@ object UpdateChecker {
                             tr(appContext, "Yeniləmə yüklənmədi", "Не удалось скачать обновление", "Failed to download update"),
                             Toast.LENGTH_SHORT
                         ).show()
-                        return
+                    } else {
+                        val resolvedFile = resolveDownloadedApkFile(appContext, expectedFile, localUriStr)
+                        if (resolvedFile != null) {
+                            waitForStableApkAndInstall(appContext, resolvedFile)
+                        } else {
+                            waitForStableApkAndInstall(appContext, expectedFile)
+                        }
                     }
+                }
+            }
 
-                    val resolvedFile = resolveDownloadedApkFile(appContext, expectedFile, localUriStr)
-                    if (resolvedFile != null && resolvedFile.exists() && resolvedFile.length() > 100_000L) {
-                        mainHandler.postDelayed({
-                            installApkFile(appContext, resolvedFile)
-                        }, 300L)
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+                    if (id != downloadId) return
+                    try {
+                        appContext.unregisterReceiver(this)
+                    } catch (_: Exception) {
                     }
+                    mainHandler.post { finishDownloadIfReady() }
                 }
             }
 
@@ -539,15 +577,54 @@ object UpdateChecker {
                 appContext.registerReceiver(receiver, filter)
             }
 
+            // Страховочный опрос статуса DownloadManager на случай, если broadcast придёт с задержкой
+            val statusWatcher = object : Runnable {
+                override fun run() {
+                    if (finished) return
+                    try {
+                        val cursor = dm.query(DownloadManager.Query().setFilterById(downloadId))
+                        if (cursor != null && cursor.moveToFirst()) {
+                            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                            val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                            cursor.close()
+                            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                                try {
+                                    appContext.unregisterReceiver(receiver)
+                                } catch (_: Exception) {
+                                }
+                                finishDownloadIfReady()
+                                return
+                            }
+                            if (status == DownloadManager.STATUS_FAILED) {
+                                try {
+                                    appContext.unregisterReceiver(receiver)
+                                } catch (_: Exception) {
+                                }
+                                finishDownloadIfReady()
+                                return
+                            }
+                        } else {
+                            cursor?.close()
+                        }
+                    } catch (_: Exception) {
+                    }
+                    if (!finished) {
+                        mainHandler.postDelayed(this, 600L)
+                    }
+                }
+            }
+
             progressDialog = showDownloadProgressDialog(activity, info, dm, downloadId) {
                 if (!finished) {
                     finished = true
+                    mainHandler.removeCallbacks(statusWatcher)
                     try {
                         appContext.unregisterReceiver(receiver)
                     } catch (_: Exception) {
                     }
                 }
             }
+            mainHandler.postDelayed(statusWatcher, 800L)
         } catch (_: Exception) {
             try {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
@@ -592,7 +669,6 @@ object UpdateChecker {
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 clipData = ClipData.newRawUri("RadioAz APK", apkUri)
             }
 
@@ -605,45 +681,36 @@ object UpdateChecker {
                 context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            var launched = false
             val act = activeActivityRef?.get()
             if (act != null && !act.isFinishing && !act.isDestroyed) {
-                try {
-                    val actIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(apkUri, "application/vnd.android.package-archive")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-                    }
-                    act.startActivity(actIntent)
-                    launched = true
-                } catch (_: Exception) {
-                    launched = false
+                act.startActivity(installIntent)
+            } else {
+                val newTaskIntent = Intent(installIntent).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-            }
-
-            if (!launched) {
-                context.startActivity(installIntent)
+                context.startActivity(newTaskIntent)
             }
             pendingInstallApkPath = null
         } catch (_: Exception) {
-            @Suppress("DEPRECATION")
-            try {
-                val authority = "${context.packageName}.fileprovider"
-                val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
-                val legacyIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                    setData(apkUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(legacyIntent)
-                pendingInstallApkPath = null
-            } catch (_: Exception) {
-                openFileInTotalCommanderOrManager(context, apkFile)
-            }
+            openFileInTotalCommanderOrManager(context, apkFile)
         }
     }
 
     private fun openFileInTotalCommanderOrManager(context: Context, apkFile: File) {
+        try {
+            val authority = "${context.packageName}.fileprovider"
+            val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
+            }
+            context.startActivity(installIntent)
+            return
+        } catch (_: Exception) {
+        }
+
         try {
             val authority = "${context.packageName}.fileprovider"
             val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
@@ -661,16 +728,18 @@ object UpdateChecker {
             )
             context.startActivity(tcIntent)
         } catch (_: Exception) {
-            Toast.makeText(
-                context,
-                tr(
+            mainHandler.post {
+                Toast.makeText(
                     context,
-                    "Faylı Total Commander ilə açın: ${apkFile.name}",
-                    "Откройте скачанный APK через Total Commander: ${apkFile.name}",
-                    "Open downloaded APK via Total Commander: ${apkFile.name}"
-                ),
-                Toast.LENGTH_LONG
-            ).show()
+                    tr(
+                        context,
+                        "Faylı Total Commander ilə açın: ${apkFile.name}",
+                        "Откройте скачанный APK через Total Commander: ${apkFile.name}",
+                        "Open downloaded APK via Total Commander: ${apkFile.name}"
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
