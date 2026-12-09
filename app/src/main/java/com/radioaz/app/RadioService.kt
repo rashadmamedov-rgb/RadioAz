@@ -520,8 +520,15 @@ class RadioService : MediaSessionService() {
     }
 
     fun applyCurrentStationVolume() {
-        val st = currentStations.getOrNull(currentStationIndex)
-        val pct = st?.volumePercent ?: 100
+        if (!::player.isInitialized) return
+        val activeIdx = if (player.mediaItemCount > 0) {
+            player.currentMediaItemIndex.coerceIn(0, currentStations.lastIndex.coerceAtLeast(0))
+        } else {
+            currentStationIndex.coerceIn(0, currentStations.lastIndex.coerceAtLeast(0))
+        }
+        currentStationIndex = activeIdx
+        val st = currentStations.getOrNull(activeIdx)
+        val pct = (st?.volumePercent ?: 100).coerceIn(50, 150)
         val duckMult = if (isDucked) 0.2f else 1.0f
 
         val baseVol = if (pct <= 100) (pct / 100f) else 1.0f
@@ -529,7 +536,7 @@ class RadioService : MediaSessionService() {
 
         val extraGainMb = if (pct > 100) (pct - 100) * 14 else 0
         val levelingGainMb = if (prefs.autoVolumeLeveling) prefs.autoVolumeLevelPercent * 6 else 0
-        val totalGainMb = extraGainMb + levelingGainMb
+        val totalGainMb = (extraGainMb + levelingGainMb).coerceIn(0, 2000)
 
         try {
             loudnessEnhancer?.let { le ->
