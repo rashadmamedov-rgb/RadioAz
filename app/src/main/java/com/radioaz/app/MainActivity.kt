@@ -374,30 +374,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(
-                this,
-                tr(
-                    "Naməlum mənbələrdən quraşdırmaya icazə verin",
-                    "Разрешите установку из неизвестных источников для RadioAz",
-                    "Allow installing unknown apps for RadioAz"
-                ),
-                Toast.LENGTH_LONG
-            ).show()
-            try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            } catch (_: Exception) {
-            }
-            return
-        }
-
         val apkFile = findDownloadedApkFile(info)
-        if (apkFile != null && apkFile.exists() && apkFile.length() > 0L) {
+        if (apkFile != null && apkFile.exists() && apkFile.length() > 100_000L) {
             launchApkInstallerSafely(apkFile)
         } else {
             try {
