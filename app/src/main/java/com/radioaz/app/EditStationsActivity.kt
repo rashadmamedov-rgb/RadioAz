@@ -185,6 +185,7 @@ class EditStationsActivity : AppCompatActivity() {
     private fun showEditStationDialog(position: Int) {
         if (position !in stations.indices) return
         val station = stations[position]
+        val d = resources.displayMetrics.density
 
         val dialogLayoutId = resources.getIdentifier("dialog_edit_station", "layout", packageName)
         val dialogView: View = if (dialogLayoutId != 0) {
@@ -192,7 +193,7 @@ class EditStationsActivity : AppCompatActivity() {
         } else {
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(40, 24, 40, 12)
+                setPadding((20 * d).toInt(), (12 * d).toInt(), (20 * d).toInt(), (8 * d).toInt())
             }
         }
 
@@ -203,14 +204,30 @@ class EditStationsActivity : AppCompatActivity() {
             return dialogView.findViewById<T>(id)
         }
 
-        val etName = findInDialog<EditText>("etStationName")
-        val etSubtitle = findInDialog<EditText>("etStationSubtitle")
-        val etUrl = findInDialog<EditText>("etStationUrl")
-        val etLogoUrl = findInDialog<EditText>("etStationLogoUrl")
-        val cbExtra = findInDialog<CheckBox>("cbExtraStation")
-        val cbFav = findInDialog<CheckBox>("cbFavStation")
-        val tvVol = findInDialog<TextView>("tvStationVolume")
-        val sbVol = findInDialog<SeekBar>("sbStationVolume")
+        var etName = findInDialog<EditText>("etStationName")
+        var etSubtitle = findInDialog<EditText>("etStationSubtitle")
+        var etUrl = findInDialog<EditText>("etStationUrl")
+        var etLogoUrl = findInDialog<EditText>("etStationLogoUrl")
+        var cbExtra = findInDialog<CheckBox>("cbExtraStation")
+        var cbFav = findInDialog<CheckBox>("cbFavStation")
+        var tvVol = findInDialog<TextView>("tvStationVolume")
+        var sbVol = findInDialog<SeekBar>("sbStationVolume")
+
+        if (dialogView is LinearLayout && dialogLayoutId == 0) {
+            etName = EditText(this).apply { setText(station.name) }
+            etSubtitle = EditText(this).apply { setText(station.subtitle) }
+            etUrl = EditText(this).apply { setText(station.streamUrl) }
+            etLogoUrl = EditText(this).apply { setText(station.logoUrl ?: "") }
+            cbExtra = CheckBox(this)
+            cbFav = CheckBox(this)
+
+            dialogView.addView(etName)
+            dialogView.addView(etSubtitle)
+            dialogView.addView(etUrl)
+            dialogView.addView(etLogoUrl)
+            dialogView.addView(cbExtra)
+            dialogView.addView(cbFav)
+        }
 
         etName?.hint = tr("Kanalın adı", "Название станции", "Station name")
         etSubtitle?.hint = tr("Alt başlıq", "Подпись", "Subtitle")
@@ -231,10 +248,10 @@ class EditStationsActivity : AppCompatActivity() {
                     autofillFromStreamUrl(curUrl, etName, etSubtitle, etLogoUrl, showFeedback = true)
                 }
             }
-            val insertIdx = if (etLogoUrl != null) {
+            val insertIdx = if (etLogoUrl != null && dialogView.indexOfChild(etLogoUrl) >= 0) {
                 (dialogView.indexOfChild(etLogoUrl) + 1).coerceAtMost(dialogView.childCount)
             } else {
-                0
+                dialogView.childCount
             }
             dialogView.addView(autoBtn, insertIdx)
         }
@@ -246,10 +263,32 @@ class EditStationsActivity : AppCompatActivity() {
         cbFav?.isChecked = prefs.isFavorite(station.id)
 
         val initVol = station.volumePercent.coerceIn(50, 150)
+
+        if (dialogView is LinearLayout && (tvVol == null || sbVol == null)) {
+            if (tvVol == null) {
+                tvVol = TextView(this).apply {
+                    textSize = 14f
+                    setPadding(0, (10 * d).toInt(), 0, (4 * d).toInt())
+                }
+                dialogView.addView(tvVol)
+            }
+            if (sbVol == null) {
+                sbVol = SeekBar(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                dialogView.addView(sbVol)
+            }
+        }
+
+        tvVol?.visibility = View.VISIBLE
+        sbVol?.visibility = View.VISIBLE
         tvVol?.text = tr(
-            "Kanalın səsi: \$initVol%",
-            "Громкость канала: \$initVol%",
-            "Channel volume: \$initVol%"
+            "Kanalın səsi: $initVol%",
+            "Громкость канала: $initVol%",
+            "Channel volume: $initVol%"
         )
         sbVol?.max = 100
         sbVol?.progress = initVol - 50
@@ -257,9 +296,9 @@ class EditStationsActivity : AppCompatActivity() {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                 val pct = p + 50
                 tvVol?.text = tr(
-                    "Kanalın səsi: \$pct%",
-                    "Громкость канала: \$pct%",
-                    "Channel volume: \$pct%"
+                    "Kanalın səsi: $pct%",
+                    "Громкость канала: $pct%",
+                    "Channel volume: $pct%"
                 )
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -324,9 +363,7 @@ class EditStationsActivity : AppCompatActivity() {
             }
             .setNegativeButton(tr("Ləğv et", "Отмена", "Cancel"), null)
 
-        if (dialogLayoutId != 0) {
-            builder.setView(dialogView)
-        }
+        builder.setView(dialogView)
         builder.show()
     }
 
@@ -374,7 +411,7 @@ class EditStationsActivity : AppCompatActivity() {
                 setColor(st.accentColorInt())
             }
 
-            val tagKey = "\${st.id}_${st.logoUrl}_${st.name}"
+            val tagKey = "${st.id}_${st.logoUrl}_${st.name}"
             holder.ivLogo?.tag = tagKey
             holder.ivLogo?.visibility = View.GONE
             holder.tvMark?.visibility = View.VISIBLE
@@ -391,7 +428,7 @@ class EditStationsActivity : AppCompatActivity() {
             }
 
             holder.tvName?.text = st.name
-            val volPrefix = if (vol != 100) "[\$vol%] " else ""
+            val volPrefix = if (vol != 100) "[$vol%] " else ""
             holder.tvSubtitle?.text = if (st.subtitle.isNotBlank()) {
                 "$volPrefix${st.subtitle}"
             } else {
