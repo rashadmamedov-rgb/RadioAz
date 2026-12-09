@@ -86,6 +86,53 @@ object UpdateChecker {
         }
     }
 
+    private fun resolveApkContentUri(context: Context, apkFile: File): Uri? {
+        val candidates = listOf(
+            "${context.packageName}.fileprovider",
+            "${context.packageName}.provider",
+            "${context.packageName}.androidx.core.content.FileProvider"
+        ).distinct()
+
+        for (auth in candidates) {
+            try {
+                val uri = FileProvider.getUriForFile(context, auth, apkFile)
+                if (uri != null) return uri
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PROVIDERS.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_PROVIDERS
+                )
+            }
+            val authorities = pkgInfo.providers
+                ?.mapNotNull { it.authority }
+                ?.filter { it.isNotBlank() }
+                ?.distinct()
+                .orEmpty()
+
+            for (auth in authorities) {
+                try {
+                    val uri = FileProvider.getUriForFile(context, auth, apkFile)
+                    if (uri != null) return uri
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        return null
+    }
+
     private fun promptUnknownSourcesPermission(context: Context, apkFile: File): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
         if (context.packageManager.canRequestPackageInstalls()) return true
@@ -122,7 +169,6 @@ object UpdateChecker {
                     context.startActivity(settingsIntent)
                 }
             } catch (_: Exception) {
-                openFileInTotalCommanderOrManager(context, apkFile)
             }
         }
         return false
@@ -451,7 +497,7 @@ object UpdateChecker {
         context: Context,
         apkFile: File,
         lastSize: Long = -1L,
-        attemptsLeft: Int = 10
+        attemptsLeft: Int = 12
     ) {
         if (!apkFile.exists()) {
             if (attemptsLeft > 0) {
@@ -459,13 +505,24 @@ object UpdateChecker {
                     waitForStableApkAndInstall(context, apkFile, lastSize, attemptsLeft - 1)
                 }, 250L)
             } else {
-                openFileInTotalCommanderOrManager(context, apkFile)
+                mainHandler.post {
+                    Toast.makeText(
+                        context,
+                        tr(
+                            context,
+                            "APK faylı tapılmadı",
+                            "Скачанный APK-файл не найден на диске",
+                            "Downloaded APK file not found"
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
             return
         }
 
         val curSize = apkFile.length()
-        if (curSize > 100_000L && (curSize == lastSize || attemptsLeft <= 4)) {
+        if (curSize > 100_000L && (curSize == lastSize || attemptsLeft <= 5)) {
             installApkFile(context, apkFile)
             return
         }
@@ -476,8 +533,6 @@ object UpdateChecker {
             }, 250L)
         } else if (curSize > 100_000L) {
             installApkFile(context, apkFile)
-        } else {
-            openFileInTotalCommanderOrManager(context, apkFile)
         }
     }
 
@@ -577,7 +632,6 @@ object UpdateChecker {
                 appContext.registerReceiver(receiver, filter)
             }
 
-            // Страховочный опрос статуса DownloadManager на случай, если broadcast придёт с задержкой
             val statusWatcher = object : Runnable {
                 override fun run() {
                     if (finished) return
@@ -587,15 +641,7 @@ object UpdateChecker {
                             val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                             val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
                             cursor.close()
-                            if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                                try {
-                                    appContext.unregisterReceiver(receiver)
-                                } catch (_: Exception) {
-                                }
-                                finishDownloadIfReady()
-                                return
-                            }
-                            if (status == DownloadManager.STATUS_FAILED) {
+                            if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) {
                                 try {
                                     appContext.unregisterReceiver(receiver)
                                 } catch (_: Exception) {
@@ -609,7 +655,7 @@ object UpdateChecker {
                     } catch (_: Exception) {
                     }
                     if (!finished) {
-                        mainHandler.postDelayed(this, 600L)
+                        mainHandler.postDelayed(this, 500L)
                     }
                 }
             }
@@ -624,7 +670,7 @@ object UpdateChecker {
                     }
                 }
             }
-            mainHandler.postDelayed(statusWatcher, 800L)
+            mainHandler.postDelayed(statusWatcher, 600L)
         } catch (_: Exception) {
             try {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
@@ -663,8 +709,8 @@ object UpdateChecker {
                 return
             }
 
-            val authority = "${context.packageName}.fileprovider"
-            val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
+            val apkUri: Uri = resolveApkContentUri(context, apkFile)
+                ?: throw IllegalStateException("FileProvider URI not resolved for ${apkFile.absolutePath}")
 
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
@@ -691,51 +737,15 @@ object UpdateChecker {
                 context.startActivity(newTaskIntent)
             }
             pendingInstallApkPath = null
-        } catch (_: Exception) {
-            openFileInTotalCommanderOrManager(context, apkFile)
-        }
-    }
-
-    private fun openFileInTotalCommanderOrManager(context: Context, apkFile: File) {
-        try {
-            val authority = "${context.packageName}.fileprovider"
-            val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-            }
-            context.startActivity(installIntent)
-            return
-        } catch (_: Exception) {
-        }
-
-        try {
-            val authority = "${context.packageName}.fileprovider"
-            val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
-            val tcIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "*/*")
-                setPackage("com.ghisler.android.TotalCommander")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-            }
-            context.grantUriPermission(
-                "com.ghisler.android.TotalCommander",
-                apkUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            context.startActivity(tcIntent)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             mainHandler.post {
                 Toast.makeText(
                     context,
                     tr(
                         context,
-                        "Faylı Total Commander ilə açın: ${apkFile.name}",
-                        "Откройте скачанный APK через Total Commander: ${apkFile.name}",
-                        "Open downloaded APK via Total Commander: ${apkFile.name}"
+                        "Quraşdırıcı açılmadı: ${e.javaClass.simpleName}: ${e.message ?: ""}",
+                        "Не удалось открыть установщик: ${e.javaClass.simpleName}: ${e.message ?: ""}",
+                        "Failed to open installer: ${e.javaClass.simpleName}: ${e.message ?: ""}"
                     ),
                     Toast.LENGTH_LONG
                 ).show()
