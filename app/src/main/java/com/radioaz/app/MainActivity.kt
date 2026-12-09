@@ -2267,6 +2267,7 @@ class MainActivity : AppCompatActivity() {
         val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
         val detail = info?.detailedLine(lang) ?: ""
         val isWideScreen = resources.configuration.screenWidthDp >= 720
+        val hasBadge = gridUpdateBadge?.visibility == View.VISIBLE
         val cleanDetail = if (detail.isNotBlank()) {
             detail
                 .replace(", ощущается ", " (ощ. ")
@@ -2297,10 +2298,11 @@ class MainActivity : AppCompatActivity() {
         val combined = if (cleanDetail.isNotBlank()) "$city • $cleanDetail" else city
         tv.text = combined
         tv.textSize = when {
-            isWideScreen && combined.length <= 36 -> 20f
-            isWideScreen -> 18.5f
-            combined.length <= 32 -> 17.5f
-            else -> 16.5f
+            isWideScreen && !hasBadge && combined.length <= 36 -> 20f
+            isWideScreen && combined.length <= 42 -> 18.5f
+            isWideScreen -> 17.5f
+            combined.length <= 30 -> 17.5f
+            else -> 16f
         }
     }
 
@@ -2749,7 +2751,7 @@ class MainActivity : AppCompatActivity() {
         val normalText = ContextCompat.getColor(this, R.color.text_primary)
         val isPhone = prefs.deviceProfile == "phone"
         val screenWidthDp = resources.configuration.screenWidthDp
-        val isVeryCompactGridBar = screenWidthDp < 780
+        val isVeryCompactGridBar = screenWidthDp < 840
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val isPhoneLandscape = isPhone &&
@@ -2858,12 +2860,12 @@ class MainActivity : AppCompatActivity() {
         btnEditStations.textSize = headerTextSize
         btnEditStations.text = editLabel
 
-        val gridBtnSize = if (isVeryCompactGridBar) 11f else 12.5f
-        val gridPadH = if (isVeryCompactGridBar) (6 * d).toInt() else (8 * d).toInt()
+        val gridBtnSize = if (isVeryCompactGridBar) 10.5f else 12.5f
+        val gridPadH = if (isVeryCompactGridBar) (5 * d).toInt() else (8 * d).toInt()
         val gridPadV = if (isVeryCompactGridBar) (4 * d).toInt() else (5 * d).toInt()
 
-        tvGridNowStation?.textSize = if (isVeryCompactGridBar) 12f else 13.5f
-        tvGridNowStation?.visibility = if (screenWidthDp < 560) View.GONE else View.VISIBLE
+        tvGridNowStation?.textSize = if (isVeryCompactGridBar) 11.5f else 13.5f
+        tvGridNowStation?.visibility = if (screenWidthDp < 640) View.GONE else View.VISIBLE
 
         btnGridFavFilter?.apply {
             textSize = gridBtnSize
@@ -2892,7 +2894,7 @@ class MainActivity : AppCompatActivity() {
             textSize = gridBtnSize
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
             text = when (lang) {
-                "az" -> "Radiostansiyalar"
+                "az" -> "Kanallar"
                 "en" -> "Stations"
                 else -> "Радиостанции"
             }
@@ -2905,7 +2907,7 @@ class MainActivity : AppCompatActivity() {
             text = when (lang) {
                 "az" -> if (extraActive) "✓ Əlavə" else "+ Əlavə"
                 "en" -> if (extraActive) "✓ Extra" else "+ Extra"
-                else -> if (extraActive) "✓ Доп. каналы" else "+ Доп. каналы"
+                else -> if (extraActive) "✓ Доп." else "+ Доп."
             }
             setTextColor(if (extraActive) accent else normalText)
         }
@@ -2913,7 +2915,11 @@ class MainActivity : AppCompatActivity() {
         btnGridEdit?.apply {
             textSize = gridBtnSize
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
-            text = editLabel
+            text = when (lang) {
+                "az" -> "Dəyiş"
+                "en" -> "Edit"
+                else -> "Измен."
+            }
             setTextColor(normalText)
         }
     }
@@ -3784,6 +3790,7 @@ class MainActivity : AppCompatActivity() {
                     tvGridHeaderWeather?.layoutParams = wLp
                 }
             }
+            updateGridHeaderWeatherText()
         } else {
             gridUpdateBadge?.clearAnimation()
             gridUpdateBadge?.visibility = View.GONE
