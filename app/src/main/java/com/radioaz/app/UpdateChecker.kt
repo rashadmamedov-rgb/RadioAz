@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -43,12 +44,82 @@ object UpdateChecker {
     @Volatile
     private var activeActivityRef: WeakReference<Activity>? = null
 
+    @Volatile
+    private var pendingInstallApkPath: String? = null
+
     fun clearStaleUpdateIfInstalled(context: Context) {
         val curInfo = availableUpdate ?: return
         val currentVer = getCurrentVersionName(context)
         if (compareVersions(curInfo.versionName, currentVer) <= 0) {
             availableUpdate = null
         }
+    }
+
+    fun resumePendingInstallIfNeeded(activity: Activity) {
+        activeActivityRef = WeakReference(activity)
+        val path = pendingInstallApkPath ?: return
+        val file = File(path)
+        if (!file.exists() || file.length() <= 100_000L) {
+            pendingInstallApkPath = null
+            return
+        }
+        if (canInstallUnknownApks(activity)) {
+            pendingInstallApkPath = null
+            Handler(Looper.getMainLooper()).postDelayed({
+                installApkFile(activity.applicationContext, file)
+            }, 250L)
+        }
+    }
+
+    private fun canInstallUnknownApks(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun promptUnknownSourcesPermission(context: Context, apkFile: File): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        if (context.packageManager.canRequestPackageInstalls()) return true
+
+        pendingInstallApkPath = apkFile.absolutePath
+        val act = activeActivityRef?.get()
+        val settingsIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.post {
+            Toast.makeText(
+                act ?: context,
+                tr(
+                    context,
+                    "APK quraşdırmaq üçün naməlum mənbələrə icazə verin",
+                    "Разрешите установку из неизвестных источников для обновления",
+                    "Allow installing from unknown sources to update"
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+            try {
+                if (act != null && !act.isFinishing && !act.isDestroyed) {
+                    act.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                } else {
+                    context.startActivity(settingsIntent)
+                }
+            } catch (_: Exception) {
+                openFileInTotalCommanderOrManager(context, apkFile)
+            }
+        }
+        return false
     }
 
     private fun tr(context: Context, az: String, ru: String, en: String): String {
@@ -263,6 +334,11 @@ object UpdateChecker {
 
         cleanupOldApks(appContext)
         val appDownloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        val expectedFile = File(appDownloadsDir, fileName)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !appContext.packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkPath = expectedFile.absolutePath
+        }
 
         try {
             val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -300,10 +376,15 @@ object UpdateChecker {
                     val query = DownloadManager.Query().setFilterById(downloadId)
                     val cursor = dm.query(query)
                     var success = false
+                    var localUriStr: String? = null
                     if (cursor != null && cursor.moveToFirst()) {
                         val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                        val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
                         if (statusIdx >= 0 && cursor.getInt(statusIdx) == DownloadManager.STATUS_SUCCESSFUL) {
                             success = true
+                        }
+                        if (uriIdx >= 0) {
+                            localUriStr = cursor.getString(uriIdx)
                         }
                     }
                     cursor?.close()
@@ -317,11 +398,11 @@ object UpdateChecker {
                         return
                     }
 
-                    val downloadedFile = File(appDownloadsDir, fileName)
-                    if (downloadedFile.exists() && downloadedFile.length() > 100_000L) {
-                        Handler(Looper.getMainLooper()).post {
-                            installApkFile(appContext, downloadedFile)
-                        }
+                    val resolvedFile = resolveDownloadedApkFile(appContext, expectedFile, localUriStr)
+                    if (resolvedFile != null && resolvedFile.exists() && resolvedFile.length() > 100_000L) {
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            installApkFile(appContext, resolvedFile)
+                        }, 300L)
                     }
                 }
             }
@@ -341,8 +422,36 @@ object UpdateChecker {
         }
     }
 
+    private fun resolveDownloadedApkFile(
+        context: Context,
+        expectedFile: File,
+        localUriStr: String?
+    ): File? {
+        if (expectedFile.exists() && expectedFile.length() > 100_000L) {
+            return expectedFile
+        }
+        if (!localUriStr.isNullOrBlank()) {
+            try {
+                val uri = Uri.parse(localUriStr)
+                if ("file".equals(uri.scheme, ignoreCase = true) && !uri.path.isNullOrBlank()) {
+                    val f = File(uri.path!!)
+                    if (f.exists() && f.length() > 100_000L) return f
+                }
+            } catch (_: Exception) {
+            }
+        }
+        val downloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        return downloads?.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) && it.length() > 100_000L }
+            ?.maxByOrNull { it.lastModified() }
+    }
+
     fun installApkFile(context: Context, apkFile: File) {
         try {
+            if (!promptUnknownSourcesPermission(context, apkFile)) {
+                return
+            }
+
             val authority = "${context.packageName}.fileprovider"
             val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
 
@@ -368,6 +477,7 @@ object UpdateChecker {
                 installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(installIntent)
             }
+            pendingInstallApkPath = null
         } catch (_: Exception) {
             openFileInTotalCommanderOrManager(context, apkFile)
         }
