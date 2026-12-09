@@ -325,9 +325,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Если аптайм уменьшился — устройство/магнитола перезагружалась или была обесточена
         val rebooted = saved.lastElapsedRealtimeMs >= 0L && nowElapsed < saved.lastElapsedRealtimeMs
-        // Если после последнего сохранения прошло более 6 часов — новая поездка после стоянки
         val longIdleGapMs = 6L * 3600L * 1000L
         val elapsedGap = if (saved.lastElapsedRealtimeMs >= 0L) {
             (nowElapsed - saved.lastElapsedRealtimeMs).coerceAtLeast(0L)
@@ -1424,12 +1422,12 @@ class MainActivity : AppCompatActivity() {
             (header.layoutParams as? ConstraintLayout.LayoutParams)?.let { hLp ->
                 hLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 hLp.bottomToTop = R.id.rvStations
-                hLp.bottomMargin = (6 * d).toInt()
+                hLp.bottomMargin = (4 * d).toInt()
                 header.layoutParams = hLp
             }
             (volumeRow?.layoutParams as? ConstraintLayout.LayoutParams)?.let { vLp ->
                 vLp.bottomToTop = R.id.stationsHeader
-                vLp.bottomMargin = (8 * d).toInt()
+                vLp.bottomMargin = (4 * d).toInt()
                 volumeRow?.layoutParams = vLp
             }
             return
@@ -1690,6 +1688,7 @@ class MainActivity : AppCompatActivity() {
         prefs.applyLanguage()
         registerVolumeListeners()
         syncVolumeSeekBarFromSystem()
+        UpdateChecker.resumePendingInstallIfNeeded(this)
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
@@ -2027,6 +2026,104 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyPhoneLandscapeClassicLayout(d: Float) {
+        val coverLp = coverBox.layoutParams as? ConstraintLayout.LayoutParams
+        val titleLp = tvStationTitle.layoutParams as? ConstraintLayout.LayoutParams
+        val trackLp = tvTrackTitle.layoutParams as? ConstraintLayout.LayoutParams
+        val ctrlLp = controlsRow?.layoutParams as? ConstraintLayout.LayoutParams
+        val volLp = volumeRow?.layoutParams as? ConstraintLayout.LayoutParams
+        val headerLp = stationsHeader?.layoutParams as? ConstraintLayout.LayoutParams
+        val slot1Lp = btnSlot1.layoutParams as? ConstraintLayout.LayoutParams
+        val slot2Lp = btnSlot2.layoutParams as? ConstraintLayout.LayoutParams
+
+        coverLp?.let {
+            it.width = (72 * d).toInt()
+            it.height = (72 * d).toInt()
+            it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+            it.topToBottom = R.id.headerBottomBarrier
+            it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            it.topMargin = (4 * d).toInt()
+            coverBox.layoutParams = it
+        }
+
+        slot1Lp?.let {
+            it.topToBottom = R.id.headerBottomBarrier
+            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            it.topMargin = (4 * d).toInt()
+            btnSlot1.layoutParams = it
+        }
+
+        slot2Lp?.let {
+            it.topToBottom = R.id.btnSlot1
+            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            it.topMargin = (4 * d).toInt()
+            btnSlot2.layoutParams = it
+        }
+
+        titleLp?.let {
+            it.startToEnd = R.id.coverBox
+            it.startToStart = ConstraintLayout.LayoutParams.UNSET
+            it.endToStart = R.id.btnSlot1
+            it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+            it.topToTop = R.id.coverBox
+            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            it.marginStart = (10 * d).toInt()
+            it.marginEnd = (8 * d).toInt()
+            it.topMargin = 0
+            tvStationTitle.layoutParams = it
+        }
+        tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        tvStationTitle.textSize = 18f
+
+        trackLp?.let {
+            it.startToStart = R.id.tvStationTitle
+            it.endToEnd = R.id.tvStationTitle
+            it.topToBottom = R.id.tvStationTitle
+            it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            it.topMargin = (1 * d).toInt()
+            tvTrackTitle.layoutParams = it
+        }
+        tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        tvTrackTitle.textSize = 12f
+
+        ctrlLp?.let {
+            it.startToStart = R.id.tvStationTitle
+            it.endToEnd = R.id.tvStationTitle
+            it.topToBottom = R.id.tvTrackTitle
+            it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            it.topMargin = (4 * d).toInt()
+            controlsRow?.layoutParams = it
+        }
+
+        volLp?.let {
+            it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.bottomToTop = R.id.stationsHeader
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.marginStart = (12 * d).toInt()
+            it.marginEnd = (12 * d).toInt()
+            it.topMargin = 0
+            it.bottomMargin = (4 * d).toInt()
+            volumeRow?.layoutParams = it
+        }
+
+        headerLp?.let {
+            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.bottomToTop = R.id.rvStations
+            it.bottomMargin = (4 * d).toInt()
+            stationsHeader?.layoutParams = it
+        }
+
+        rvStations.layoutParams = rvStations.layoutParams.apply {
+            height = (92 * d).toInt()
+        }
+        tvCoverMark.textSize = 22f
+        tvCoverFm.textSize = 10f
+    }
+
     private fun updateResponsiveDashboardVisibility() {
         val isGridTheme = prefs.layoutStyle == 1
         val screenWidthDp = resources.configuration.screenWidthDp
@@ -2101,6 +2198,10 @@ class MainActivity : AppCompatActivity() {
             tvBottomTelemetry?.visibility = View.GONE
             ensureWideRightTelemetryAttached()
             updateClassicBottomTelemetryCard(show = false, isPhone = false)
+        } else if (isPhoneLandscape) {
+            widePanel?.visibility = View.GONE
+            tvBottomTelemetry?.visibility = View.GONE
+            updateClassicBottomTelemetryCard(show = false, isPhone = true)
         } else {
             widePanel?.visibility = View.GONE
             updateClassicBottomTelemetryCard(
@@ -2114,17 +2215,7 @@ class MainActivity : AppCompatActivity() {
         if (isPhoneProfile) {
             tvCoverStreamBitrate?.visibility = View.GONE
             if (isPhoneLandscape) {
-                coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = (76 * d).toInt()
-                    height = (76 * d).toInt()
-                }
-                tvStationTitle.textSize = 18f
-                tvTrackTitle.textSize = 12f
-                rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (102 * d).toInt()
-                }
-                tvCoverMark.textSize = 24f
-                tvCoverFm.textSize = 11f
+                applyPhoneLandscapeClassicLayout(d)
             } else {
                 coverBox.layoutParams = coverBox.layoutParams.apply {
                     width = (124 * d).toInt()
@@ -2661,6 +2752,8 @@ class MainActivity : AppCompatActivity() {
         val isVeryCompactGridBar = screenWidthDp < 780
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val isPhoneLandscape = isPhone &&
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
         val row1 = stationsHeaderRow1 ?: findViewById(R.id.stationsHeaderRow1)
         val row2 = stationsHeaderRow2 ?: findViewById(R.id.stationsHeaderRow2)
@@ -2701,7 +2794,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val headerTextSize = if (!isPhone) 17.5f else 15f
+        val headerTextSize = when {
+            !isPhone -> 17.5f
+            isPhoneLandscape -> 13.5f
+            else -> 15f
+        }
         val d = resources.displayMetrics.density
         findViewById<TextView>(R.id.tvStationsSectionTitle)?.apply {
             textSize = headerTextSize
