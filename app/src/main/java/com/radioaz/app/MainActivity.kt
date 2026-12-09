@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var mainRoot: View
     private lateinit var topLogoWave: AzWaveView
+    private var bgWaveView: AzWaveView? = null
     private lateinit var coverBox: View
     private lateinit var ivCoverLogo: ImageView
     private lateinit var tvCoverMark: TextView
@@ -1881,6 +1882,8 @@ class MainActivity : AppCompatActivity() {
         wideTelemetryPanel = widePanel
 
         if (isGridTheme) {
+            bgWaveView?.setAnimating(false)
+            bgWaveView?.visibility = View.GONE
             gridThemeContainer?.visibility = View.VISIBLE
             tvGridHeaderWeather?.visibility = if (prefs.weatherEnabled) View.VISIBLE else View.GONE
             weatherWidgetBox.visibility = View.GONE
@@ -1906,6 +1909,10 @@ class MainActivity : AppCompatActivity() {
             updateRightDashboardClockAndTelemetry()
             return
         }
+
+        val playingNow = mediaController?.isPlaying ?: RadioService.isPlayingNow
+        bgWaveView?.visibility = View.VISIBLE
+        bgWaveView?.setAnimating(playingNow)
 
         gridThemeContainer?.visibility = View.GONE
         tvGridHeaderWeather?.visibility = View.GONE
@@ -2302,6 +2309,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         mainRoot = findViewById(R.id.mainRoot)
         topLogoWave = findViewById(R.id.topLogoWave)
+        bgWaveView = findViewById(R.id.bgWaveView)
         coverBox = findViewById(R.id.coverBox)
         ivCoverLogo = findViewById(R.id.ivCoverLogo)
         tvCoverMark = findViewById(R.id.tvCoverMark)
@@ -3105,6 +3113,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updatePlayingState(playing: Boolean) {
         topLogoWave.setAnimating(playing)
+        bgWaveView?.setAnimating(playing && prefs.layoutStyle != 1)
         stationAdapter.isPlaying = playing
         val curId = stations.getOrNull(stationAdapter.activeIndex)?.id
         gridPagerAdapter?.updatePlaybackState(curId, playing)
