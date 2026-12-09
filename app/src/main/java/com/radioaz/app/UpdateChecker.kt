@@ -15,6 +15,10 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -22,6 +26,7 @@ import java.io.File
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 data class ReleaseUpdateInfo(
     val tagName: String,
@@ -47,6 +52,8 @@ object UpdateChecker {
     @Volatile
     private var pendingInstallApkPath: String? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     fun clearStaleUpdateIfInstalled(context: Context) {
         val curInfo = availableUpdate ?: return
         val currentVer = getCurrentVersionName(context)
@@ -65,7 +72,7 @@ object UpdateChecker {
         }
         if (canInstallUnknownApks(activity)) {
             pendingInstallApkPath = null
-            Handler(Looper.getMainLooper()).postDelayed({
+            mainHandler.postDelayed({
                 installApkFile(activity.applicationContext, file)
             }, 250L)
         }
@@ -92,7 +99,6 @@ object UpdateChecker {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
-        val mainHandler = Handler(Looper.getMainLooper())
         mainHandler.post {
             Toast.makeText(
                 act ?: context,
@@ -172,7 +178,6 @@ object UpdateChecker {
     ) {
         activeActivityRef = WeakReference(activity)
         clearStaleUpdateIfInstalled(activity)
-        val mainHandler = Handler(Looper.getMainLooper())
         Thread {
             try {
                 val url = "$RELEASES_LIST_API?per_page=20&ts=${System.currentTimeMillis()}"
@@ -320,6 +325,128 @@ object UpdateChecker {
             .show()
     }
 
+    private fun showDownloadProgressDialog(
+        activity: Activity,
+        info: ReleaseUpdateInfo,
+        dm: DownloadManager,
+        downloadId: Long,
+        onDismissed: () -> Unit
+    ): AlertDialog? {
+        if (activity.isFinishing || activity.isDestroyed) return null
+        val d = activity.resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, (10 * d).toInt())
+        }
+        val statusTv = TextView(activity).apply {
+            text = tr(
+                activity,
+                "Yükləmə hazırlanır...",
+                "Подготовка загрузки...",
+                "Preparing download..."
+            )
+            textSize = 15f
+        }
+        val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (12 * d).toInt()
+            }
+        }
+        val sizeTv = TextView(activity).apply {
+            text = "0%"
+            textSize = 14f
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (6 * d).toInt()
+            }
+        }
+        box.addView(statusTv)
+        box.addView(progressBar)
+        box.addView(sizeTv)
+
+        var active = true
+        val pollRunnable = object : Runnable {
+            override fun run() {
+                if (!active) return
+                try {
+                    val cursor = dm.query(DownloadManager.Query().setFilterById(downloadId))
+                    if (cursor != null && cursor.moveToFirst()) {
+                        val bytesIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                        val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                        val soFar = if (bytesIdx >= 0) cursor.getLong(bytesIdx) else 0L
+                        val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
+                        val soFarMb = soFar / (1024.0 * 1024.0)
+                        if (total > 0L) {
+                            val pct = ((soFar * 100L) / total).toInt().coerceIn(0, 100)
+                            val totalMb = total / (1024.0 * 1024.0)
+                            progressBar.isIndeterminate = false
+                            progressBar.progress = pct
+                            statusTv.text = tr(
+                                activity,
+                                "RadioAz ${info.versionName} yüklənir...",
+                                "Скачивание RadioAz ${info.versionName}...",
+                                "Downloading RadioAz ${info.versionName}..."
+                            )
+                            sizeTv.text = String.format(Locale.US, "%d%%  (%.1f / %.1f MB)", pct, soFarMb, totalMb)
+                        } else {
+                            statusTv.text = tr(
+                                activity,
+                                "RadioAz ${info.versionName} yüklənir...",
+                                "Скачивание RadioAz ${info.versionName}...",
+                                "Downloading RadioAz ${info.versionName}..."
+                            )
+                            sizeTv.text = String.format(Locale.US, "%.1f MB", soFarMb)
+                        }
+                    }
+                    cursor?.close()
+                } catch (_: Exception) {
+                }
+                if (active) {
+                    mainHandler.postDelayed(this, 250L)
+                }
+            }
+        }
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(tr(activity, "Yeniləmə yüklənir", "Загрузка обновления", "Downloading update"))
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton(tr(activity, "Ləğv et", "Отмена", "Cancel")) { _, _ ->
+                active = false
+                mainHandler.removeCallbacks(pollRunnable)
+                try {
+                    dm.remove(downloadId)
+                } catch (_: Exception) {
+                }
+                onDismissed()
+            }
+            .create()
+
+        dialog.setOnDismissListener {
+            active = false
+            mainHandler.removeCallbacks(pollRunnable)
+        }
+
+        try {
+            dialog.show()
+            mainHandler.post(pollRunnable)
+        } catch (_: Exception) {
+            return null
+        }
+        return dialog
+    }
+
     fun startDownloadAndInstall(activity: Activity, info: ReleaseUpdateInfo) {
         if (activity.isFinishing) return
         activeActivityRef = WeakReference(activity)
@@ -353,23 +480,20 @@ object UpdateChecker {
             }
 
             val downloadId = dm.enqueue(request)
-            Toast.makeText(
-                activity,
-                tr(
-                    activity,
-                    "Yükləmə başladı...",
-                    "Загрузка обновления началась...",
-                    "Update download started..."
-                ),
-                Toast.LENGTH_LONG
-            ).show()
+            var finished = false
+            var progressDialog: AlertDialog? = null
 
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-                    if (id != downloadId) return
+                    if (id != downloadId || finished) return
+                    finished = true
                     try {
                         appContext.unregisterReceiver(this)
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        progressDialog?.dismiss()
                     } catch (_: Exception) {
                     }
 
@@ -400,7 +524,7 @@ object UpdateChecker {
 
                     val resolvedFile = resolveDownloadedApkFile(appContext, expectedFile, localUriStr)
                     if (resolvedFile != null && resolvedFile.exists() && resolvedFile.length() > 100_000L) {
-                        Handler(Looper.getMainLooper()).postDelayed({
+                        mainHandler.postDelayed({
                             installApkFile(appContext, resolvedFile)
                         }, 300L)
                     }
@@ -413,6 +537,16 @@ object UpdateChecker {
             } else {
                 @Suppress("DEPRECATION")
                 appContext.registerReceiver(receiver, filter)
+            }
+
+            progressDialog = showDownloadProgressDialog(activity, info, dm, downloadId) {
+                if (!finished) {
+                    finished = true
+                    try {
+                        appContext.unregisterReceiver(receiver)
+                    } catch (_: Exception) {
+                    }
+                }
             }
         } catch (_: Exception) {
             try {
@@ -458,6 +592,7 @@ object UpdateChecker {
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 clipData = ClipData.newRawUri("RadioAz APK", apkUri)
             }
 
@@ -470,16 +605,41 @@ object UpdateChecker {
                 context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
+            var launched = false
             val act = activeActivityRef?.get()
             if (act != null && !act.isFinishing && !act.isDestroyed) {
-                act.startActivity(installIntent)
-            } else {
-                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    val actIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        clipData = ClipData.newRawUri("RadioAz APK", apkUri)
+                    }
+                    act.startActivity(actIntent)
+                    launched = true
+                } catch (_: Exception) {
+                    launched = false
+                }
+            }
+
+            if (!launched) {
                 context.startActivity(installIntent)
             }
             pendingInstallApkPath = null
         } catch (_: Exception) {
-            openFileInTotalCommanderOrManager(context, apkFile)
+            @Suppress("DEPRECATION")
+            try {
+                val authority = "${context.packageName}.fileprovider"
+                val apkUri: Uri = FileProvider.getUriForFile(context, authority, apkFile)
+                val legacyIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    setData(apkUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(legacyIntent)
+                pendingInstallApkPath = null
+            } catch (_: Exception) {
+                openFileInTotalCommanderOrManager(context, apkFile)
+            }
         }
     }
 
