@@ -187,6 +187,11 @@ class MainActivity : AppCompatActivity() {
     private var tvGridPageIndicator: TextView? = null
     private var tvGridTelemetry: TextView? = null
     private var tvGridNowStation: TextView? = null
+    private var btnGridFavFilter: TextView? = null
+    private var btnGridAddFav: TextView? = null
+    private var btnGridStations: TextView? = null
+    private var btnGridExtra: TextView? = null
+    private var btnGridEdit: TextView? = null
     private var btnGridPrev: ImageButton? = null
     private var btnGridPlayPause: ImageButton? = null
     private var btnGridNext: ImageButton? = null
@@ -1993,6 +1998,7 @@ class MainActivity : AppCompatActivity() {
             ensureGridTelemetryCardAttached()
             updateGridHeaderWeatherText()
             UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
+            refreshGroupButtonsUi()
             rebuildTileGridPages(force = false)
             updateRightDashboardClockAndTelemetry()
             return
@@ -2397,6 +2403,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleFavoriteFilterAction() {
+        if (!prefs.showFavoritesOnly && prefs.favoriteStationIds.isEmpty()) {
+            val msg = tr(
+                "Seçilmişlər siyahısı hələ boşdur — ☆ düyməsinə toxunun",
+                "Список избранных пока пуст — нажмите ☆ чтобы добавить канал",
+                "Favorites list is empty — tap ☆ to add a station"
+            )
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.showFavoritesOnly = !prefs.showFavoritesOnly
+        reloadStationListAndService()
+    }
+
+    private fun toggleCurrentStationFavoriteAction() {
+        val cur = stations.getOrNull(stationAdapter.activeIndex) ?: return
+        val added = prefs.toggleFavorite(cur.id)
+        refreshGroupButtonsUi()
+        val msg = if (added) "★ ${cur.name}" else "☆ ${cur.name}"
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        if (prefs.showFavoritesOnly && !added) {
+            reloadStationListAndService()
+        }
+    }
+
     private fun bindViews() {
         mainRoot = findViewById(R.id.mainRoot)
         topLogoWave = findViewById(R.id.topLogoWave)
@@ -2440,6 +2471,11 @@ class MainActivity : AppCompatActivity() {
         tvGridPageIndicator = findViewById(R.id.tvGridPageIndicator)
         tvGridTelemetry = findViewById(R.id.tvGridTelemetry)
         tvGridNowStation = findViewById(R.id.tvGridNowStation)
+        btnGridFavFilter = findViewById(R.id.btnGridFavFilter)
+        btnGridAddFav = findViewById(R.id.btnGridAddFav)
+        btnGridStations = findViewById(R.id.btnGridStations)
+        btnGridExtra = findViewById(R.id.btnGridExtra)
+        btnGridEdit = findViewById(R.id.btnGridEdit)
         btnGridPrev = findViewById(R.id.btnGridPrev)
         btnGridPlayPause = findViewById(R.id.btnGridPlayPause)
         btnGridNext = findViewById(R.id.btnGridNext)
@@ -2490,40 +2526,43 @@ class MainActivity : AppCompatActivity() {
         btnNext.setOnClickListener { mediaController?.seekToNextMediaItem() }
         btnGridNext?.setOnClickListener { mediaController?.seekToNextMediaItem() }
 
-        btnToggleExtra.setOnClickListener {
+        val toggleExtraAction = {
             prefs.showFavoritesOnly = false
             prefs.showExtraStations = !prefs.showExtraStations
             reloadStationListAndService()
         }
 
-        btnFilterFavorites.setOnClickListener {
-            if (!prefs.showFavoritesOnly && prefs.favoriteStationIds.isEmpty()) {
-                val msg = tr(
-                    "Seçilmişlər siyahısı hələ boşdur — ☆ düyməsinə toxunun",
-                    "Список избранных пока пуст — нажмите ☆ чтобы добавить канал",
-                    "Favorites list is empty — tap ☆ to add a station"
-                )
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            prefs.showFavoritesOnly = !prefs.showFavoritesOnly
-            reloadStationListAndService()
-        }
+        btnToggleExtra.setOnClickListener { toggleExtraAction() }
+        btnGridExtra?.setOnClickListener { toggleExtraAction() }
 
-        btnAddCurrentFav.setOnClickListener {
-            val cur = stations.getOrNull(stationAdapter.activeIndex) ?: return@setOnClickListener
-            val added = prefs.toggleFavorite(cur.id)
-            refreshGroupButtonsUi()
-            val msg = if (added) "★ ${cur.name}" else "☆ ${cur.name}"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            if (prefs.showFavoritesOnly && !added) {
+        btnGridStations?.setOnClickListener {
+            var changed = false
+            if (prefs.showFavoritesOnly) {
+                prefs.showFavoritesOnly = false
+                changed = true
+            }
+            if (prefs.showExtraStations) {
+                prefs.showExtraStations = false
+                changed = true
+            }
+            if (changed) {
                 reloadStationListAndService()
+            } else {
+                refreshGroupButtonsUi()
             }
         }
 
-        btnEditStations.setOnClickListener {
+        btnFilterFavorites.setOnClickListener { toggleFavoriteFilterAction() }
+        btnGridFavFilter?.setOnClickListener { toggleFavoriteFilterAction() }
+
+        btnAddCurrentFav.setOnClickListener { toggleCurrentStationFavoriteAction() }
+        btnGridAddFav?.setOnClickListener { toggleCurrentStationFavoriteAction() }
+
+        val openEditAction = {
             startActivity(Intent(this, EditStationsActivity::class.java))
         }
+        btnEditStations.setOnClickListener { openEditAction() }
+        btnGridEdit?.setOnClickListener { openEditAction() }
     }
 
     private fun reloadStationListAndService() {
@@ -2545,6 +2584,8 @@ class MainActivity : AppCompatActivity() {
         val accent = Color.parseColor("#3B82F6")
         val normalText = ContextCompat.getColor(this, R.color.text_primary)
         val isPhone = prefs.deviceProfile == "phone"
+        val screenWidthDp = resources.configuration.screenWidthDp
+        val isVeryCompactGridBar = screenWidthDp < 780
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
@@ -2599,14 +2640,15 @@ class MainActivity : AppCompatActivity() {
         }
         tvStationCount.textSize = headerTextSize
 
+        val extraActive = prefs.showExtraStations && !prefs.showFavoritesOnly
         val extraLabel = when (lang) {
-            "az" -> if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Əlavə kanallar" else "+ Əlavə kanallar"
-            "en" -> if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Extra channels" else "+ Extra channels"
-            else -> if (prefs.showExtraStations && !prefs.showFavoritesOnly) "✓ Доп. каналы" else "+ Доп. каналы"
+            "az" -> if (extraActive) "✓ Əlavə kanallar" else "+ Əlavə kanallar"
+            "en" -> if (extraActive) "✓ Extra channels" else "+ Extra channels"
+            else -> if (extraActive) "✓ Доп. каналы" else "+ Доп. каналы"
         }
         btnToggleExtra.text = extraLabel
         btnToggleExtra.textSize = headerTextSize
-        btnToggleExtra.setTextColor(if (prefs.showExtraStations && !prefs.showFavoritesOnly) accent else normalText)
+        btnToggleExtra.setTextColor(if (extraActive) accent else normalText)
 
         val favsLabel = if (isCompactPortraitPhone) {
             when (lang) {
@@ -2638,11 +2680,72 @@ class MainActivity : AppCompatActivity() {
             btnAddCurrentFav.layoutParams = lp
         }
 
-        btnEditStations.textSize = headerTextSize
-        btnEditStations.text = when (lang) {
+        val editLabel = when (lang) {
             "az" -> "Dəyişdir"
             "en" -> "Edit"
             else -> "Изменить"
+        }
+        btnEditStations.textSize = headerTextSize
+        btnEditStations.text = editLabel
+
+        // Нижняя панель режима «Плитка»
+        val gridBtnSize = if (isVeryCompactGridBar) 11f else 12.5f
+        val gridPadH = if (isVeryCompactGridBar) (6 * d).toInt() else (8 * d).toInt()
+        val gridPadV = if (isVeryCompactGridBar) (4 * d).toInt() else (5 * d).toInt()
+
+        tvGridNowStation?.textSize = if (isVeryCompactGridBar) 12f else 13.5f
+        tvGridNowStation?.visibility = if (screenWidthDp < 560) View.GONE else View.VISIBLE
+
+        btnGridFavFilter?.apply {
+            textSize = gridBtnSize
+            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
+            text = when (lang) {
+                "az" -> if (prefs.showFavoritesOnly) "★ Seçil. ✓" else "★ Seçil."
+                "en" -> if (prefs.showFavoritesOnly) "★ Favs ✓" else "★ Favs"
+                else -> if (prefs.showFavoritesOnly) "★ Избр. ✓" else "★ Избр."
+            }
+            setTextColor(if (prefs.showFavoritesOnly) accent else normalText)
+        }
+
+        btnGridAddFav?.apply {
+            textSize = gridBtnSize
+            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
+            text = when (lang) {
+                "az" -> if (isFav) "★ Seçil." else "☆ Seçil."
+                "en" -> if (isFav) "★ Fav" else "☆ Fav"
+                else -> if (isFav) "★ В избр." else "☆ В избр."
+            }
+            setTextColor(if (isFav) Color.parseColor("#FBBF24") else Color.parseColor("#60A5FA"))
+        }
+
+        val baseListActive = !prefs.showFavoritesOnly && !prefs.showExtraStations
+        btnGridStations?.apply {
+            textSize = gridBtnSize
+            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
+            text = when (lang) {
+                "az" -> "Radiostansiyalar"
+                "en" -> "Stations"
+                else -> "Радиостанции"
+            }
+            setTextColor(if (baseListActive) accent else normalText)
+        }
+
+        btnGridExtra?.apply {
+            textSize = gridBtnSize
+            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
+            text = when (lang) {
+                "az" -> if (extraActive) "✓ Əlavə" else "+ Əlavə"
+                "en" -> if (extraActive) "✓ Extra" else "+ Extra"
+                else -> if (extraActive) "✓ Доп. каналы" else "+ Доп. каналы"
+            }
+            setTextColor(if (extraActive) accent else normalText)
+        }
+
+        btnGridEdit?.apply {
+            textSize = gridBtnSize
+            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
+            text = editLabel
+            setTextColor(normalText)
         }
     }
 
