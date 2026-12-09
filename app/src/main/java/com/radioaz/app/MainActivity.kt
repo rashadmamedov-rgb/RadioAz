@@ -426,12 +426,12 @@ class MainActivity : AppCompatActivity() {
         getExternalFilesDir(null)?.listFiles()?.filter { it.name.endsWith(".apk", ignoreCase = true) }?.let { candidates.addAll(it) }
 
         return candidates
-            .filter { it.exists() && it.length() > 0L }
-            .sortedWith(
-                compareByDescending<File> { it.name.contains(info.versionName, ignoreCase = true) }
-                    .thenByDescending { it.lastModified() }
-            )
-            .firstOrNull()
+            .filter {
+                it.exists() &&
+                    it.length() > 0L &&
+                    it.name.contains(info.versionName, ignoreCase = true)
+            }
+            .maxByOrNull { it.lastModified() }
     }
 
     private fun launchApkInstallerSafely(apkFile: File) {
