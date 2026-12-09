@@ -2736,7 +2736,9 @@ class MainActivity : AppCompatActivity() {
         tvStationCount.text = stations.size.toString()
         stationAdapter.updateStations(stations)
         if (prefs.layoutStyle == 1) {
-            rebuildTileGridPages(force = true)
+            lastGridViewportW = -1
+            lastGridViewportH = -1
+            rebuildTileGridPages(force = true, resetToFirstPage = true)
         }
         RadioService.reloadPlaylist(this)
         val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
@@ -2959,7 +2961,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun rebuildTileGridPages(force: Boolean = false) {
+    private fun rebuildTileGridPages(force: Boolean = false, resetToFirstPage: Boolean = false) {
         val vp = vpGridPages ?: return
         if (stations.isEmpty()) return
 
@@ -3014,9 +3016,13 @@ class MainActivity : AppCompatActivity() {
             )
             vp.adapter = gridPagerAdapter
 
-            val activePage = (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex)
-            vp.setCurrentItem(activePage, false)
-            tvGridPageIndicator?.text = "${activePage + 1} / ${pages.size}"
+            val targetPage = if (resetToFirstPage) {
+                0
+            } else {
+                (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex)
+            }
+            vp.setCurrentItem(targetPage, false)
+            tvGridPageIndicator?.text = "${targetPage + 1} / ${pages.size}"
 
             vp.unregisterOnPageChangeCallback(gridPageCallback)
             vp.registerOnPageChangeCallback(gridPageCallback)
