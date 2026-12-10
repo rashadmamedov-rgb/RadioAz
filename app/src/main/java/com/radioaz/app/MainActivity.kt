@@ -1781,6 +1781,7 @@ class MainActivity : AppCompatActivity() {
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.matchConstraintPercentWidth = 0.47f
+                it.topMargin = (8 * d).toInt()
                 weatherWidgetBox.layoutParams = it
             }
 
@@ -1868,6 +1869,7 @@ class MainActivity : AppCompatActivity() {
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 it.matchConstraintPercentWidth = 1.0f
+                it.topMargin = (6 * d).toInt()
                 weatherWidgetBox.layoutParams = it
             }
 
@@ -1956,6 +1958,7 @@ class MainActivity : AppCompatActivity() {
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 it.matchConstraintPercentWidth = 1.0f
+                it.topMargin = (6 * d).toInt()
                 weatherWidgetBox.layoutParams = it
             }
 
@@ -2233,23 +2236,32 @@ class MainActivity : AppCompatActivity() {
             rvStations.requestLayout()
         } else {
             tvCoverOnline.visibility = View.VISIBLE
+            weatherWidgetBox.setPadding(
+                (if (isWideLandscape) 14f else 12f).times(d).toInt(),
+                (if (isWideLandscape) 10f else 8f).times(d).toInt(),
+                (if (isWideLandscape) 14f else 12f).times(d).toInt(),
+                (if (isWideLandscape) 10f else 8f).times(d).toInt()
+            )
+            tvWeatherLocationDate.setTypeface(tvWeatherLocationDate.typeface, Typeface.BOLD)
+            tvWeatherDetails.setTypeface(tvWeatherDetails.typeface, Typeface.BOLD)
             if (isWideLandscape) {
                 tvCoverStreamBitrate?.visibility = View.GONE
-                tvWeatherLocationDate.textSize = 21f
-                tvWeatherDetails.textSize = 14.5f
+                tvWeatherLocationDate.textSize = 24f
+                tvWeatherDetails.textSize = 17.5f
                 tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (124 * d).toInt()
                 }
             } else {
                 tvCoverStreamBitrate?.visibility = View.VISIBLE
-                tvWeatherLocationDate.textSize = 20f
-                tvWeatherDetails.textSize = 14.5f
+                tvWeatherLocationDate.textSize = 22f
+                tvWeatherDetails.textSize = 16.5f
                 tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (112 * d).toInt()
                 }
             }
+            weatherWidgetBox.requestLayout()
             coverBox.requestLayout()
             rvStations.requestLayout()
         }
@@ -2297,12 +2309,13 @@ class MainActivity : AppCompatActivity() {
         }
         val combined = if (cleanDetail.isNotBlank()) "$city • $cleanDetail" else city
         tv.text = combined
+        tv.setTypeface(tv.typeface, Typeface.BOLD)
         tv.textSize = when {
-            isWideScreen && !hasBadge && combined.length <= 36 -> 20f
-            isWideScreen && combined.length <= 42 -> 18.5f
-            isWideScreen -> 17.5f
-            combined.length <= 30 -> 17.5f
-            else -> 16f
+            isWideScreen && !hasBadge && combined.length <= 36 -> 22f
+            isWideScreen && combined.length <= 42 -> 20f
+            isWideScreen -> 18.5f
+            combined.length <= 30 -> 18.5f
+            else -> 17f
         }
     }
 
@@ -3638,9 +3651,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: avtomobil rejimi üçün böyüdülmüş telemetriya və GPS şriftləri, yenilənmiş Klassika və Plitə düzülüşü."
-            "en" -> "RadioAz 2.0: enlarged telemetry and GPS fonts for car mode, updated Classic and Tile layouts."
-            else -> "RadioAz 2.0: увеличенные шрифты телеметрии и GPS для авто, обновлённая компоновка режимов Классика и Плитка."
+            "az" -> "RadioAz 2.0: avtomobil rejimi üçün böyüdülmüş hava və telemetriya şriftləri, yenilənmiş Klassika və Plitə düzülüşü."
+            "en" -> "RadioAz 2.0: enlarged weather and telemetry fonts for car mode, updated Classic and Tile layouts."
+            else -> "RadioAz 2.0: увеличенные шрифты погоды и телеметрии для авто, обновлённая компоновка режимов Классика и Плитка."
         }
     }
 
