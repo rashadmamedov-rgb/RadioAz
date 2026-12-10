@@ -109,9 +109,6 @@ object StationRepository {
     fun loadStations(context: Context): MutableList<Station> {
         val prefs = Prefs(context)
         val all = loadAllStations(context)
-        if (prefs.layoutStyle == 1) {
-            return all
-        }
         val favs = prefs.favoriteStationIds
         if (prefs.showFavoritesOnly) {
             val filtered = all.filter { it.id in favs }.toMutableList()
