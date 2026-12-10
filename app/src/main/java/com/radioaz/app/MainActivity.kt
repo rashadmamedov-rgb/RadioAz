@@ -35,6 +35,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -143,7 +144,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     private inner class CarTunerVisualizerView(context: Context) : View(context) {
-        private val barCount = 34
+        private val barCount = 32
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             strokeCap = Paint.Cap.ROUND
             style = Paint.Style.FILL
@@ -179,15 +180,15 @@ class MainActivity : AppCompatActivity() {
             val phaseSec = SystemClock.uptimeMillis() / 1000.0
             animatedEnergy += (targetEnergy - animatedEnergy) * 0.28f
 
-            val scaleLabelH = 15f * d
-            val waveBottom = (height - scaleLabelH - 6f * d).coerceAtLeast(18f * d)
-            val waveTop = 4f * d
-            val maxBarH = (waveBottom - waveTop).coerceAtLeast(10f * d)
+            val scaleLabelH = 13f * d
+            val waveBottom = (height - scaleLabelH - 5f * d).coerceAtLeast(14f * d)
+            val waveTop = 2f * d
+            val maxBarH = (waveBottom - waveTop).coerceAtLeast(8f * d)
 
-            val padH = 6f * d
+            val padH = 4f * d
             val availW = (width - padH * 2f).coerceAtLeast(24f)
             val stepW = availW / barCount
-            val barW = (stepW * 0.54f).coerceIn(2.5f * d, 7.5f * d)
+            val barW = (stepW * 0.52f).coerceIn(2f * d, 6.5f * d)
 
             val activeColor = ColorUtils.blendARGB(accentColor, Color.WHITE, 0.24f)
             val dimColor = ColorUtils.setAlphaComponent(accentColor, 135)
@@ -217,18 +218,18 @@ class MainActivity : AppCompatActivity() {
             }
 
             val tickYTop = waveBottom + 2f * d
-            val totalTicks = 29
+            val totalTicks = 25
             for (t in 0 until totalTicks) {
                 val frac = t.toFloat() / (totalTicks - 1)
                 val tx = padH + frac * availW
                 val isMajor = t == 0 || t == totalTicks / 2 || t == totalTicks - 1
-                val tickH = if (isMajor) 6f * d else 3.5f * d
-                tickPaint.strokeWidth = if (isMajor) 1.6f * d else 1.0f * d
+                val tickH = if (isMajor) 5f * d else 2.8f * d
+                tickPaint.strokeWidth = if (isMajor) 1.4f * d else 0.9f * d
                 canvas.drawLine(tx, tickYTop, tx, tickYTop + tickH, tickPaint)
             }
 
-            labelPaint.textSize = 10.5f * d
-            val baseY = height - 2f * d
+            labelPaint.textSize = 9.5f * d
+            val baseY = height - 1.5f * d
             labelPaint.textAlign = Paint.Align.LEFT
             canvas.drawText("87.5", padH, baseY, labelPaint)
             labelPaint.textAlign = Paint.Align.CENTER
@@ -796,7 +797,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
         }
 
@@ -824,12 +825,15 @@ class MainActivity : AppCompatActivity() {
                 id = View.generateViewId()
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
+                minimumWidth = 0
+                clipChildren = true
+                clipToPadding = true
             }
 
             val viz = CarTunerVisualizerView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    (46f * d).toInt()
+                    (40f * d).toInt()
                 )
             }
 
@@ -840,41 +844,45 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    topMargin = (4 * d).toInt()
+                    topMargin = (3 * d).toInt()
                 }
             }
 
             val freqTv = TextView(this).apply {
                 text = "101.3 FM"
-                textSize = 17f
+                textSize = 15f
                 setTextColor(Color.WHITE)
                 setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), Typeface.BOLD)
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(
                     0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     1f
-                )
+                ).apply {
+                    marginEnd = (8 * d).toInt()
+                }
             }
 
             val badgeTv = TextView(this).apply {
                 text = "ONLINE / LIVE"
-                textSize = 10.5f
+                textSize = 9.5f
                 setTextColor(Color.parseColor("#86EFAC"))
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     cornerRadius = 999f
                     setColor(Color.parseColor("#2616A34A"))
-                    setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#994ADE80"))
+                    setStroke((1.1f * d).toInt().coerceAtLeast(1), Color.parseColor("#994ADE80"))
                 }
                 setPadding(
-                    (9 * d).toInt(),
-                    (2.5f * d).toInt(),
-                    (9 * d).toInt(),
-                    (2.5f * d).toInt()
+                    (7 * d).toInt(),
+                    (2 * d).toInt(),
+                    (7 * d).toInt(),
+                    (2 * d).toInt()
                 )
             }
 
@@ -895,32 +903,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         val vizLp = deck.visualizerView.layoutParams as? LinearLayout.LayoutParams
-        vizLp?.height = (if (isWideFullCar) 48f else 38f).times(d).toInt()
+        vizLp?.height = (if (isWideFullCar) 42f else 36f).times(d).toInt()
         deck.visualizerView.layoutParams = vizLp
-        deck.freqValueTv.textSize = if (isWideFullCar) 17.5f else 14.5f
+        deck.freqValueTv.textSize = if (isWideFullCar) 16f else 14f
+        deck.statusBadgeTv.textSize = if (isWideFullCar) 10f else 9.5f
 
-        val lp = deck.root.layoutParams as? ConstraintLayout.LayoutParams ?: ConstraintLayout.LayoutParams(
-            0,
-            ConstraintLayout.LayoutParams.WRAP_CONTENT
-        )
-        lp.startToEnd = R.id.coverBox
-        lp.startToStart = ConstraintLayout.LayoutParams.UNSET
-        lp.topToTop = R.id.coverBox
-        lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
-        lp.bottomToBottom = R.id.coverBox
-        lp.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-        lp.marginStart = (if (isWideFullCar) 14f else 10f).times(d).toInt()
-
-        if (isWideFullCar) {
-            lp.endToStart = R.id.wideTelemetryPanel
-            lp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            lp.marginEnd = (12 * d).toInt()
-        } else {
-            lp.endToStart = R.id.btnSlot1
-            lp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            lp.marginEnd = (8 * d).toInt()
-        }
-        deck.root.layoutParams = lp
         deck.root.visibility = View.VISIBLE
         deck.visualizerView.setPlayingActive(mediaController?.isPlaying ?: RadioService.isPlayingNow)
     }
@@ -1058,7 +1045,7 @@ class MainActivity : AppCompatActivity() {
         val labelTv = TextView(this).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = labelSizeSp
             setTypeface(typeface, Typeface.BOLD)
@@ -1122,7 +1109,7 @@ class MainActivity : AppCompatActivity() {
                 ellipsize = null
             } else {
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.END
             }
             setTextColor(Color.WHITE)
             textSize = valueSizeSp
@@ -1556,7 +1543,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#CBD5E1"))
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
         }
         val dayValueTv = TextView(this).apply {
             textSize = 23f
@@ -1589,7 +1576,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#CBD5E1"))
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
         }
         val monthValueTv = TextView(this).apply {
             textSize = 23f
@@ -1630,13 +1617,13 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
         }
         val netSubTv = TextView(this).apply {
             textSize = 15.5f
             setTextColor(Color.parseColor("#CBD5E1"))
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
         }
         netTextCol.addView(netMainTv)
         netTextCol.addView(netSubTv)
@@ -1701,7 +1688,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.parseColor("#CBD5E1"))
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                ellipsize = TextUtils.TruncateAt.END
             }
             val valTv = TextView(this).apply {
                 textSize = 20f
@@ -1840,11 +1827,6 @@ class MainActivity : AppCompatActivity() {
                 hLp.bottomMargin = (4 * d).toInt()
                 header.layoutParams = hLp
             }
-            (volumeRow?.layoutParams as? ConstraintLayout.LayoutParams)?.let { vLp ->
-                vLp.bottomToTop = R.id.stationsHeader
-                vLp.bottomMargin = (4 * d).toInt()
-                volumeRow?.layoutParams = vLp
-            }
             return
         }
 
@@ -1898,12 +1880,6 @@ class MainActivity : AppCompatActivity() {
             }
             built.card.layoutParams = cardLp
             root.addView(built.card)
-
-            (volumeRow?.layoutParams as? ConstraintLayout.LayoutParams)?.let { vLp ->
-                vLp.bottomToTop = built.card.id
-                vLp.bottomMargin = (6 * d).toInt()
-                volumeRow?.layoutParams = vLp
-            }
         } else {
             val lp = ConstraintLayout.LayoutParams(
                 0,
@@ -2182,7 +2158,6 @@ class MainActivity : AppCompatActivity() {
         isSplitCar: Boolean
     ) {
         val d = resources.displayMetrics.density
-        val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val weatherLp = weatherWidgetBox.layoutParams as? ConstraintLayout.LayoutParams
         val coverLp = coverBox.layoutParams as? ConstraintLayout.LayoutParams
         val titleLp = tvStationTitle.layoutParams as? ConstraintLayout.LayoutParams
@@ -2193,11 +2168,16 @@ class MainActivity : AppCompatActivity() {
         val slot2Lp = btnSlot2.layoutParams as? ConstraintLayout.LayoutParams
 
         ensureCarTunerDeckAttached(isWideFullCar = isWideFullCar, isSplitCar = isSplitCar)
+        val deck = carTunerDeckUi ?: return
 
         tvStationTitle.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
         tvStationTitle.letterSpacing = 0.02f
+        tvStationTitle.maxLines = 1
+        tvStationTitle.ellipsize = TextUtils.TruncateAt.END
         tvTrackTitle.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         tvTrackTitle.setTextColor(Color.parseColor("#E2E8F0"))
+        tvTrackTitle.maxLines = 1
+        tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
 
         if (isWideFullCar) {
             weatherLp?.let {
@@ -2222,86 +2202,120 @@ class MainActivity : AppCompatActivity() {
             }
 
             titleLp?.let {
+                it.width = 0
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.startToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.endToStart = R.id.wideTelemetryPanel
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = R.id.weatherWidgetBox
+                it.endToStart = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.weatherWidgetBox
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = R.id.tvTrackTitle
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = 0
-                it.marginEnd = (12 * d).toInt()
+                it.marginEnd = 0
                 it.topMargin = (8 * d).toInt()
                 tvStationTitle.layoutParams = it
             }
             tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.textSize = 25f
+            tvStationTitle.textSize = 24f
 
             trackLp?.let {
+                it.width = 0
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToStart = R.id.wideTelemetryPanel
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = R.id.weatherWidgetBox
+                it.endToStart = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.tvStationTitle
                 it.bottomToTop = R.id.coverBox
-                it.marginEnd = (12 * d).toInt()
-                it.topMargin = (1 * d).toInt()
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = 0
+                it.marginEnd = 0
+                it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
             tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.textSize = 13f
+            tvTrackTitle.textSize = 12.5f
 
-            val tileSize = (152 * d).toInt()
+            val tileW = (156 * d).toInt()
+            val tileH = (168 * d).toInt()
             if (coverLp != null) {
-                coverLp.width = tileSize
-                coverLp.height = tileSize
+                coverLp.width = tileW
+                coverLp.height = tileH
                 coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 coverLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                coverLp.endToStart = ConstraintLayout.LayoutParams.UNSET
                 coverLp.topToBottom = R.id.tvTrackTitle
-                coverLp.bottomToTop = R.id.controlsRow
+                coverLp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                coverLp.bottomToTop = R.id.stationsHeader
+                coverLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 coverLp.topMargin = (8 * d).toInt()
-                coverLp.verticalBias = 0.45f
+                coverLp.bottomMargin = (8 * d).toInt()
+                coverLp.verticalBias = 0.5f
                 coverBox.layoutParams = coverLp
-            } else {
-                coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = tileSize
-                    height = tileSize
-                }
+            }
+
+            // Правая колонка строго в пределах высоты coverBox и правой границы weatherWidgetBox
+            (deck.root.layoutParams as? ConstraintLayout.LayoutParams ?: ConstraintLayout.LayoutParams(
+                0,
+                ConstraintLayout.LayoutParams.WRAP_CONTENT
+            )).let { dLp ->
+                dLp.width = 0
+                dLp.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
+                dLp.startToEnd = R.id.coverBox
+                dLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                dLp.endToEnd = R.id.weatherWidgetBox
+                dLp.endToStart = ConstraintLayout.LayoutParams.UNSET
+                dLp.topToTop = R.id.coverBox
+                dLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                dLp.bottomToTop = R.id.controlsRow
+                dLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                dLp.marginStart = (14 * d).toInt()
+                dLp.marginEnd = (4 * d).toInt()
+                dLp.topMargin = 0
+                deck.root.layoutParams = dLp
             }
 
             ctrlLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToStart = R.id.wideTelemetryPanel
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = R.id.coverBox
+                it.width = 0
+                it.startToEnd = R.id.coverBox
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = R.id.weatherWidgetBox
+                it.endToStart = ConstraintLayout.LayoutParams.UNSET
+                it.topToBottom = deck.root.id
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = R.id.volumeRow
-                it.marginEnd = (12 * d).toInt()
-                it.topMargin = (8 * d).toInt()
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = (14 * d).toInt()
+                it.marginEnd = (4 * d).toInt()
+                it.topMargin = (4 * d).toInt()
                 controlsRow?.layoutParams = it
             }
             btnPrev.layoutParams = btnPrev.layoutParams.apply {
-                width = (54 * d).toInt()
-                height = (54 * d).toInt()
+                width = (48 * d).toInt()
+                height = (48 * d).toInt()
             }
             btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
-                width = (68 * d).toInt()
-                height = (68 * d).toInt()
+                width = (62 * d).toInt()
+                height = (62 * d).toInt()
             }
             btnNext.layoutParams = btnNext.layoutParams.apply {
-                width = (54 * d).toInt()
-                height = (54 * d).toInt()
+                width = (48 * d).toInt()
+                height = (48 * d).toInt()
             }
 
             volLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToStart = R.id.wideTelemetryPanel
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.width = 0
+                it.startToEnd = R.id.coverBox
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = R.id.weatherWidgetBox
+                it.endToStart = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.controlsRow
-                it.bottomToTop = R.id.stationsHeader
-                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = (16 * d).toInt()
-                it.marginEnd = (24 * d).toInt()
-                it.topMargin = (4 * d).toInt()
-                it.bottomMargin = (4 * d).toInt()
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToBottom = R.id.coverBox
+                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = (14 * d).toInt()
+                it.marginEnd = (8 * d).toInt()
+                it.topMargin = (2 * d).toInt()
+                it.bottomMargin = 0
                 volumeRow?.layoutParams = it
             }
 
@@ -2309,7 +2323,7 @@ class MainActivity : AppCompatActivity() {
             tvCoverStreamBitrate?.visibility = View.GONE
             tvCoverMark.textSize = 36f
             tvCoverFm.textSize = 14f
-        } else if (isSplitCar && !isPortrait) {
+        } else if (isSplitCar) {
             weatherLp?.let {
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
@@ -2332,6 +2346,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             titleLp?.let {
+                it.width = 0
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.startToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.endToStart = R.id.btnSlot1
@@ -2339,8 +2354,9 @@ class MainActivity : AppCompatActivity() {
                 it.topToBottom = R.id.weatherWidgetBox
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = R.id.tvTrackTitle
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = 0
-                it.marginEnd = (8 * d).toInt()
+                it.marginEnd = (6 * d).toInt()
                 it.topMargin = (6 * d).toInt()
                 tvStationTitle.layoutParams = it
             }
@@ -2348,197 +2364,107 @@ class MainActivity : AppCompatActivity() {
             tvStationTitle.textSize = 22f
 
             trackLp?.let {
+                it.width = 0
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.endToEnd = R.id.tvStationTitle
+                it.endToStart = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.tvStationTitle
                 it.bottomToTop = R.id.coverBox
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = 0
+                it.marginEnd = 0
                 it.topMargin = (1 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 12f
 
-            val splitTileSize = (118 * d).toInt()
+            val bottomAnchorId = classicBottomTelemetryCard?.card?.id ?: R.id.stationsHeader
+            val splitTileW = (132 * d).toInt()
+            val splitTileH = (146 * d).toInt()
             if (coverLp != null) {
-                coverLp.width = splitTileSize
-                coverLp.height = splitTileSize
+                coverLp.width = splitTileW
+                coverLp.height = splitTileH
                 coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 coverLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                coverLp.endToStart = ConstraintLayout.LayoutParams.UNSET
                 coverLp.topToBottom = R.id.tvTrackTitle
-                coverLp.bottomToTop = R.id.controlsRow
+                coverLp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                coverLp.bottomToTop = bottomAnchorId
+                coverLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 coverLp.topMargin = (6 * d).toInt()
+                coverLp.bottomMargin = (6 * d).toInt()
+                coverLp.verticalBias = 0.5f
                 coverBox.layoutParams = coverLp
-            } else {
-                coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = splitTileSize
-                    height = splitTileSize
-                }
+            }
+
+            (deck.root.layoutParams as? ConstraintLayout.LayoutParams ?: ConstraintLayout.LayoutParams(
+                0,
+                ConstraintLayout.LayoutParams.WRAP_CONTENT
+            )).let { dLp ->
+                dLp.width = 0
+                dLp.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
+                dLp.startToEnd = R.id.coverBox
+                dLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                dLp.endToStart = R.id.btnSlot1
+                dLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                dLp.topToTop = R.id.coverBox
+                dLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                dLp.bottomToTop = R.id.controlsRow
+                dLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                dLp.marginStart = (10 * d).toInt()
+                dLp.marginEnd = (6 * d).toInt()
+                dLp.topMargin = 0
+                deck.root.layoutParams = dLp
             }
 
             ctrlLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = R.id.tvStationTitle
-                it.topToBottom = R.id.coverBox
+                it.width = 0
+                it.startToEnd = R.id.coverBox
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToStart = R.id.btnSlot1
+                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.topToBottom = deck.root.id
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = R.id.volumeRow
-                it.topMargin = (6 * d).toInt()
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = (10 * d).toInt()
+                it.marginEnd = (6 * d).toInt()
+                it.topMargin = (2 * d).toInt()
                 controlsRow?.layoutParams = it
             }
             btnPrev.layoutParams = btnPrev.layoutParams.apply {
-                width = (48 * d).toInt()
-                height = (48 * d).toInt()
+                width = (44 * d).toInt()
+                height = (44 * d).toInt()
             }
             btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
-                width = (60 * d).toInt()
-                height = (60 * d).toInt()
+                width = (56 * d).toInt()
+                height = (56 * d).toInt()
             }
             btnNext.layoutParams = btnNext.layoutParams.apply {
-                width = (48 * d).toInt()
-                height = (48 * d).toInt()
+                width = (44 * d).toInt()
+                height = (44 * d).toInt()
             }
 
             volLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = R.id.tvStationTitle
+                it.width = 0
+                it.startToEnd = R.id.coverBox
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToStart = R.id.btnSlot1
+                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.controlsRow
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToBottom = R.id.coverBox
                 it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = (12 * d).toInt()
-                it.marginEnd = (12 * d).toInt()
-                it.topMargin = (4 * d).toInt()
+                it.marginStart = (10 * d).toInt()
+                it.marginEnd = (6 * d).toInt()
+                it.topMargin = (2 * d).toInt()
                 it.bottomMargin = 0
                 volumeRow?.layoutParams = it
             }
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.VISIBLE
-            tvCoverMark.textSize = 28f
-            tvCoverFm.textSize = 12f
-        } else {
-            // Портретный авторежим: тюнер ставим под плиткой на всю ширину, чтобы плитка не сжималась
-            weatherLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                it.matchConstraintPercentWidth = 1.0f
-                it.topMargin = (6 * d).toInt()
-                weatherWidgetBox.layoutParams = it
-            }
-
-            slot1Lp?.let {
-                it.topToBottom = R.id.weatherWidgetBox
-                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                it.topMargin = (8 * d).toInt()
-                btnSlot1.layoutParams = it
-            }
-
-            slot2Lp?.let {
-                it.topToBottom = R.id.btnSlot1
-                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                btnSlot2.layoutParams = it
-            }
-
-            titleLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.startToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.endToStart = R.id.btnSlot1
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = R.id.weatherWidgetBox
-                it.topToTop = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToTop = R.id.tvTrackTitle
-                it.marginStart = 0
-                it.marginEnd = (8 * d).toInt()
-                it.topMargin = (6 * d).toInt()
-                tvStationTitle.layoutParams = it
-            }
-            tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.textSize = 24f
-
-            trackLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = R.id.tvStationTitle
-                it.topToBottom = R.id.tvStationTitle
-                it.bottomToTop = R.id.coverBox
-                it.topMargin = (1 * d).toInt()
-                tvTrackTitle.layoutParams = it
-            }
-            tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.textSize = 13f
-
-            val portraitTileSize = (128 * d).toInt()
-            if (coverLp != null) {
-                coverLp.width = portraitTileSize
-                coverLp.height = portraitTileSize
-                coverLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                coverLp.endToEnd = R.id.tvStationTitle
-                coverLp.topToBottom = R.id.tvTrackTitle
-                coverLp.bottomToTop = carTunerDeckUi?.root?.id ?: R.id.controlsRow
-                coverLp.topMargin = (6 * d).toInt()
-                coverBox.layoutParams = coverLp
-            } else {
-                coverBox.layoutParams = coverBox.layoutParams.apply {
-                    width = portraitTileSize
-                    height = portraitTileSize
-                }
-            }
-
-            carTunerDeckUi?.let { deck ->
-                val dLp = deck.root.layoutParams as? ConstraintLayout.LayoutParams ?: ConstraintLayout.LayoutParams(
-                    0,
-                    ConstraintLayout.LayoutParams.WRAP_CONTENT
-                )
-                dLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                dLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
-                dLp.endToEnd = R.id.tvStationTitle
-                dLp.endToStart = ConstraintLayout.LayoutParams.UNSET
-                dLp.topToTop = ConstraintLayout.LayoutParams.UNSET
-                dLp.topToBottom = R.id.coverBox
-                dLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                dLp.bottomToTop = R.id.controlsRow
-                dLp.marginStart = (8 * d).toInt()
-                dLp.marginEnd = (8 * d).toInt()
-                dLp.topMargin = (6 * d).toInt()
-                deck.root.layoutParams = dLp
-                deck.visualizerView.layoutParams = (deck.visualizerView.layoutParams as? LinearLayout.LayoutParams)?.apply {
-                    height = (38 * d).toInt()
-                }
-                deck.root.visibility = View.VISIBLE
-            }
-
-            ctrlLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = R.id.tvStationTitle
-                it.topToBottom = carTunerDeckUi?.root?.id ?: R.id.coverBox
-                it.bottomToTop = R.id.volumeRow
-                it.topMargin = (6 * d).toInt()
-                controlsRow?.layoutParams = it
-            }
-            btnPrev.layoutParams = btnPrev.layoutParams.apply {
-                width = (50 * d).toInt()
-                height = (50 * d).toInt()
-            }
-            btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
-                width = (62 * d).toInt()
-                height = (62 * d).toInt()
-            }
-            btnNext.layoutParams = btnNext.layoutParams.apply {
-                width = (50 * d).toInt()
-                height = (50 * d).toInt()
-            }
-
-            volLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = R.id.tvStationTitle
-                it.topToBottom = R.id.controlsRow
-                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = (14 * d).toInt()
-                it.marginEnd = (14 * d).toInt()
-                it.topMargin = (4 * d).toInt()
-                it.bottomMargin = 0
-                volumeRow?.layoutParams = it
-            }
-
-            tvCoverOnline.visibility = View.GONE
-            tvCoverStreamBitrate?.visibility = View.GONE
             tvCoverMark.textSize = 30f
             tvCoverFm.textSize = 12f
         }
@@ -2726,10 +2652,12 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        applyCarClassicConstraints(
-            isWideFullCar = isWideLandscape,
-            isSplitCar = isCompactSplitCar
-        )
+        if (isCarMode) {
+            applyCarClassicConstraints(
+                isWideFullCar = isWideLandscape,
+                isSplitCar = isCompactSplitCar
+            )
+        }
 
         weatherWidgetBox.visibility = if (prefs.weatherEnabled && !isPhoneLandscape) View.VISIBLE else View.GONE
 
@@ -3462,7 +3390,7 @@ class MainActivity : AppCompatActivity() {
                 else -> 15.5f
             }
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
             setPadding(0, 0, (6 * d).toInt(), 0)
         }
 
@@ -4172,7 +4100,11 @@ class MainActivity : AppCompatActivity() {
         coverBox.background = bg
 
         carTunerDeckUi?.visualizerView?.setAccent(accentInt)
-        carTunerDeckUi?.freqValueTv?.text = station.name
+        carTunerDeckUi?.freqValueTv?.text = if (station.isFrequencyMark()) {
+            "${station.displayMark()} FM"
+        } else {
+            "LIVE FM"
+        }
 
         val expectedTag = "${station.id}_${station.logoUrl}"
         ivCoverLogo.tag = expectedTag
@@ -4271,7 +4203,7 @@ class MainActivity : AppCompatActivity() {
         return when (prefs.languageCode) {
             "az" -> "• Avto klassik rejimdə (tam və bölünmüş ekran) stansiya adı yuxarı çıxarıldı, dinamik ekvalayzer/tyuner blokuna keçildi, plitə böyüdüldü və incə ağ haşiyə əlavə edildi.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• «Plitə» rejimində GPS səfər sıfırlama düyməsi (GPS ↺ Sıfırla) sol tərəfə köçürüldü.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
             "en" -> "• Redesigned car Classic mode (full and split screen): moved station title above the tile, added a live equalizer/tuner deck, enlarged the tile with a thin white border, and centered controls.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Moved the GPS trip reset button (GPS ↺ Reset) to the left in Tile mode.\n• Added a detailed User Guide inside Settings."
-            else -> "• Обновлён классический авторежим (полный и разделённый экран): название станции вынесено наверх, добавлен динамический эквалайзер и шкала тюнера, плитка увеличена и обведена тонким белым контуром, кнопки управления отцентрированы.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В режиме «Плитка» кнопка сброса поездки (GPS ↺ Сброс) перенесена влево.\n• В меню настроек добавлена подробная Инструкция пользователя."
+            else -> "• Обновлён классический авторежим (полный и разделённый экран): название станции вынесено наверх, добавлен динамический эквалайзер и шкала тюнера, плитка увеличена и обведена тонким белым контуром, кнопки управления выровнены рядом с плиткой.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В режиме «Плитка» кнопка сброса поездки (GPS ↺ Сброс) перенесена влево.\n• В меню настроек добавлена подробная Инструкция пользователя."
         }
     }
 
