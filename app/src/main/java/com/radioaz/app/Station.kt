@@ -74,6 +74,10 @@ object StationRepository {
                         item.streamUrl = "https://listen.powerapp.com.tr/powerpop/mpeg/icecast.audio?/;stream.mp3"
                         migrated = true
                     }
+                    if (item.id == "radiocto" && item.streamUrl.contains("radyohizmeti.com/radiocto")) {
+                        item.streamUrl = "https://yayin5.radyohizmeti.com/8140/stream"
+                        migrated = true
+                    }
                     val defMatch = defaultsById[item.id]
                     if (defMatch != null) {
                         if (item.logoUrl.isNullOrBlank() && !defMatch.logoUrl.isNullOrBlank()) {
