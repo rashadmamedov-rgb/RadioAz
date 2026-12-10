@@ -4,16 +4,24 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
@@ -131,6 +139,152 @@ class SettingsActivity : AppCompatActivity() {
         )
     }
 
+    private fun buildUserGuideText(): String {
+        return tr(
+            "1. TELEMETRİYA VƏ GPS SƏFƏR\n" +
+                "• Sürət və istiqamət: GPS əsasında cari sürət (2 km/s-dan yuxarı) və 8 istiqamət üzrə səmt göstərilir.\n" +
+                "• Səfər sayğacları (Məsafə, Vaxt, Maks.): hərəkət zamanı avtomatik toplanır.\n" +
+                "• Yeni gün: təqvim günü dəyişəndə səfər göstəriciləri avtomatik sıfırlanır.\n" +
+                "• 10 dəqiqəlik fasilə qaydası: eyni gün ərzində fasilə 10 dəqiqəyə qədər olarsa sayğaclar davam edir; 10 dəqiqədən çox olarsa «Davam et / Sıfırla» pəncərəsi açılır.\n" +
+                "• Əl ilə sıfırlama: GPS blokundakı «↺ Sıfırla» düyməsi ilə istənilən vaxt sıfırlamaq olar.\n\n" +
+                "2. İNTERNET VƏ TRAFİK GÖSTƏRİCİLƏRİ\n" +
+                "• Şəbəkə və yayım: aktiv şəbəkə (Wi-Fi / Mobil), axın vəziyyəti və cari bitreyt (kbit/s) göstərilir.\n" +
+                "• Günlük və aylıq trafik: istifadə olunan meqabayt/giqabayt hesablanır; yanındakı kiçik «↺» nişanı və ya uzun basma ilə sıfırlanır.\n\n" +
+                "3. SİYAHILAR VƏ FİLTRLƏMƏ\n" +
+                "• «★ Seçil.» / «★ Seçilmişlər»: yalnız seçilmiş kanalları göstərir.\n" +
+                "• «+ Əlavə» / «+ Əlavə kanallar»: əlavə kanalları siyahıya daxil edir.\n" +
+                "• «Kanallar» / «Radiostansiyalar»: əsas siyahıya və standart rejimə qaytarır.\n" +
+                "• «☆ Seçil.» və «Dəyişdir»: cari kanalı seçilmişlərə əlavə edir və siyahını redaktə etməyə imkan verir.\n\n" +
+                "4. SƏS AYARLARI VƏ İDARƏETMƏ\n" +
+                "• Avtobərabərləşdirmə (0–100%) və kanal səsi (50–150%): stansiyalar arasında səs fərqini azaldır.\n" +
+                "• Ekvalayzer: Rock, Pop, Bass, Vocal profilləri və əl ilə tezlik tənzimləməsi.\n" +
+                "• Mobil internet qənaəti: mobil şəbəkədə daha az trafik sərf edən axın seçir.\n" +
+                "• Naviqator reaksiyası və avtobaşlatma: səsli göstəriş zamanı davranışı və mühərrik işə düşəndə bərpanı tənzimləyir.",
+            "1. ТЕЛЕМЕТРИЯ И GPS-ПОЕЗДКА\n" +
+                "• Скорость и курс: по GPS отображаются текущая скорость (от 2 км/ч) и направление по 8 румбам.\n" +
+                "• Показатели поездки (Путь, Время, Макс.): накапливаются во время движения.\n" +
+                "• Новый день: при наступлении нового календарного дня показатели поездки обнуляются автоматически.\n" +
+                "• Пауза до/после 10 минут: при возвращении в тот же день до 10 минут счётчики продолжаются; если пауза больше 10 минут — появляется выбор «Продолжить / Обнулить».\n" +
+                "• Ручной сброс: кнопка «↺ Сброс» в блоке GPS обнуляет поездку в любой момент.\n\n" +
+                "2. ИНТЕРНЕТ И ТРАФИК\n" +
+                "• Сеть и поток: показываются тип подключения (Wi-Fi / Мобильная), стабильность/буферизация и битрейт (кбит/с).\n" +
+                "• Трафик за день и за месяц: ведётся учёт объёма данных; быстрый сброс выполняется по значку «↺» рядом с показателем или долгим нажатием.\n\n" +
+                "3. ФИЛЬТРАЦИЯ И СПИСКИ СТАНЦИЙ\n" +
+                "• «★ Избр.» / «★ Избранные»: оставляет только избранные каналы.\n" +
+                "• «+ Доп.» / «+ Доп. каналы»: включает/выключает дополнительные каналы.\n" +
+                "• «Радиостанции»: возвращает базовый список станций.\n" +
+                "• «☆ В избр.» и «Изменить»: добавляют текущий канал в избранное и открывают редактор списка.\n\n" +
+                "4. ЗВУКОВЫЕ НАСТРОЙКИ И ВОСПРОИЗВЕДЕНИЕ\n" +
+                "• Автовыравнивание (0–100%) и громкость канала (50–150%): выравнивают уровень громкости между станциями.\n" +
+                "• Эквалайзер: готовые пресеты (Rock, Pop, Bass, Vocal) и ручная регулировка полос.\n" +
+                "• Экономия мобильного интернета: переключает на более экономичные потоки при работе от мобильной сети.\n" +
+                "• Реакция на навигатор и автозапуск: настраивают приглушение/паузу при подсказках и возврат эфира при запуске авто.",
+            "1. TELEMETRY & GPS TRIP\n" +
+                "• Speed & course: displays live GPS speed (from 2 km/h) and 8-point compass heading.\n" +
+                "• Trip counters (Dist, Time, Max): accumulate while moving.\n" +
+                "• New day: trip counters reset automatically when a new calendar day starts.\n" +
+                "• 10-minute pause rule: returning within 10 minutes on the same day continues counters; pauses over 10 minutes show 'Continue / Reset'.\n" +
+                "• Manual reset: tap '↺ Reset' in the GPS block at any time.\n\n" +
+                "2. INTERNET & TRAFFIC\n" +
+                "• Network & stream: shows active connection (Wi-Fi / Mobile), stream stability/buffering, and bitrate (kbps).\n" +
+                "• Daily & monthly traffic: tracks data usage; reset via the nearby '↺' icon or long press.\n\n" +
+                "3. FILTERING & STATION LISTS\n" +
+                "• '★ Favs' / '★ Favorites': shows only favorite stations.\n" +
+                "• '+ Extra' / '+ Extra channels': toggles additional channels.\n" +
+                "• 'Stations': returns to the base station list.\n" +
+                "• '☆ Fav' and 'Edit': toggle favorite status for the current station and open the station editor.\n\n" +
+                "4. SOUND SETTINGS & PLAYBACK\n" +
+                "• Auto-leveling (0–100%) & per-station volume (50–150%): balance loudness across channels.\n" +
+                "• Equalizer: Rock, Pop, Bass, Vocal presets plus manual band sliders.\n" +
+                "• Mobile data saver: prefers lower-bandwidth streams on cellular data.\n" +
+                "• Navigation focus & auto-resume: configure prompt ducking/pausing and playback resume on start."
+        )
+    }
+
+    private fun showUserGuideDialog() {
+        val guideText = buildUserGuideText()
+        val scrollView = ScrollView(this).apply {
+            val pad = (18 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        val tv = TextView(this).apply {
+            text = guideText
+            textSize = 14f
+            setLineSpacing(0f, 1.25f)
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.text_primary))
+        }
+        scrollView.addView(tv)
+
+        AlertDialog.Builder(this)
+            .setTitle(tr("İstifadəçi təlimatı", "Инструкция пользователя", "User Guide"))
+            .setView(scrollView)
+            .setPositiveButton(tr("Bağla", "Закрыть", "Close"), null)
+            .show()
+    }
+
+    private fun ensureUserGuideCardAttached() {
+        val anchor = findViewById<View>(R.id.btnPanelHelp) ?: findViewById<View>(R.id.btnAuthorEmail) ?: return
+        val parent = anchor.parent as? ViewGroup ?: return
+        if (parent.findViewWithTag<View>("radioaz_user_guide_card") != null) return
+
+        val d = resources.displayMetrics.density
+        val card = LinearLayout(this).apply {
+            tag = "radioaz_user_guide_card"
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            isFocusable = true
+            val padH = (14 * d).toInt()
+            val padV = (12 * d).toInt()
+            setPadding(padH, padV, padH, padV)
+            background = GradientDrawable().apply {
+                cornerRadius = 14 * d
+                setColor(Color.parseColor("#1A3B82F6"))
+                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (10 * d).toInt()
+                bottomMargin = (6 * d).toInt()
+            }
+            setOnClickListener { showUserGuideDialog() }
+        }
+
+        val titleTv = TextView(this).apply {
+            text = tr(
+                "📖 İstifadəçi təlimatı (GPS, trafik, filtrlər, səs)",
+                "📖 Инструкция пользователя (GPS, трафик, фильтры, звук)",
+                "📖 User Guide (GPS, traffic, filters, sound)"
+            )
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#93C5FD"))
+        }
+
+        val subTv = TextView(this).apply {
+            text = tr(
+                "Telemetriya, 10 dəq fasilə qaydası, trafik sıfırlanması, siyahı filtrləri və səs ayarları haqqında ətraflı bələdçi.",
+                "Подробное руководство по телеметрии GPS, правилу 10 минут, сбросу трафика, фильтрам каналов и настройкам звука.",
+                "Detailed guide on GPS telemetry, 10-minute pause rule, traffic reset, station filters, and sound settings."
+            )
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (4 * d).toInt()
+            }
+        }
+
+        card.addView(titleTv)
+        card.addView(subTv)
+
+        val insertIdx = (parent.indexOfChild(anchor) + 1).coerceIn(0, parent.childCount)
+        parent.addView(card, insertIdx)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         prefs = Prefs(this)
         prefs.applyLanguage()
@@ -139,6 +293,7 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
 
         applyXmlLabelsByLanguage()
+        ensureUserGuideCardAttached()
 
         val btnClose = findViewById<TextView>(R.id.btnCloseSettings)
         val rgTheme = findViewById<RadioGroup>(R.id.rgTheme)
