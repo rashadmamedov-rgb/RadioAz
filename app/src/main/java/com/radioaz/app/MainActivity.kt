@@ -2593,6 +2593,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         prefs.showFavoritesOnly = !prefs.showFavoritesOnly
+        if (prefs.showFavoritesOnly) {
+            prefs.showExtraStations = false
+        }
         reloadStationListAndService(resetToFirstPage = true)
     }
 
@@ -2748,17 +2751,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun reloadStationListAndService(resetToFirstPage: Boolean = false) {
+        val prevActiveStationId = stations.getOrNull(stationAdapter.activeIndex)?.id
+            ?: gridPagerAdapter?.currentSelectedOrActiveStation()?.id
+
         stations = StationRepository.loadStations(this)
         tvStationCount.text = stations.size.toString()
         stationAdapter.updateStations(stations)
         RadioService.reloadPlaylist(this)
-        val idx = (mediaController?.currentMediaItemIndex ?: 0).coerceIn(0, stations.lastIndex.coerceAtLeast(0))
+
+        val matchedIdx = if (!resetToFirstPage && !prevActiveStationId.isNullOrBlank()) {
+            stations.indexOfFirst { it.id == prevActiveStationId }.takeIf { it >= 0 } ?: 0
+        } else {
+            0
+        }
+
         if (prefs.layoutStyle == 1) {
             lastGridViewportW = -1
             lastGridViewportH = -1
-            rebuildTileGridPages(force = true, resetToFirstPage = resetToFirstPage)
+            rebuildTileGridPages(
+                force = true,
+                resetToFirstPage = resetToFirstPage,
+                preferredStationIndex = matchedIdx
+            )
         }
-        updateUiForStation(idx, instantScroll = true)
+        updateUiForStation(matchedIdx, instantScroll = true)
         refreshGroupButtonsUi()
         updateRightDashboardClockAndTelemetry()
     }
@@ -2967,9 +2983,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectStationByIndex(index: Int) {
+        if (index !in stations.indices) return
         updateUiForStation(index)
         val c = mediaController
-        if (c != null) {
+        if (c != null && index < c.mediaItemCount) {
             c.seekTo(index, 0)
             c.prepare()
             c.play()
@@ -2978,7 +2995,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun rebuildTileGridPages(force: Boolean = false, resetToFirstPage: Boolean = false) {
+    private fun rebuildTileGridPages(
+        force: Boolean = false,
+        resetToFirstPage: Boolean = false,
+        preferredStationIndex: Int = stationAdapter.activeIndex
+    ) {
         val vp = vpGridPages ?: return
         if (stations.isEmpty()) return
 
@@ -3005,7 +3026,8 @@ class MainActivity : AppCompatActivity() {
             lastGridPerPage = perPage
 
             val pages = stations.chunked(perPage).map { it.toMutableList() }
-            val activeId = stations.getOrNull(stationAdapter.activeIndex)?.id
+            val safeIdx = preferredStationIndex.coerceIn(0, stations.lastIndex)
+            val activeId = stations.getOrNull(safeIdx)?.id
             val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
             val newAdapter = GridPagesAdapter(
@@ -3038,7 +3060,7 @@ class MainActivity : AppCompatActivity() {
             val targetPage = if (resetToFirstPage) {
                 0
             } else {
-                (stationAdapter.activeIndex / perPage).coerceIn(0, pages.lastIndex)
+                (safeIdx / perPage).coerceIn(0, pages.lastIndex)
             }
             vp.setCurrentItem(targetPage, false)
             tvGridPageIndicator?.text = "${targetPage + 1} / ${pages.size}"
@@ -3651,9 +3673,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: avtomobil rejimi üçün böyüdülmüş hava və telemetriya şriftləri, yenilənmiş Klassika və Plitə düzülüşü."
-            "en" -> "RadioAz 2.0: enlarged weather and telemetry fonts for car mode, updated Classic and Tile layouts."
-            else -> "RadioAz 2.0: увеличенные шрифты погоды и телеметрии для авто, обновлённая компоновка режимов Классика и Плитка."
+            "az" -> "RadioAz 2.0: avtomobil rejimi üçün böyüdülmüş hava və telemetriya şriftləri, Plitə rejimində düzgün filtrləmə."
+            "en" -> "RadioAz 2.0: enlarged weather and telemetry fonts for car mode, fixed filtering in Tile mode."
+            else -> "RadioAz 2.0: увеличенные шрифты погоды и телеметрии для авто, исправленная фильтрация в режиме Плитка."
         }
     }
 
