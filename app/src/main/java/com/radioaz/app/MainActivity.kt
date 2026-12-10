@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity() {
     private data class TelemetryColumnUi(
         val container: LinearLayout,
         val labelTv: TextView,
+        val resetIconTv: TextView?,
         val valueTv: TextView
     )
 
@@ -125,8 +126,10 @@ class MainActivity : AppCompatActivity() {
         val courseValueTv: TextView,
         val dayLabelTv: TextView,
         val dayValueTv: TextView,
+        val dayResetIconTv: TextView,
         val monthLabelTv: TextView,
         val monthValueTv: TextView,
+        val monthResetIconTv: TextView,
         val netMainTv: TextView,
         val netSubTv: TextView,
         val tripTitleTv: TextView,
@@ -522,6 +525,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun createMiniTrafficResetIcon(
+        sizeDp: Int,
+        isMonthly: Boolean
+    ): TextView {
+        val d = resources.displayMetrics.density
+        val px = (sizeDp * d).toInt().coerceAtLeast((16 * d).toInt())
+        return TextView(this).apply {
+            text = "↺"
+            textSize = (sizeDp * 0.62f).coerceIn(10.5f, 15.5f)
+            setTextColor(Color.parseColor("#FCA5A5"))
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(px, px).apply {
+                marginStart = (4 * d).toInt()
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#407F1D1D"))
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#88F87171"))
+            }
+            setOnClickListener {
+                if (isMonthly) resetMonthlyTrafficAction() else resetDailyTrafficAction()
+            }
+        }
+    }
+
     private fun triggerUpdateAction() {
         val info = UpdateChecker.availableUpdate
         if (info == null) {
@@ -799,7 +829,8 @@ class MainActivity : AppCompatActivity() {
         valueSizeSp: Float,
         showIcon: Boolean = true,
         weight: Float = 1f,
-        allowTwoLinesValue: Boolean = false
+        allowTwoLinesValue: Boolean = false,
+        trafficResetMonthly: Boolean? = null
     ): TelemetryColumnUi {
         val d = resources.displayMetrics.density
         val col = LinearLayout(this).apply {
@@ -810,10 +841,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         val labelTv = TextView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -822,7 +849,36 @@ class MainActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
         }
 
-        col.addView(labelTv)
+        var resetIconTv: TextView? = null
+        if (trafficResetMonthly != null) {
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            labelTv.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            val badgeSize = if (compact) 17 else 21
+            val miniIcon = createMiniTrafficResetIcon(
+                sizeDp = badgeSize,
+                isMonthly = trafficResetMonthly
+            )
+            headerRow.addView(labelTv)
+            headerRow.addView(miniIcon)
+            col.addView(headerRow)
+            resetIconTv = miniIcon
+        } else {
+            labelTv.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            col.addView(labelTv)
+        }
 
         if (showIcon) {
             val iconView = ImageView(this).apply {
@@ -859,7 +915,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         col.addView(valueTv)
-        return TelemetryColumnUi(col, labelTv, valueTv)
+        return TelemetryColumnUi(col, labelTv, resetIconTv, valueTv)
     }
 
     private fun buildFiveColumnTelemetryCard(
@@ -976,8 +1032,9 @@ class MainActivity : AppCompatActivity() {
             labelSizeSp = labelSizeSp,
             valueSizeSp = valueSizeSp,
             showIcon = showIcons,
-            weight = 1.0f,
-            allowTwoLinesValue = false
+            weight = 1.08f,
+            allowTwoLinesValue = false,
+            trafficResetMonthly = false
         )
         val monthCol = buildTelemetryColumn(
             type = TelemetryIconType.MONTH_TRAFFIC,
@@ -986,8 +1043,9 @@ class MainActivity : AppCompatActivity() {
             labelSizeSp = labelSizeSp,
             valueSizeSp = valueSizeSp,
             showIcon = showIcons,
-            weight = 1.0f,
-            allowTwoLinesValue = false
+            weight = 1.08f,
+            allowTwoLinesValue = false,
+            trafficResetMonthly = true
         )
 
         dayCol.container.setOnLongClickListener {
@@ -1154,7 +1212,7 @@ class MainActivity : AppCompatActivity() {
         fun iconView(type: TelemetryIconType, sizeDp: Int): ImageView = ImageView(this).apply {
             val px = (sizeDp * d).toInt()
             layoutParams = LinearLayout.LayoutParams(px, px).apply {
-                marginEnd = (12 * d).toInt()
+                marginEnd = (10 * d).toInt()
             }
             setImageDrawable(createTelemetryIconDrawable(type))
         }
@@ -1293,8 +1351,10 @@ class MainActivity : AppCompatActivity() {
         }
         dayTextCol.addView(dayLabelTv)
         dayTextCol.addView(dayValueTv)
-        dayHalf.addView(iconView(TelemetryIconType.DAY_TRAFFIC, 32))
+        val dayResetIconTv = createMiniTrafficResetIcon(sizeDp = 24, isMonthly = false)
+        dayHalf.addView(iconView(TelemetryIconType.DAY_TRAFFIC, 30))
         dayHalf.addView(dayTextCol)
+        dayHalf.addView(dayResetIconTv)
 
         val monthHalf = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1324,8 +1384,10 @@ class MainActivity : AppCompatActivity() {
         }
         monthTextCol.addView(monthLabelTv)
         monthTextCol.addView(monthValueTv)
-        monthHalf.addView(iconView(TelemetryIconType.MONTH_TRAFFIC, 32))
+        val monthResetIconTv = createMiniTrafficResetIcon(sizeDp = 24, isMonthly = true)
+        monthHalf.addView(iconView(TelemetryIconType.MONTH_TRAFFIC, 30))
         monthHalf.addView(monthTextCol)
+        monthHalf.addView(monthResetIconTv)
 
         row2.addView(dayHalf)
         row2.addView(dividerView())
@@ -1462,8 +1524,10 @@ class MainActivity : AppCompatActivity() {
             courseValueTv = courseValueTv,
             dayLabelTv = dayLabelTv,
             dayValueTv = dayValueTv,
+            dayResetIconTv = dayResetIconTv,
             monthLabelTv = monthLabelTv,
             monthValueTv = monthValueTv,
+            monthResetIconTv = monthResetIconTv,
             netMainTv = netMainTv,
             netSubTv = netSubTv,
             tripTitleTv = tripTitleTv,
@@ -1526,7 +1590,7 @@ class MainActivity : AppCompatActivity() {
         if (isCarMode) {
             val resetRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -3859,9 +3923,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "RadioAz 2.0: avtomobil rejimi üçün böyüdülmüş hava və telemetriya şriftləri, Plitə rejimində düzgün filtrləmə."
-            "en" -> "RadioAz 2.0: enlarged weather and telemetry fonts for car mode, fixed filtering in Tile mode."
-            else -> "RadioAz 2.0: увеличенные шрифты погоды и телеметрии для авто, исправленная фильтрация в режиме Плитка."
+            "az" -> "• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• «Plitə» rejimində GPS səfər sıfırlama düyməsi (GPS ↺ Sıfırla) sol tərəfə köçürüldü.\n• Yeni gün başladıqda və 10 dəqiqədən çox fasilədən sonra GPS səfər sayğaclarının ağıllı idarəetməsi əlavə olundu.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
+            "en" -> "• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters across all car layouts.\n• Moved the GPS trip reset button (GPS ↺ Reset) to the left side in Tile mode.\n• Added automatic daily reset and 10-minute pause prompt (Continue / Reset) for GPS trip telemetry.\n• Added a detailed User Guide inside Settings."
+            else -> "• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц во всех режимах.\n• В режиме «Плитка» кнопка сброса поездки (GPS ↺ Сброс) перенесена влево.\n• Добавлен автосброс GPS при смене дня и окно выбора «Продолжить / Обнулить» после паузы более 10 минут.\n• В меню настроек добавлена подробная Инструкция пользователя."
         }
     }
 
