@@ -24,6 +24,7 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -31,6 +32,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.metadata.icy.IcyHeaders
+import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.ByteArrayOutputStream
@@ -270,16 +273,13 @@ class RadioService : MediaSessionService() {
         artworkBytes: ByteArray?,
         liveTitle: String? = null
     ): MediaMetadata {
-        val displayTitle = if (!liveTitle.isNullOrBlank()) {
-            "${station.name} • $liveTitle"
+        val cleanedLive = liveTitle?.trim()?.takeIf { it.isNotBlank() }
+        val displayTitle = if (cleanedLive != null) {
+            "${station.name} • $cleanedLive"
         } else {
             station.name
         }
-        val displayArtist = if (!liveTitle.isNullOrBlank()) {
-            liveTitle
-        } else {
-            station.subtitle
-        }
+        val displayArtist = cleanedLive ?: station.subtitle
         val art = artworkBytes ?: generateFallbackArtworkBytes(station)
         return MediaMetadata.Builder()
             .setTitle(displayTitle)
@@ -353,6 +353,21 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private fun applyLiveTrackCandidate(rawCandidate: String?) {
+        val candidate = rawCandidate?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val curStation = currentStations.getOrNull(currentStationIndex) ?: return
+        if (candidate.equals(curStation.name, ignoreCase = true) ||
+            candidate.equals(curStation.subtitle, ignoreCase = true) ||
+            candidate.startsWith("${curStation.name} •")
+        ) {
+            return
+        }
+        if (candidate != lastLiveTrackTitle) {
+            lastLiveTrackTitle = candidate
+            pushStationMetadata(currentStationIndex, null, lastLiveTrackTitle)
+        }
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -367,6 +382,7 @@ class RadioService : MediaSessionService() {
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Linux; Android 13; BYD) AppleWebKit/537.36 RadioAz/2.0.0")
+            .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
@@ -419,10 +435,38 @@ class RadioService : MediaSessionService() {
                 notifyListeners()
             }
 
+            override fun onMetadata(metadata: Metadata) {
+                for (i in 0 until metadata.length()) {
+                    val entry = metadata.get(i)
+                    when (entry) {
+                        is IcyInfo -> {
+                            val title = entry.title?.trim()
+                            if (!title.isNullOrBlank()) {
+                                applyLiveTrackCandidate(title)
+                            }
+                        }
+                        is IcyHeaders -> {
+                            if (entry.bitrate > 0) {
+                                currentBitrateKbps = entry.bitrate / 1000
+                            }
+                        }
+                    }
+                }
+            }
+
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
                 val incomingTitle = mediaMetadata.title?.toString()?.trim()
-                val curStation = currentStations.getOrNull(currentStationIndex) ?: return
-                if (incomingTitle.isNullOrBlank()) {
+                val incomingArtist = mediaMetadata.artist?.toString()?.trim()
+                val combined = when {
+                    !incomingArtist.isNullOrBlank() && !incomingTitle.isNullOrBlank() &&
+                        !incomingTitle.contains(incomingArtist, ignoreCase = true) ->
+                        "$incomingArtist — $incomingTitle"
+                    !incomingTitle.isNullOrBlank() -> incomingTitle
+                    !incomingArtist.isNullOrBlank() -> incomingArtist
+                    else -> null
+                }
+
+                if (combined == null) {
                     if (activeMetadata != MediaMetadata.EMPTY) {
                         Handler(Looper.getMainLooper()).post {
                             sessionPlayerListeners.forEach { l ->
@@ -435,10 +479,7 @@ class RadioService : MediaSessionService() {
                     }
                     return
                 }
-                if (incomingTitle != curStation.name && !incomingTitle.startsWith("${curStation.name} •")) {
-                    lastLiveTrackTitle = incomingTitle
-                    pushStationMetadata(currentStationIndex, null, lastLiveTrackTitle)
-                }
+                applyLiveTrackCandidate(combined)
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
