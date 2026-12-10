@@ -78,6 +78,10 @@ import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
+    private companion object {
+        const val TRIP_PAUSE_PROMPT_THRESHOLD_MS = 10L * 60L * 1000L // 10 минут
+    }
+
     private enum class TelemetryIconType {
         SPEED, COURSE, NETWORK, DAY_TRAFFIC, MONTH_TRAFFIC, TRIP
     }
@@ -103,6 +107,7 @@ class MainActivity : AppCompatActivity() {
     private data class CompactTripBarUi(
         val bar: LinearLayout,
         val titleTv: TextView,
+        val resetBtn: TextView,
         val distLabelTv: TextView,
         val distValueTv: TextView,
         val timeLabelTv: TextView,
@@ -125,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         val netMainTv: TextView,
         val netSubTv: TextView,
         val tripTitleTv: TextView,
+        val tripResetBtn: TextView,
         val tripDistLabelTv: TextView,
         val tripDistValueTv: TextView,
         val tripTimeLabelTv: TextView,
@@ -204,6 +210,7 @@ class MainActivity : AppCompatActivity() {
     private var lastGridViewportH: Int = -1
 
     private var gridTelemetryCard: TelemetryCardUi? = null
+    private var gridTripResetBtn: TextView? = null
     private var classicBottomTelemetryCard: TelemetryCardUi? = null
     private var classicBottomTripBar: CompactTripBarUi? = null
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
@@ -230,6 +237,8 @@ class MainActivity : AppCompatActivity() {
     private var tripMaxSpeedKmh: Int = 0
     private var lastTripTickMs: Long = 0L
     private var lastTripLocation: Location? = null
+    private var tripPausePromptShownForCurrentStop = false
+    private var tripPromptDialog: AlertDialog? = null
 
     private var airTimeMs: Long = 0L
     private var lastAirTickMs: Long = 0L
@@ -300,7 +309,15 @@ class MainActivity : AppCompatActivity() {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
 
-    private fun resetTripSessionCounters(dayKey: String = currentDayKey(), clearPersisted: Boolean = true) {
+    private fun hasAccumulatedTripData(): Boolean {
+        return tripDistanceMeters >= 5.0 || tripMovingTimeMs >= 5_000L || tripMaxSpeedKmh >= 3
+    }
+
+    private fun resetTripSessionCounters(
+        dayKey: String = currentDayKey(),
+        clearPersisted: Boolean = true,
+        showToast: Boolean = false
+    ) {
         tripDayKey = dayKey
         tripDistanceMeters = 0.0
         tripMovingTimeMs = 0L
@@ -308,40 +325,40 @@ class MainActivity : AppCompatActivity() {
         lastTripLocation = null
         currentSpeedKmh = null
         currentBearingDeg = null
+        tripPausePromptShownForCurrentStop = false
         if (clearPersisted && ::prefs.isInitialized) {
             prefs.clearTripSession()
+            prefs.saveTripSession(
+                dayKey = tripDayKey,
+                distanceMeters = 0.0,
+                movingTimeMs = 0L,
+                maxSpeedKmh = 0,
+                elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                wallClockMs = System.currentTimeMillis()
+            )
+        }
+        updateRightDashboardClockAndTelemetry()
+        if (showToast) {
+            Toast.makeText(
+                this,
+                tr(
+                    "GPS səfər göstəriciləri sıfırlandı",
+                    "Показатели GPS поездки обнулены",
+                    "GPS trip counters reset"
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
     private fun initOrRestoreTripSession(nowWallMs: Long = System.currentTimeMillis()) {
         if (!::prefs.isInitialized) return
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowWallMs))
-        val nowElapsed = SystemClock.elapsedRealtime()
         val saved = prefs.loadTripSession()
 
+        // Новый день: всегда обнуляем показатели поездки без диалога
         if (saved == null || saved.dayKey != today) {
-            resetTripSessionCounters(today, clearPersisted = true)
-            persistTripSessionState(nowWallMs)
-            return
-        }
-
-        val rebooted = saved.lastElapsedRealtimeMs >= 0L && nowElapsed < saved.lastElapsedRealtimeMs
-        val longIdleGapMs = 6L * 3600L * 1000L
-        val elapsedGap = if (saved.lastElapsedRealtimeMs >= 0L) {
-            (nowElapsed - saved.lastElapsedRealtimeMs).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        val wallGap = if (saved.lastWallClockMs > 0L) {
-            (nowWallMs - saved.lastWallClockMs).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        val staleSession = elapsedGap > longIdleGapMs || wallGap > longIdleGapMs
-
-        if (rebooted || staleSession) {
-            resetTripSessionCounters(today, clearPersisted = true)
-            persistTripSessionState(nowWallMs)
+            resetTripSessionCounters(today, clearPersisted = true, showToast = false)
             return
         }
 
@@ -349,7 +366,56 @@ class MainActivity : AppCompatActivity() {
         tripDistanceMeters = saved.distanceMeters.coerceAtLeast(0.0)
         tripMovingTimeMs = saved.movingTimeMs.coerceAtLeast(0L)
         tripMaxSpeedKmh = saved.maxSpeedKmh.coerceAtLeast(0)
+
+        val pauseDurationMs = if (saved.lastWallClockMs > 0L && nowWallMs >= saved.lastWallClockMs) {
+            nowWallMs - saved.lastWallClockMs
+        } else {
+            0L
+        }
+
+        if (pauseDurationMs > TRIP_PAUSE_PROMPT_THRESHOLD_MS && hasAccumulatedTripData()) {
+            if (!tripPausePromptShownForCurrentStop) {
+                tripPausePromptShownForCurrentStop = true
+                showTripContinueOrResetDialog(pauseDurationMs)
+            }
+        } else {
+            tripPausePromptShownForCurrentStop = false
+        }
+
         persistTripSessionState(nowWallMs)
+    }
+
+    private fun showTripContinueOrResetDialog(pauseDurationMs: Long) {
+        if (isFinishing || isDestroyed) return
+        val minutesAway = max(1L, pauseDurationMs / 60_000L)
+        val title = tr(
+            "GPS səfər göstəriciləri",
+            "Показатели поездки GPS",
+            "GPS Trip Counters"
+        )
+        val message = tr(
+            "Fasilə $minutes dəq çəkdi. Cari günün GPS göstəricilərini davam etdirək, yoxsa sıfırlayaq?",
+            "Пауза составила $minutes мин. Продолжить текущие показатели GPS за сегодня или обнулить?",
+            "Pause lasted $minutes min. Continue today's GPS trip counters or reset them?"
+        )
+        val continueBtn = tr("Davam et", "Продолжить", "Continue")
+        val resetBtn = tr("Sıfırla", "Обнулить", "Reset")
+
+        tripPromptDialog?.dismiss()
+        tripPromptDialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setCancelable(false)
+            .setPositiveButton(continueBtn) { _, _ ->
+                tripPausePromptShownForCurrentStop = false
+                persistTripSessionState(System.currentTimeMillis())
+                updateRightDashboardClockAndTelemetry()
+            }
+            .setNegativeButton(resetBtn) { _, _ ->
+                resetTripSessionCounters(currentDayKey(), clearPersisted = true, showToast = true)
+            }
+            .create()
+            .also { it.show() }
     }
 
     private fun persistTripSessionState(nowWallMs: Long = System.currentTimeMillis()) {
@@ -367,8 +433,9 @@ class MainActivity : AppCompatActivity() {
     private fun ensureTripDayFresh(nowMs: Long = System.currentTimeMillis()) {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
         if (today != tripDayKey) {
-            resetTripSessionCounters(today, clearPersisted = true)
-            persistTripSessionState(nowMs)
+            tripPromptDialog?.dismiss()
+            tripPromptDialog = null
+            resetTripSessionCounters(today, clearPersisted = true, showToast = false)
         }
     }
 
@@ -427,6 +494,31 @@ class MainActivity : AppCompatActivity() {
             "az" -> az
             "en" -> en
             else -> ru
+        }
+    }
+
+    private fun createTripResetButton(largeCarMode: Boolean): TextView {
+        val d = resources.displayMetrics.density
+        return TextView(this).apply {
+            textSize = if (largeCarMode) 12.5f else 10.5f
+            setTextColor(Color.parseColor("#FCA5A5"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * d
+                setColor(Color.parseColor("#387F1D1D"))
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#88F87171"))
+            }
+            setPadding(
+                (if (largeCarMode) 10 else 7) * d.toInt(),
+                (if (largeCarMode) 4 else 2) * d.toInt(),
+                (if (largeCarMode) 10 else 7) * d.toInt(),
+                (if (largeCarMode) 4 else 2) * d.toInt()
+            )
+            setOnClickListener {
+                resetTripSessionCounters(currentDayKey(), clearPersisted = true, showToast = true)
+            }
         }
     }
 
@@ -969,11 +1061,9 @@ class MainActivity : AppCompatActivity() {
             setImageDrawable(createTelemetryIconDrawable(TelemetryIconType.TRIP))
         }
 
-        val titleTv = TextView(this).apply {
-            textSize = if (largeCarMode) 13f else 10.5f
-            setTextColor(Color.parseColor("#93C5FD"))
-            setTypeface(typeface, Typeface.BOLD)
-            maxLines = 1
+        val titleBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -981,6 +1071,24 @@ class MainActivity : AppCompatActivity() {
                 marginEnd = (8 * d).toInt()
             }
         }
+
+        val titleTv = TextView(this).apply {
+            textSize = if (largeCarMode) 12.5f else 10.5f
+            setTextColor(Color.parseColor("#93C5FD"))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+        }
+
+        val resetBtn = createTripResetButton(largeCarMode = largeCarMode).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (3 * d).toInt()
+            }
+        }
+        titleBox.addView(titleTv)
+        titleBox.addView(resetBtn)
 
         fun makeItem(weight: Float): Pair<TextView, TextView> {
             val itemBox = LinearLayout(this).apply {
@@ -1016,7 +1124,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         bar.addView(iconView)
-        bar.addView(titleTv)
+        bar.addView(titleBox)
         val (distLabelTv, distValueTv) = makeItem(1.05f)
         val (timeLabelTv, timeValueTv) = makeItem(0.95f)
         val (maxLabelTv, maxValueTv) = makeItem(1.05f)
@@ -1024,6 +1132,7 @@ class MainActivity : AppCompatActivity() {
         return CompactTripBarUi(
             bar = bar,
             titleTv = titleTv,
+            resetBtn = resetBtn,
             distLabelTv = distLabelTv,
             distValueTv = distValueTv,
             timeLabelTv = timeLabelTv,
@@ -1284,9 +1393,16 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#93C5FD"))
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
         }
+        val tripResetBtn = createTripResetButton(largeCarMode = true)
         tripHeaderRow.addView(iconView(TelemetryIconType.TRIP, 26))
         tripHeaderRow.addView(tripTitleTv)
+        tripHeaderRow.addView(tripResetBtn)
 
         val tripMetricsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1351,6 +1467,7 @@ class MainActivity : AppCompatActivity() {
             netMainTv = netMainTv,
             netSubTv = netSubTv,
             tripTitleTv = tripTitleTv,
+            tripResetBtn = tripResetBtn,
             tripDistLabelTv = tripDistLabelTv,
             tripDistValueTv = tripDistValueTv,
             tripTimeLabelTv = tripTimeLabelTv,
@@ -1385,6 +1502,8 @@ class MainActivity : AppCompatActivity() {
         val compact = isPhone || screenW < 760
 
         gridTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        gridTripResetBtn?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        gridTripResetBtn = null
 
         val built = buildFiveColumnTelemetryCard(
             compact = compact,
@@ -1399,10 +1518,27 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             topMargin = (3 * d).toInt()
-            bottomMargin = (5 * d).toInt()
+            bottomMargin = (3 * d).toInt()
         }
         gridContainer.addView(built.card, idx)
         gridTelemetryCard = built
+
+        if (isCarMode) {
+            val resetRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = (4 * d).toInt()
+                }
+            }
+            val btn = createTripResetButton(largeCarMode = screenW >= 720)
+            resetRow.addView(btn)
+            gridContainer.addView(resetRow, idx + 1)
+            gridTripResetBtn = btn
+        }
 
         tvGridTelemetry?.visibility = View.GONE
         tvGridDailyTraffic?.visibility = View.GONE
@@ -2394,6 +2530,11 @@ class MainActivity : AppCompatActivity() {
         val tripDistStr = String.format(Locale.US, "%.1f %s", distKm, distUnit)
         val tripTimeStr = formatTripDuration(tripMovingTimeMs)
         val tripMaxStr = "$tripMaxSpeedKmh $speedUnit"
+        val resetLabel = when (lang) {
+            "az" -> "↺ Sıfırla"
+            "en" -> "↺ Reset"
+            else -> "↺ Сброс"
+        }
 
         RadioService.instance?.flushTrafficUsage()
         val dayBytes = prefs.getDailyTrafficBytes()
@@ -2481,6 +2622,8 @@ class MainActivity : AppCompatActivity() {
                 "en" -> "TRIP (GPS)"
                 else -> "ПОЕЗДКА (GPS)"
             }
+            wUi.tripResetBtn.text = resetLabel
+
             wUi.tripDistLabelTv.text = when (lang) { "az" -> "MƏSAFƏ"; "en" -> "DISTANCE"; else -> "ПУТЬ" }
             wUi.tripDistValueTv.text = tripDistStr
 
@@ -2498,6 +2641,8 @@ class MainActivity : AppCompatActivity() {
                 "en" -> "TRIP (GPS)"
                 else -> "ПОЕЗДКА (GPS)"
             }
+            tBar.resetBtn.text = resetLabel
+
             tBar.distLabelTv.text = when (lang) { "az" -> "MƏSAFƏ"; "en" -> "DIST"; else -> "ПУТЬ" }
             tBar.distValueTv.text = tripDistStr
 
@@ -2507,6 +2652,8 @@ class MainActivity : AppCompatActivity() {
             tBar.maxLabelTv.text = when (lang) { "az" -> "MAKS."; "en" -> "MAX"; else -> "МАКС." }
             tBar.maxValueTv.text = tripMaxStr
         }
+
+        gridTripResetBtn?.text = "GPS $resetLabel"
 
         tvGridDailyTraffic?.text = when (lang) { "az" -> "Günlük: $dayStr"; "en" -> "Today: $dayStr"; else -> "За день: $dayStr" }
         tvGridTelemetry?.text = "$speedStr • $tripDistStr • $tripTimeStr • $tripMaxStr • $courseStr • $netName • ${br}k"
@@ -3640,8 +3787,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        lastAirTickMs = System.currentTimeMillis()
-        lastTripTickMs = System.currentTimeMillis()
+        val nowMs = System.currentTimeMillis()
+        initOrRestoreTripSession(nowMs)
+        lastAirTickMs = nowMs
+        lastTripTickMs = nowMs
         clockHandler.post(clockRunnable)
         val sessionToken = SessionToken(this, ComponentName(this, RadioService::class.java))
         val future = MediaController.Builder(this, sessionToken).buildAsync()
@@ -3695,6 +3844,8 @@ class MainActivity : AppCompatActivity() {
         lastAirTickMs = 0L
         lastTripTickMs = 0L
         clockHandler.removeCallbacks(clockRunnable)
+        tripPromptDialog?.dismiss()
+        tripPromptDialog = null
         controllerFuture?.let {
             try {
                 MediaController.releaseFuture(it)
