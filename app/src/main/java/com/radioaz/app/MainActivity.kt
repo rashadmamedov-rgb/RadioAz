@@ -2784,7 +2784,10 @@ class MainActivity : AppCompatActivity() {
         val accent = Color.parseColor("#3B82F6")
         val normalText = ContextCompat.getColor(this, R.color.text_primary)
         val isPhone = prefs.deviceProfile == "phone"
+        val isCarMode = !isPhone
         val screenWidthDp = resources.configuration.screenWidthDp
+        val isWideCarScreen = isCarMode && screenWidthDp >= 720
+        val isSplitCarScreen = isCarMode && !isWideCarScreen
         val isVeryCompactGridBar = screenWidthDp < 840
         val isCompactPortraitPhone = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -2895,15 +2898,43 @@ class MainActivity : AppCompatActivity() {
         btnEditStations.textSize = headerTextSize
         btnEditStations.text = editLabel
 
-        val gridBtnSize = if (isVeryCompactGridBar) 10.5f else 12.5f
-        val gridPadH = if (isVeryCompactGridBar) (5 * d).toInt() else (8 * d).toInt()
-        val gridPadV = if (isVeryCompactGridBar) (4 * d).toInt() else (5 * d).toInt()
+        val gridBtnSize = when {
+            isWideCarScreen -> 17.5f
+            isSplitCarScreen -> 14.5f
+            isVeryCompactGridBar -> 11.5f
+            else -> 13.5f
+        }
+        val gridPadH = when {
+            isWideCarScreen -> (10 * d).toInt()
+            isSplitCarScreen -> (6 * d).toInt()
+            isVeryCompactGridBar -> (5 * d).toInt()
+            else -> (8 * d).toInt()
+        }
+        val gridPadV = when {
+            isWideCarScreen -> (7 * d).toInt()
+            isSplitCarScreen -> (5 * d).toInt()
+            isVeryCompactGridBar -> (4 * d).toInt()
+            else -> (5 * d).toInt()
+        }
 
-        tvGridNowStation?.textSize = if (isVeryCompactGridBar) 11.5f else 13.5f
-        tvGridNowStation?.visibility = if (screenWidthDp < 640) View.GONE else View.VISIBLE
+        tvGridNowStation?.apply {
+            visibility = if (isCarMode || screenWidthDp >= 640) View.VISIBLE else View.GONE
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+            setTextColor(Color.parseColor("#FF3B30"))
+            textSize = when {
+                isWideCarScreen -> 23f
+                isSplitCarScreen -> 19f
+                isVeryCompactGridBar -> 13.5f
+                else -> 15.5f
+            }
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, 0, (6 * d).toInt(), 0)
+        }
 
         btnGridFavFilter?.apply {
             textSize = gridBtnSize
+            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
             text = when (lang) {
                 "az" -> if (prefs.showFavoritesOnly) "★ Seçil. ✓" else "★ Seçil."
@@ -2915,6 +2946,7 @@ class MainActivity : AppCompatActivity() {
 
         btnGridAddFav?.apply {
             textSize = gridBtnSize
+            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
             text = when (lang) {
                 "az" -> if (isFav) "★ Seçil." else "☆ Seçil."
@@ -2927,6 +2959,7 @@ class MainActivity : AppCompatActivity() {
         val baseListActive = !prefs.showFavoritesOnly && !prefs.showExtraStations
         btnGridStations?.apply {
             textSize = gridBtnSize
+            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
             text = when (lang) {
                 "az" -> "Kanallar"
@@ -2938,6 +2971,7 @@ class MainActivity : AppCompatActivity() {
 
         btnGridExtra?.apply {
             textSize = gridBtnSize
+            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
             text = when (lang) {
                 "az" -> if (extraActive) "✓ Əlavə" else "+ Əlavə"
@@ -2949,6 +2983,7 @@ class MainActivity : AppCompatActivity() {
 
         btnGridEdit?.apply {
             textSize = gridBtnSize
+            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
             setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
             text = when (lang) {
                 "az" -> "Dəyiş"
