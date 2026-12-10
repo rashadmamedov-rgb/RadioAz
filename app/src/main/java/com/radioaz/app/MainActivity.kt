@@ -394,9 +394,9 @@ class MainActivity : AppCompatActivity() {
             "GPS Trip Counters"
         )
         val message = tr(
-            "Fasilə $minutes dəq çəkdi. Cari günün GPS göstəricilərini davam etdirək, yoxsa sıfırlayaq?",
-            "Пауза составила $minutes мин. Продолжить текущие показатели GPS за сегодня или обнулить?",
-            "Pause lasted $minutes min. Continue today's GPS trip counters or reset them?"
+            "Fasilə $minutesAway dəq çəkdi. Cari günün GPS göstəricilərini davam etdirək, yoxsa sıfırlayaq?",
+            "Пауза составила $minutesAway мин. Продолжить текущие показатели GPS за сегодня или обнулить?",
+            "Pause lasted $minutesAway min. Continue today's GPS trip counters or reset them?"
         )
         val continueBtn = tr("Davam et", "Продолжить", "Continue")
         val resetBtn = tr("Sıfırla", "Обнулить", "Reset")
