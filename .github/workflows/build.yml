@@ -23,18 +23,28 @@ jobs:
         id: ver
         run: |
           CUR_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
-          CUR_CODE=${CUR_CODE:-44}
-          if [ "$CUR_CODE" -lt 44 ]; then CUR_CODE=44; fi
+          CUR_CODE=${CUR_CODE:-118}
           NEW_CODE=$((CUR_CODE + 1))
-          PATCH_NUM=$((NEW_CODE - 45))
-          if [ "$PATCH_NUM" -lt 0 ]; then PATCH_NUM=0; fi
-          NEW_NAME="2.0.${PATCH_NUM}"
+
+          CUR_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | sed -E 's/versionName\s*=\s*"([^"]+)"/\1/' | head -n1)
+          CUR_NAME=${CUR_NAME:-2.1.0}
+
+          MAJOR_MINOR=$(echo "$CUR_NAME" | grep -oE '^[0-9]+\.[0-9]+' || echo "2.1")
+          CUR_PATCH=$(echo "$CUR_NAME" | sed -E 's/^[0-9]+\.[0-9]+\.?([0-9]*).*/\1/')
+          if [ -z "$CUR_PATCH" ]; then
+            NEW_PATCH=0
+          else
+            NEW_PATCH=$((CUR_PATCH + 1))
+          fi
+
+          NEW_NAME="${MAJOR_MINOR}.${NEW_PATCH}"
 
           sed -i "s/versionCode\s*=\s*[0-9]*/versionCode = ${NEW_CODE}/" app/build.gradle.kts
           sed -i "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" app/build.gradle.kts
 
           echo "code=${NEW_CODE}" >> $GITHUB_OUTPUT
           echo "v=${NEW_NAME}" >> $GITHUB_OUTPUT
+          echo "mm=${MAJOR_MINOR}" >> $GITHUB_OUTPUT
 
       - name: Commit bumped version
         run: |
@@ -80,6 +90,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2-${{ steps.ver.outputs.v }}
-          name: RadioAz 2.0 (${{ steps.ver.outputs.v }})
+          name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }})
           files: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
-          make_latest: false
+          make_latest: true
