@@ -37,6 +37,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -57,6 +58,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
+import androidx.core.widget.TextViewCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -813,6 +815,24 @@ class MainActivity : AppCompatActivity() {
             parent.addView(bitrateTv)
         }
         tvCoverStreamBitrate = bitrateTv
+    }
+
+    private fun configureCoverMarkSingleLine(maxSp: Float) {
+        val d = resources.displayMetrics.density
+        val padH = (6 * d).toInt()
+        tvCoverMark.apply {
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(padH, 0, padH, 0)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this,
+                12,
+                maxSp.roundToInt().coerceAtLeast(14),
+                1,
+                TypedValue.COMPLEX_UNIT_SP
+            )
+        }
     }
 
     private fun ensureCarTunerDeckAttached(isWideFullCar: Boolean, isSplitCar: Boolean) {
@@ -2253,7 +2273,6 @@ class MainActivity : AppCompatActivity() {
                 coverBox.layoutParams = coverLp
             }
 
-            // Правая колонка строго в пределах высоты coverBox и правой границы weatherWidgetBox
             (deck.root.layoutParams as? ConstraintLayout.LayoutParams ?: ConstraintLayout.LayoutParams(
                 0,
                 ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2321,7 +2340,7 @@ class MainActivity : AppCompatActivity() {
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.GONE
-            tvCoverMark.textSize = 36f
+            configureCoverMarkSingleLine(34f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
             weatherLp?.let {
@@ -2465,7 +2484,7 @@ class MainActivity : AppCompatActivity() {
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.VISIBLE
-            tvCoverMark.textSize = 30f
+            configureCoverMarkSingleLine(28f)
             tvCoverFm.textSize = 12f
         }
     }
@@ -2565,7 +2584,7 @@ class MainActivity : AppCompatActivity() {
         rvStations.layoutParams = rvStations.layoutParams.apply {
             height = (92 * d).toInt()
         }
-        tvCoverMark.textSize = 22f
+        configureCoverMarkSingleLine(22f)
         tvCoverFm.textSize = 10f
     }
 
@@ -2676,7 +2695,7 @@ class MainActivity : AppCompatActivity() {
                 rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (122 * d).toInt()
                 }
-                tvCoverMark.textSize = 38f
+                configureCoverMarkSingleLine(36f)
                 tvCoverFm.textSize = 14f
             }
             coverBox.requestLayout()
@@ -4110,8 +4129,11 @@ class MainActivity : AppCompatActivity() {
         ivCoverLogo.tag = expectedTag
         ivCoverLogo.visibility = View.GONE
         tvCoverMark.visibility = View.VISIBLE
+        tvCoverMark.maxLines = 1
+        tvCoverMark.isSingleLine = true
+        tvCoverMark.ellipsize = TextUtils.TruncateAt.END
         tvCoverMark.text = if (isCarClassic) {
-            station.name.substringBefore(" ").take(8)
+            station.name.trim()
         } else {
             station.displayMark()
         }
