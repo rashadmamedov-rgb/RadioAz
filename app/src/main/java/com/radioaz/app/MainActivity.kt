@@ -819,16 +819,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun configureCoverMarkSingleLine(maxSp: Float) {
         val d = resources.displayMetrics.density
-        val padH = (6 * d).toInt()
+        val padH = (4 * d).toInt()
         tvCoverMark.apply {
             maxLines = 1
             isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = null
             setPadding(padH, 0, padH, 0)
             TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
                 this,
-                12,
-                maxSp.roundToInt().coerceAtLeast(14),
+                9,
+                maxSp.roundToInt().coerceAtLeast(11),
                 1,
                 TypedValue.COMPLEX_UNIT_SP
             )
@@ -4131,7 +4131,7 @@ class MainActivity : AppCompatActivity() {
         tvCoverMark.visibility = View.VISIBLE
         tvCoverMark.maxLines = 1
         tvCoverMark.isSingleLine = true
-        tvCoverMark.ellipsize = TextUtils.TruncateAt.END
+        tvCoverMark.ellipsize = null
         tvCoverMark.text = if (isCarClassic) {
             station.name.trim()
         } else {
