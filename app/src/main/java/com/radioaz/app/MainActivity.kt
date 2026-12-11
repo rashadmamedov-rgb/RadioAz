@@ -83,6 +83,7 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val TRIP_PAUSE_PROMPT_THRESHOLD_MS = 10L * 60L * 1000L // 10 минут
+        const val TOTAL_CHANNELS_COUNT = 48
     }
 
     private enum class TelemetryIconType {
@@ -395,6 +396,11 @@ class MainActivity : AppCompatActivity() {
             }
             clockHandler.postDelayed(this, 80L)
         }
+    }
+
+    private fun updateChannelCounterDisplay() {
+        val countToShow = maxOf(stations.size, TOTAL_CHANNELS_COUNT)
+        tvStationCount.text = countToShow.toString()
     }
 
     private fun showFatalErrorDialog(title: String, throwable: Throwable) {
@@ -2110,7 +2116,7 @@ class MainActivity : AppCompatActivity() {
         if (updated != stations || styleChanged) {
             lastGridLayoutStyle = prefs.layoutStyle
             stations = updated
-            tvStationCount.text = stations.size.toString()
+            updateChannelCounterDisplay()
             stationAdapter.updateStations(stations)
             if (prefs.layoutStyle == 1) {
                 lastGridViewportW = -1
@@ -3192,14 +3198,9 @@ class MainActivity : AppCompatActivity() {
         btnNext.setOnClickListener { mediaController?.seekToNextMediaItem() }
         btnGridNext?.setOnClickListener { mediaController?.seekToNextMediaItem() }
 
-        val toggleExtraAction = {
-            prefs.showFavoritesOnly = false
-            prefs.showExtraStations = !prefs.showExtraStations
-            reloadStationListAndService(resetToFirstPage = true)
-        }
-
-        btnToggleExtra.setOnClickListener { toggleExtraAction() }
-        btnGridExtra?.setOnClickListener { toggleExtraAction() }
+        // Кнопка «Доп. каналы» убрана во всех режимах
+        btnToggleExtra.visibility = View.GONE
+        btnGridExtra?.visibility = View.GONE
 
         btnGridStations?.setOnClickListener {
             var changed = false
@@ -3236,7 +3237,7 @@ class MainActivity : AppCompatActivity() {
             ?: gridPagerAdapter?.currentSelectedOrActiveStation()?.id
 
         stations = StationRepository.loadStations(this)
-        tvStationCount.text = stations.size.toString()
+        updateChannelCounterDisplay()
         stationAdapter.updateStations(stations)
         RadioService.reloadPlaylist(this)
 
@@ -3274,6 +3275,9 @@ class MainActivity : AppCompatActivity() {
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val isPhoneLandscape = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        btnToggleExtra.visibility = View.GONE
+        btnGridExtra?.visibility = View.GONE
 
         val row1 = stationsHeaderRow1 ?: findViewById(R.id.stationsHeaderRow1)
         val row2 = stationsHeaderRow2 ?: findViewById(R.id.stationsHeaderRow2)
@@ -3329,16 +3333,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         tvStationCount.textSize = headerTextSize
-
-        val extraActive = prefs.showExtraStations && !prefs.showFavoritesOnly
-        val extraLabel = when (lang) {
-            "az" -> if (extraActive) "✓ Əlavə kanallar" else "+ Əlavə kanallar"
-            "en" -> if (extraActive) "✓ Extra channels" else "+ Extra channels"
-            else -> if (extraActive) "✓ Доп. каналы" else "+ Доп. каналы"
-        }
-        btnToggleExtra.text = extraLabel
-        btnToggleExtra.textSize = headerTextSize
-        btnToggleExtra.setTextColor(if (extraActive) accent else normalText)
 
         val favsLabel = if (isCompactPortraitPhone) {
             when (lang) {
@@ -3437,7 +3431,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(if (isFav) Color.parseColor("#FBBF24") else Color.parseColor("#60A5FA"))
         }
 
-        val baseListActive = !prefs.showFavoritesOnly && !prefs.showExtraStations
+        val baseListActive = !prefs.showFavoritesOnly
         btnGridStations?.apply {
             textSize = gridBtnSize
             setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -3448,18 +3442,6 @@ class MainActivity : AppCompatActivity() {
                 else -> "Радиостанции"
             }
             setTextColor(if (baseListActive) accent else normalText)
-        }
-
-        btnGridExtra?.apply {
-            textSize = gridBtnSize
-            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
-            text = when (lang) {
-                "az" -> if (extraActive) "✓ Əlavə" else "+ Əlavə"
-                "en" -> if (extraActive) "✓ Extra" else "+ Extra"
-                else -> if (extraActive) "✓ Доп." else "+ Доп."
-            }
-            setTextColor(if (extraActive) accent else normalText)
         }
 
         btnGridEdit?.apply {
@@ -3478,7 +3460,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupStationList() {
         lastGridLayoutStyle = prefs.layoutStyle
         stations = StationRepository.loadStations(this)
-        tvStationCount.text = stations.size.toString()
+        updateChannelCounterDisplay()
 
         stationAdapter = StationAdapter(
             stations = stations,
