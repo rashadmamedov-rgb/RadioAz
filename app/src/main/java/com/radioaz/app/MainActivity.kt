@@ -2261,7 +2261,7 @@ class MainActivity : AppCompatActivity() {
         (weatherWidgetBox.layoutParams as? ConstraintLayout.LayoutParams)?.let { wLp ->
             wLp.width = 0
             wLp.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
-            wLp.minWidth = 0
+            wLp.matchConstraintMinWidth = 0
             wLp.matchConstraintPercentWidth = 1.0f
             wLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             wLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
@@ -2480,7 +2480,7 @@ class MainActivity : AppCompatActivity() {
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
-                it.minWidth = 0
+                it.matchConstraintMinWidth = 0
                 it.matchConstraintPercentWidth = 1.0f
                 it.startToEnd = R.id.topLogoWave
                 it.startToStart = ConstraintLayout.LayoutParams.UNSET
@@ -2843,7 +2843,6 @@ class MainActivity : AppCompatActivity() {
         slot2Lp?.let {
             it.topToBottom = R.id.btnSlot1
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topMargin = (4 * d).toInt()
             btnSlot2.layoutParams = it
         }
 
