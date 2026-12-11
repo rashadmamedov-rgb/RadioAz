@@ -1919,7 +1919,9 @@ class MainActivity : AppCompatActivity() {
 
         val screenW = resources.configuration.screenWidthDp
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val includeSpeedAndCourse = !isPhone
+        val isSplitCarTelemetry = !isPhone && screenW < 720
+        // На разделённом экране в режиме автомобиль/планшет скорость и курс убраны
+        val includeSpeedAndCourse = !isPhone && !isSplitCarTelemetry
         val showTripBar = !isPhone
         val compact = isPhone || screenW < 760
 
@@ -2462,7 +2464,6 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
-            // Шестерёнка настроек остаётся в правом верхнем углу
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
                 sLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
                 sLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
@@ -2474,7 +2475,6 @@ class MainActivity : AppCompatActivity() {
                 btnSettings.layoutParams = sLp
             }
 
-            // Кнопка эквалайзера — строго под шестерёнкой настроек
             (btnEq.layoutParams as? ConstraintLayout.LayoutParams)?.let { eLp ->
                 eLp.width = (38 * d).toInt()
                 eLp.height = (38 * d).toInt()
@@ -2489,8 +2489,6 @@ class MainActivity : AppCompatActivity() {
                 btnEq.layoutParams = eLp
             }
 
-            // Блок погоды — между логотипом/названием RadioAz (tvAppName) и кнопкой эквалайзера/шестерёнкой
-            // Без жёсткого bottomToBottom к 22dp-волне, чтобы не срезался верх текста даты/города
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2522,7 +2520,6 @@ class MainActivity : AppCompatActivity() {
                 (10 * d).toInt(),
                 (6 * d).toInt()
             )
-            // Город и дата (tvWeatherLocationDate) — без увеличения; погода (tvWeatherDetails) — увеличена
             tvWeatherLocationDate.textSize = 13f
             tvWeatherLocationDate.includeFontPadding = true
             tvWeatherDetails.textSize = 14.5f
@@ -2905,7 +2902,6 @@ class MainActivity : AppCompatActivity() {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.GONE
                 updateCoverBitrateBlink(false)
-                // Текст даты и города не трогаем, увеличиваем только текст погоды
                 tvWeatherLocationDate.textSize = 13f
                 tvWeatherDetails.textSize = 18.5f
                 tvWeatherDetails.maxLines = 2
@@ -2916,7 +2912,6 @@ class MainActivity : AppCompatActivity() {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.VISIBLE
                 updateCoverBitrateBlink(playingNow)
-                // Текст даты и города не трогаем, увеличиваем только текст погоды
                 tvWeatherLocationDate.textSize = 13f
                 tvWeatherDetails.textSize = 14.5f
                 tvWeatherDetails.maxLines = 2
@@ -3194,7 +3189,7 @@ class MainActivity : AppCompatActivity() {
         tvGridDailyTraffic?.text = when (lang) { "az" -> "Günlük: $dayStr"; "en" -> "Today: $dayStr"; else -> "За день: $dayStr" }
         tvGridTelemetry?.text = "$speedStr • $tripDistStr • $tripTimeStr • $tripMaxStr • $courseStr • $netName • ${br}k"
         if (!isWideCarMode) {
-            tvBottomTelemetry?.text = "$speedStr • $courseStr • $dayStr • $netName • ${br}k$saveLabel"
+            tvBottomTelemetry?.text = "$netName • $dayStr • $monthStr"
         }
 
         val isClassicSplitCar = prefs.layoutStyle == 0 &&
