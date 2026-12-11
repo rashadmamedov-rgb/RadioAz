@@ -326,7 +326,7 @@ class MainActivity : AppCompatActivity() {
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
     private var lastAppliedTrackText: String? = null
-    private var lastAppliedTrackMarqueeActive: Boolean? = null
+    private var lastAppliedTrackCarMode: Boolean? = null
 
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
@@ -880,27 +880,42 @@ class MainActivity : AppCompatActivity() {
         val isCarMode = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
 
         if (!isCarMode) {
-            if (lastAppliedTrackText != text || lastAppliedTrackMarqueeActive != false) {
+            if (lastAppliedTrackText != text || lastAppliedTrackCarMode != false) {
                 tvTrackTitle.text = text
                 tvTrackTitle.isSelected = false
                 tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
                 tvTrackTitle.setHorizontallyScrolling(false)
                 lastAppliedTrackText = text
-                lastAppliedTrackMarqueeActive = false
+                lastAppliedTrackCarMode = false
             }
             return
         }
 
-        // В режиме авто используем статичный текст с аккуратным троеточием без дрожания/вибрации влево-вправо
-        if (lastAppliedTrackText != text || lastAppliedTrackMarqueeActive != false) {
+        val textChanged = lastAppliedTrackText != text
+        val modeChanged = lastAppliedTrackCarMode != true
+
+        if (textChanged || modeChanged) {
             tvTrackTitle.maxLines = 1
             tvTrackTitle.isSingleLine = true
-            tvTrackTitle.setHorizontallyScrolling(false)
-            tvTrackTitle.isSelected = false
-            tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+            tvTrackTitle.setHorizontallyScrolling(true)
+            tvTrackTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
+            tvTrackTitle.marqueeRepeatLimit = -1
             tvTrackTitle.text = text
             lastAppliedTrackText = text
-            lastAppliedTrackMarqueeActive = false
+            lastAppliedTrackCarMode = true
+        }
+
+        tvTrackTitle.post {
+            val availableW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
+            val textW = tvTrackTitle.paint.measureText(tvTrackTitle.text?.toString() ?: "")
+            val shouldScroll = textW > availableW.toFloat()
+            if (shouldScroll) {
+                if (!tvTrackTitle.isSelected) {
+                    tvTrackTitle.isSelected = true
+                }
+            } else if (tvTrackTitle.isSelected) {
+                tvTrackTitle.isSelected = false
+            }
         }
     }
 
