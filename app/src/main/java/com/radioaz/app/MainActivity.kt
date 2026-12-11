@@ -2490,6 +2490,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             // Блок погоды — между логотипом/названием RadioAz (tvAppName) и кнопкой эквалайзера/шестерёнкой
+            // Без жёсткого bottomToBottom к 22dp-волне, чтобы не срезался верх текста даты/города
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2499,26 +2500,34 @@ class MainActivity : AppCompatActivity() {
                 it.startToEnd = R.id.tvAppName
                 it.endToStart = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.topToTop = R.id.topLogoWave
-                it.bottomToBottom = R.id.topLogoWave
+                it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = (8 * d).toInt()
+                it.marginStart = (12 * d).toInt()
                 it.marginEnd = (8 * d).toInt()
-                it.topMargin = 0
+                it.topMargin = (2 * d).toInt()
                 it.bottomMargin = 0
                 weatherWidgetBox.layoutParams = it
             }
             weatherWidgetBox.minimumWidth = 0
+            weatherWidgetBox.minimumHeight = 0
+            (weatherWidgetBox as? ViewGroup)?.apply {
+                clipChildren = false
+                clipToPadding = false
+            }
             weatherWidgetBox.setPadding(
-                (8 * d).toInt(),
-                (3 * d).toInt(),
-                (8 * d).toInt(),
-                (3 * d).toInt()
+                (10 * d).toInt(),
+                (6 * d).toInt(),
+                (10 * d).toInt(),
+                (6 * d).toInt()
             )
+            // Город и дата (tvWeatherLocationDate) — без увеличения; погода (tvWeatherDetails) — увеличена
             tvWeatherLocationDate.textSize = 13f
-            tvWeatherDetails.textSize = 11f
-            tvWeatherDetails.maxLines = 1
+            tvWeatherLocationDate.includeFontPadding = true
+            tvWeatherDetails.textSize = 14.5f
+            tvWeatherDetails.includeFontPadding = true
+            tvWeatherDetails.maxLines = 2
             tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
 
             slot1Lp?.let {
@@ -2896,8 +2905,9 @@ class MainActivity : AppCompatActivity() {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.GONE
                 updateCoverBitrateBlink(false)
-                tvWeatherLocationDate.textSize = 22f
-                tvWeatherDetails.textSize = 16.5f
+                // Текст даты и города не трогаем, увеличиваем только текст погоды
+                tvWeatherLocationDate.textSize = 13f
+                tvWeatherDetails.textSize = 18.5f
                 tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (122 * d).toInt()
@@ -2906,9 +2916,10 @@ class MainActivity : AppCompatActivity() {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.VISIBLE
                 updateCoverBitrateBlink(playingNow)
-                tvWeatherLocationDate.textSize = 13.5f
-                tvWeatherDetails.textSize = 11.5f
-                tvWeatherDetails.maxLines = 1
+                // Текст даты и города не трогаем, увеличиваем только текст погоды
+                tvWeatherLocationDate.textSize = 13f
+                tvWeatherDetails.textSize = 14.5f
+                tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (110 * d).toInt()
                 }
