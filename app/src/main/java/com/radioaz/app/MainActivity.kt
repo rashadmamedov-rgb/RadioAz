@@ -42,6 +42,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -325,6 +326,7 @@ class MainActivity : AppCompatActivity() {
     private var classicBottomTripBar: CompactTripBarUi? = null
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
+    private var trackScrollAnimator: ValueAnimator? = null
     private var lastAppliedTrackText: String? = null
     private var lastAppliedTrackCarMode: Boolean? = null
 
@@ -876,46 +878,72 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun stopTrackScrollAnimator() {
+        trackScrollAnimator?.cancel()
+        trackScrollAnimator = null
+        tvTrackTitle.scrollX = 0
+    }
+
+    private fun startSmoothTrackScrollIfNeeded(text: String) {
+        stopTrackScrollAnimator()
+        tvTrackTitle.maxLines = 1
+        tvTrackTitle.isSingleLine = true
+        tvTrackTitle.setHorizontallyScrolling(true)
+        tvTrackTitle.ellipsize = null
+        tvTrackTitle.isSelected = false
+        tvTrackTitle.text = text
+
+        tvTrackTitle.post {
+            if (isFinishing || isDestroyed) return@post
+            val currentText = tvTrackTitle.text?.toString() ?: return@post
+            val availW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
+            val textW = tvTrackTitle.paint.measureText(currentText).roundToInt()
+            val overflowPx = textW - availW
+            if (overflowPx <= 6) {
+                tvTrackTitle.scrollX = 0
+                return@post
+            }
+
+            val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
+            val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
+
+            trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
+                duration = durationMs
+                startDelay = 900L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val x = anim.animatedValue as Int
+                    tvTrackTitle.scrollTo(x, 0)
+                }
+                start()
+            }
+        }
+    }
+
     private fun applyTrackMarqueeIfNeeded(text: String) {
         val isCarMode = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
 
         if (!isCarMode) {
             if (lastAppliedTrackText != text || lastAppliedTrackCarMode != false) {
-                tvTrackTitle.text = text
+                stopTrackScrollAnimator()
+                tvTrackTitle.maxLines = 1
+                tvTrackTitle.isSingleLine = true
+                tvTrackTitle.setHorizontallyScrolling(false)
                 tvTrackTitle.isSelected = false
                 tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
-                tvTrackTitle.setHorizontallyScrolling(false)
+                tvTrackTitle.text = text
                 lastAppliedTrackText = text
                 lastAppliedTrackCarMode = false
             }
             return
         }
 
-        val textChanged = lastAppliedTrackText != text
-        val modeChanged = lastAppliedTrackCarMode != true
-
-        if (textChanged || modeChanged) {
-            tvTrackTitle.maxLines = 1
-            tvTrackTitle.isSingleLine = true
-            tvTrackTitle.setHorizontallyScrolling(true)
-            tvTrackTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-            tvTrackTitle.marqueeRepeatLimit = -1
-            tvTrackTitle.text = text
+        if (lastAppliedTrackText != text || lastAppliedTrackCarMode != true) {
             lastAppliedTrackText = text
             lastAppliedTrackCarMode = true
-        }
-
-        tvTrackTitle.post {
-            val availableW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
-            val textW = tvTrackTitle.paint.measureText(tvTrackTitle.text?.toString() ?: "")
-            val shouldScroll = textW > availableW.toFloat()
-            if (shouldScroll) {
-                if (!tvTrackTitle.isSelected) {
-                    tvTrackTitle.isSelected = true
-                }
-            } else if (tvTrackTitle.isSelected) {
-                tvTrackTitle.isSelected = false
-            }
+            startSmoothTrackScrollIfNeeded(text)
         }
     }
 
@@ -2794,6 +2822,7 @@ class MainActivity : AppCompatActivity() {
         wideTelemetryPanel = widePanel
 
         if (isGridTheme) {
+            stopTrackScrollAnimator()
             resetNonSplitTopRightConstraints()
             bgWaveView?.setAnimating(false)
             bgWaveView?.visibility = View.GONE
@@ -4385,6 +4414,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        stopTrackScrollAnimator()
         persistTripSessionState()
         lastAirTickMs = 0L
         lastTripTickMs = 0L
