@@ -2457,7 +2457,7 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
-            // Шестерёнка настроек остаётся в правом верхнем углу
+            // Шестерёнка настроек в правом верхнем углу
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
                 sLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
                 sLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
@@ -2477,7 +2477,7 @@ class MainActivity : AppCompatActivity() {
                 btnEq.layoutParams = eLp
             }
 
-            // Блок погоды жёстко между логотипом/волной RadioAz и шестерёнкой настроек
+            // Блок погоды между логотипом/волной с названием RadioAz и эквалайзером/шестерёнкой
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2485,7 +2485,7 @@ class MainActivity : AppCompatActivity() {
                 it.matchConstraintPercentWidth = 1.0f
                 it.startToEnd = R.id.topLogoWave
                 it.startToStart = ConstraintLayout.LayoutParams.UNSET
-                it.endToStart = R.id.btnSettings
+                it.endToStart = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToTop = R.id.topLogoWave
                 it.bottomToBottom = R.id.topLogoWave
@@ -4570,7 +4570,7 @@ class MainActivity : AppCompatActivity() {
         val mapped = if (seekVolume.max == maxVol) {
             curVol
         } else {
-            ((curVol.toFloat() / maxVol) * seekVolume.max).roundToInt().coerceIn(0, seekVolume.max)
+            ((curVol.toFloat() / maxVol) * seekVolume.max).roundToInt().coerceIn(0, maxVol)
         }
         if (seekVolume.progress != mapped) {
             isSyncingVolumeFromSystem = true
