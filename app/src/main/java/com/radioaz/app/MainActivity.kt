@@ -820,18 +820,36 @@ class MainActivity : AppCompatActivity() {
     private fun configureCoverMarkSingleLine(maxSp: Float) {
         val d = resources.displayMetrics.density
         val padH = (4 * d).toInt()
+        val isCarClassic = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
         tvCoverMark.apply {
             maxLines = 1
             isSingleLine = true
-            ellipsize = null
             setPadding(padH, 0, padH, 0)
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this,
-                9,
-                maxSp.roundToInt().coerceAtLeast(11),
-                1,
-                TypedValue.COMPLEX_UNIT_SP
-            )
+            if (isCarClassic) {
+                TextViewCompat.setAutoSizeTextTypeWithDefaults(
+                    this,
+                    TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE
+                )
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, maxSp.coerceIn(13f, 20f))
+                ellipsize = TextUtils.TruncateAt.MARQUEE
+                marqueeRepeatLimit = -1
+                isSelected = true
+                isFocusable = true
+                isFocusableInTouchMode = true
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            } else {
+                ellipsize = null
+                marqueeRepeatLimit = 0
+                isSelected = false
+                gravity = Gravity.CENTER
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    this,
+                    9,
+                    maxSp.roundToInt().coerceAtLeast(11),
+                    1,
+                    TypedValue.COMPLEX_UNIT_SP
+                )
+            }
         }
     }
 
@@ -2340,7 +2358,7 @@ class MainActivity : AppCompatActivity() {
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.GONE
-            configureCoverMarkSingleLine(34f)
+            configureCoverMarkSingleLine(18f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
             weatherLp?.let {
@@ -2484,7 +2502,7 @@ class MainActivity : AppCompatActivity() {
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.VISIBLE
-            configureCoverMarkSingleLine(28f)
+            configureCoverMarkSingleLine(16f)
             tvCoverFm.textSize = 12f
         }
     }
@@ -4125,17 +4143,20 @@ class MainActivity : AppCompatActivity() {
             "LIVE FM"
         }
 
-        val expectedTag = "${station.id}_${station.logoUrl}"
+        val expectedTag = "${station.id}_${station.logoUrl}_${station.logoAsset}"
         ivCoverLogo.tag = expectedTag
+        ivCoverLogo.setImageDrawable(null)
         ivCoverLogo.visibility = View.GONE
         tvCoverMark.visibility = View.VISIBLE
-        tvCoverMark.maxLines = 1
-        tvCoverMark.isSingleLine = true
-        tvCoverMark.ellipsize = null
         tvCoverMark.text = if (isCarClassic) {
             station.name.trim()
         } else {
             station.displayMark()
+        }
+        if (isCarClassic) {
+            tvCoverMark.isSelected = false
+            tvCoverMark.isSelected = true
+            tvCoverMark.requestFocus()
         }
         tvCoverFm.visibility = View.GONE
 
