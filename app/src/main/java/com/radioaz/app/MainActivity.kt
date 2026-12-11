@@ -1921,23 +1921,6 @@ class MainActivity : AppCompatActivity() {
         gridContainer.addView(built.card, idx)
         gridTelemetryCard = built
 
-        if (isCarMode) {
-            val resetRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = (4 * d).toInt()
-                }
-            }
-            val btn = createTripResetButton(largeCarMode = screenW >= 720)
-            resetRow.addView(btn)
-            gridContainer.addView(resetRow, idx + 1)
-            gridTripResetBtn = btn
-        }
-
         tvGridTelemetry?.visibility = View.GONE
         tvGridDailyTraffic?.visibility = View.GONE
     }
@@ -3740,15 +3723,22 @@ class MainActivity : AppCompatActivity() {
             lastGridViewportW = availW
             lastGridViewportH = availH
 
-            val isPhoneLandscape = prefs.deviceProfile == "phone" &&
-                resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val isCarGrid = prefs.deviceProfile != "phone"
+            val cols: Int
+            val perPage: Int
 
-            val tileW = (112 * d).toInt().coerceAtLeast(1)
-            val tileH = (if (isPhoneLandscape) 86 * d else 96 * d).toInt().coerceAtLeast(1)
-            val rows = max(1, availH / tileH)
-
-            val cols = max(3, availW / tileW)
-            val perPage = (cols * rows).coerceAtLeast(1)
+            if (isCarGrid) {
+                cols = 5
+                perPage = 15
+            } else {
+                val isPhoneLandscape =
+                    resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val tileW = (112 * d).toInt().coerceAtLeast(1)
+                val tileH = (if (isPhoneLandscape) 86 * d else 96 * d).toInt().coerceAtLeast(1)
+                val rows = max(1, availH / tileH)
+                cols = max(3, availW / tileW)
+                perPage = (cols * rows).coerceAtLeast(1)
+            }
             lastGridPerPage = perPage
 
             val pages = stations.chunked(perPage).map { it.toMutableList() }
