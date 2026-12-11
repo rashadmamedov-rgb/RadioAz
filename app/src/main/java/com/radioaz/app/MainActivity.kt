@@ -850,19 +850,49 @@ class MainActivity : AppCompatActivity() {
     private fun configureCoverMarkSingleLine(maxSp: Float) {
         val d = resources.displayMetrics.density
         val padH = (6 * d).toInt()
+        val isSplitCar = prefs.deviceProfile != "phone" &&
+            prefs.layoutStyle == 0 &&
+            resources.configuration.screenWidthDp < 720
+
         tvCoverMark.apply {
             maxLines = 1
             isSingleLine = true
-            setHorizontallyScrolling(true)
-            ellipsize = TextUtils.TruncateAt.MARQUEE
-            marqueeRepeatLimit = -1
-            isSelected = true
             setPadding(padH, 0, padH, 0)
-            textSize = maxSp.coerceIn(14f, 22f)
+            if (isSplitCar) {
+                setHorizontallyScrolling(false)
+                ellipsize = TextUtils.TruncateAt.END
+                isSelected = false
+                textSize = maxSp.coerceIn(13f, 16f)
+            } else {
+                setHorizontallyScrolling(true)
+                ellipsize = TextUtils.TruncateAt.MARQUEE
+                marqueeRepeatLimit = -1
+                isSelected = true
+                textSize = maxSp.coerceIn(14f, 22f)
+            }
         }
     }
 
     private fun applyCoverMarqueeIfNeeded(text: String) {
+        val isSplitCar = prefs.deviceProfile != "phone" &&
+            prefs.layoutStyle == 0 &&
+            resources.configuration.screenWidthDp < 720
+
+        if (isSplitCar) {
+            tvCoverMark.maxLines = 1
+            tvCoverMark.isSingleLine = true
+            tvCoverMark.setHorizontallyScrolling(false)
+            tvCoverMark.ellipsize = TextUtils.TruncateAt.END
+            tvCoverMark.isSelected = false
+            tvCoverMark.textSize = when {
+                text.length >= 14 -> 13f
+                text.length >= 10 -> 14.5f
+                else -> 16f
+            }
+            tvCoverMark.text = text
+            return
+        }
+
         tvCoverMark.text = text
         tvCoverMark.isSelected = false
         tvCoverMark.ellipsize = TextUtils.TruncateAt.MARQUEE
@@ -2583,18 +2613,22 @@ class MainActivity : AppCompatActivity() {
             trackLp?.let {
                 it.width = 0
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = R.id.tvStationTitle
-                it.endToStart = ConstraintLayout.LayoutParams.UNSET
+                it.startToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.endToStart = R.id.btnEq
+                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.tvStationTitle
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = R.id.coverBox
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = 0
-                it.marginEnd = 0
-                it.topMargin = (1 * d).toInt()
+                it.marginStart = (10 * d).toInt()
+                it.marginEnd = (10 * d).toInt()
+                it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
             tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.textSize = 12f
+            tvTrackTitle.textSize = 13.5f
+            tvTrackTitle.visibility = View.VISIBLE
+            lastAppliedTrackText = null
             applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val bottomAnchorId = classicBottomTelemetryCard?.card?.id ?: R.id.stationsHeader
@@ -2687,7 +2721,7 @@ class MainActivity : AppCompatActivity() {
             tvCoverStreamBitrate?.textSize = 15f
             tvCoverStreamBitrate?.setTextColor(Color.parseColor(ELECTRIC_BLUE_BITRATE))
             updateCoverBitrateBlink(mediaController?.isPlaying ?: RadioService.isPlayingNow)
-            configureCoverMarkSingleLine(17f)
+            configureCoverMarkSingleLine(15f)
             tvCoverFm.textSize = 12f
         }
     }
