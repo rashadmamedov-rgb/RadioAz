@@ -2913,7 +2913,7 @@ class MainActivity : AppCompatActivity() {
                 tvWeatherDetails.textSize = 18.5f
                 tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (122 * d).toInt()
+                    height = (124 * d).toInt()
                 }
             } else {
                 tvCoverOnline.visibility = View.GONE
@@ -2922,8 +2922,9 @@ class MainActivity : AppCompatActivity() {
                 tvWeatherLocationDate.textSize = 13f
                 tvWeatherDetails.textSize = 14.5f
                 tvWeatherDetails.maxLines = 2
+                rvStations.setPadding(0, 0, 0, (6 * d).toInt())
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (110 * d).toInt()
+                    height = (126 * d).toInt()
                 }
             }
             weatherWidgetBox.requestLayout()
