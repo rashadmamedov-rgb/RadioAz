@@ -325,6 +325,9 @@ class MainActivity : AppCompatActivity() {
     private var classicBottomTripBar: CompactTripBarUi? = null
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
+    private var lastAppliedTrackText: String? = null
+    private var lastAppliedTrackMarqueeActive: Boolean? = null
+
     private var isSyncingVolumeFromSystem = false
     private var volumeObserver: ContentObserver? = null
 
@@ -874,31 +877,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyTrackMarqueeIfNeeded(text: String) {
-        val isWideFullCar = prefs.deviceProfile != "phone" &&
-            prefs.layoutStyle == 0 &&
-            resources.configuration.screenWidthDp >= 720
+        val isCarMode = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
 
-        tvTrackTitle.text = text
-        if (!isWideFullCar) {
-            tvTrackTitle.isSelected = false
-            tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
-            tvTrackTitle.setHorizontallyScrolling(false)
+        if (!isCarMode) {
+            if (lastAppliedTrackText != text || lastAppliedTrackMarqueeActive != false) {
+                tvTrackTitle.text = text
+                tvTrackTitle.isSelected = false
+                tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+                tvTrackTitle.setHorizontallyScrolling(false)
+                lastAppliedTrackText = text
+                lastAppliedTrackMarqueeActive = false
+            }
             return
         }
 
-        tvTrackTitle.maxLines = 1
-        tvTrackTitle.isSingleLine = true
-        tvTrackTitle.setHorizontallyScrolling(true)
-        tvTrackTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-        tvTrackTitle.marqueeRepeatLimit = -1
-        tvTrackTitle.isSelected = false
-
-        tvTrackTitle.post {
-            val availableW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
-            val textW = tvTrackTitle.paint.measureText(text)
-            val overflows = textW > availableW.toFloat()
-            tvTrackTitle.isSelected = overflows
-            tvTrackTitle.requestLayout()
+        // В режиме авто используем статичный текст с аккуратным троеточием без дрожания/вибрации влево-вправо
+        if (lastAppliedTrackText != text || lastAppliedTrackMarqueeActive != false) {
+            tvTrackTitle.maxLines = 1
+            tvTrackTitle.isSingleLine = true
+            tvTrackTitle.setHorizontallyScrolling(false)
+            tvTrackTitle.isSelected = false
+            tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+            tvTrackTitle.text = text
+            lastAppliedTrackText = text
+            lastAppliedTrackMarqueeActive = false
         }
     }
 
@@ -1920,7 +1922,6 @@ class MainActivity : AppCompatActivity() {
         val screenW = resources.configuration.screenWidthDp
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val isSplitCarTelemetry = !isPhone && screenW < 720
-        // На разделённом экране в режиме автомобиль/планшет скорость и курс убраны
         val includeSpeedAndCourse = !isPhone && !isSplitCarTelemetry
         val showTripBar = !isPhone
         val compact = isPhone || screenW < 760
@@ -2368,11 +2369,6 @@ class MainActivity : AppCompatActivity() {
             }
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 17f
-            tvTrackTitle.maxLines = 1
-            tvTrackTitle.isSingleLine = true
-            tvTrackTitle.setHorizontallyScrolling(true)
-            tvTrackTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
-            tvTrackTitle.marqueeRepeatLimit = -1
             applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val tileW = (156 * d).toInt()
@@ -2573,11 +2569,7 @@ class MainActivity : AppCompatActivity() {
             }
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 12f
-            tvTrackTitle.maxLines = 1
-            tvTrackTitle.isSingleLine = false
-            tvTrackTitle.setHorizontallyScrolling(false)
-            tvTrackTitle.isSelected = false
-            tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+            applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val bottomAnchorId = classicBottomTelemetryCard?.card?.id ?: R.id.stationsHeader
             val splitTileW = (132 * d).toInt()
