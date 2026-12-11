@@ -808,9 +808,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureCoverStreamBitrateLabel() {
-        if (tvCoverStreamBitrate != null) return
-        val parent = tvCoverOnline.parent as? ViewGroup ?: return
         val d = resources.displayMetrics.density
+        val existing = tvCoverStreamBitrate
+        if (existing != null) {
+            existing.textSize = 15f
+            existing.setTextColor(Color.parseColor(ELECTRIC_BLUE_BITRATE))
+            existing.setTypeface(existing.typeface, Typeface.BOLD)
+            return
+        }
+        val parent = tvCoverOnline.parent as? ViewGroup ?: return
 
         val bitrateTv = TextView(this).apply {
             textSize = 15f
@@ -818,7 +824,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            isSingleLine = true
             visibility = View.GONE
         }
 
@@ -853,14 +859,46 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyCoverMarqueeIfNeeded(text: String) {
         tvCoverMark.text = text
+        tvCoverMark.isSelected = false
+        tvCoverMark.ellipsize = TextUtils.TruncateAt.MARQUEE
+        tvCoverMark.marqueeRepeatLimit = -1
+        tvCoverMark.setHorizontallyScrolling(true)
+
         tvCoverMark.post {
             val availableW = (tvCoverMark.width - tvCoverMark.paddingLeft - tvCoverMark.paddingRight).coerceAtLeast(1)
             val textW = tvCoverMark.paint.measureText(text)
             val overflows = textW > availableW.toFloat()
-            tvCoverMark.ellipsize = if (overflows) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
-            tvCoverMark.marqueeRepeatLimit = if (overflows) -1 else 1
             tvCoverMark.isSelected = overflows
             tvCoverMark.requestLayout()
+        }
+    }
+
+    private fun applyTrackMarqueeIfNeeded(text: String) {
+        val isWideFullCar = prefs.deviceProfile != "phone" &&
+            prefs.layoutStyle == 0 &&
+            resources.configuration.screenWidthDp >= 720
+
+        tvTrackTitle.text = text
+        if (!isWideFullCar) {
+            tvTrackTitle.isSelected = false
+            tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+            tvTrackTitle.setHorizontallyScrolling(false)
+            return
+        }
+
+        tvTrackTitle.maxLines = 1
+        tvTrackTitle.isSingleLine = true
+        tvTrackTitle.setHorizontallyScrolling(true)
+        tvTrackTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
+        tvTrackTitle.marqueeRepeatLimit = -1
+        tvTrackTitle.isSelected = false
+
+        tvTrackTitle.post {
+            val availableW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
+            val textW = tvTrackTitle.paint.measureText(text)
+            val overflows = textW > availableW.toFloat()
+            tvTrackTitle.isSelected = overflows
+            tvTrackTitle.requestLayout()
         }
     }
 
@@ -2225,8 +2263,6 @@ class MainActivity : AppCompatActivity() {
         tvStationTitle.ellipsize = TextUtils.TruncateAt.END
         tvTrackTitle.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         tvTrackTitle.setTextColor(Color.parseColor("#E2E8F0"))
-        tvTrackTitle.maxLines = 1
-        tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
 
         if (isWideFullCar) {
             weatherLp?.let {
@@ -2266,7 +2302,7 @@ class MainActivity : AppCompatActivity() {
                 tvStationTitle.layoutParams = it
             }
             tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.textSize = 24f
+            tvStationTitle.textSize = 31f
 
             trackLp?.let {
                 it.width = 0
@@ -2276,13 +2312,19 @@ class MainActivity : AppCompatActivity() {
                 it.topToBottom = R.id.tvStationTitle
                 it.bottomToTop = R.id.coverBox
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = 0
-                it.marginEnd = 0
+                it.marginStart = (12 * d).toInt()
+                it.marginEnd = (12 * d).toInt()
                 it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
             tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.textSize = 12.5f
+            tvTrackTitle.textSize = 17f
+            tvTrackTitle.maxLines = 1
+            tvTrackTitle.isSingleLine = true
+            tvTrackTitle.setHorizontallyScrolling(true)
+            tvTrackTitle.ellipsize = TextUtils.TruncateAt.MARQUEE
+            tvTrackTitle.marqueeRepeatLimit = -1
+            applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val tileW = (156 * d).toInt()
             val tileH = (168 * d).toInt()
@@ -2427,6 +2469,11 @@ class MainActivity : AppCompatActivity() {
             }
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 12f
+            tvTrackTitle.maxLines = 1
+            tvTrackTitle.isSingleLine = false
+            tvTrackTitle.setHorizontallyScrolling(false)
+            tvTrackTitle.isSelected = false
+            tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
 
             val bottomAnchorId = classicBottomTelemetryCard?.card?.id ?: R.id.stationsHeader
             val splitTileW = (132 * d).toInt()
@@ -2513,7 +2560,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             tvCoverOnline.visibility = View.GONE
+            ensureCoverStreamBitrateLabel()
             tvCoverStreamBitrate?.visibility = View.VISIBLE
+            tvCoverStreamBitrate?.textSize = 15f
+            tvCoverStreamBitrate?.setTextColor(Color.parseColor(ELECTRIC_BLUE_BITRATE))
             updateCoverBitrateBlink(mediaController?.isPlaying ?: RadioService.isPlayingNow)
             configureCoverMarkSingleLine(17f)
             tvCoverFm.textSize = 12f
@@ -4117,12 +4167,13 @@ class MainActivity : AppCompatActivity() {
 
         tvStationTitle.text = station.name
         tvGridNowStation?.text = station.name
-        tvTrackTitle.text = if (prefs.deviceProfile != "phone" && prefs.layoutStyle == 0) {
+        val trackText = if (prefs.deviceProfile != "phone" && prefs.layoutStyle == 0) {
             val sub = station.subtitle.trim()
             if (sub.isEmpty()) "LIVE BROADCAST" else "$sub • LIVE BROADCAST"
         } else {
             station.subtitle
         }
+        applyTrackMarqueeIfNeeded(trackText)
 
         val d = resources.displayMetrics.density
         val isCarClassic = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
@@ -4204,7 +4255,7 @@ class MainActivity : AppCompatActivity() {
                         !title.isNullOrBlank() && title != st?.name && title != st?.subtitle -> title
                         else -> null
                     }
-                    tvTrackTitle.text = if (!liveInfo.isNullOrBlank()) liveInfo else (st?.subtitle ?: "")
+                    applyTrackMarqueeIfNeeded(if (!liveInfo.isNullOrBlank()) liveInfo else (st?.subtitle ?: ""))
                 }
             })
 
