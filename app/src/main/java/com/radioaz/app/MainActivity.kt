@@ -37,7 +37,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -58,7 +57,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
-import androidx.core.widget.TextViewCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -84,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val TRIP_PAUSE_PROMPT_THRESHOLD_MS = 10L * 60L * 1000L // 10 минут
         const val TOTAL_CHANNELS_COUNT = 48
+        const val ELECTRIC_BLUE_BITRATE = "#00E5FF"
     }
 
     private enum class TelemetryIconType {
@@ -794,14 +793,28 @@ class MainActivity : AppCompatActivity() {
         showTrafficResetToast(isMonthly = true)
     }
 
+    private fun updateCoverBitrateBlink(playing: Boolean) {
+        val bitrateTv = tvCoverStreamBitrate ?: return
+        if (bitrateTv.visibility != View.VISIBLE) {
+            bitrateTv.clearAnimation()
+            return
+        }
+        if (playing) {
+            startBlinkAnimation(bitrateTv)
+        } else {
+            bitrateTv.clearAnimation()
+            bitrateTv.alpha = 1.0f
+        }
+    }
+
     private fun ensureCoverStreamBitrateLabel() {
         if (tvCoverStreamBitrate != null) return
         val parent = tvCoverOnline.parent as? ViewGroup ?: return
         val d = resources.displayMetrics.density
 
         val bitrateTv = TextView(this).apply {
-            textSize = 11.5f
-            setTextColor(Color.WHITE)
+            textSize = 15f
+            setTextColor(Color.parseColor(ELECTRIC_BLUE_BITRATE))
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
@@ -815,7 +828,7 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
-                bottomMargin = (7 * d).toInt()
+                bottomMargin = (6 * d).toInt()
             }
             bitrateTv.layoutParams = lp
             parent.addView(bitrateTv)
@@ -825,19 +838,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun configureCoverMarkSingleLine(maxSp: Float) {
         val d = resources.displayMetrics.density
-        val padH = (4 * d).toInt()
+        val padH = (6 * d).toInt()
         tvCoverMark.apply {
             maxLines = 1
             isSingleLine = true
-            ellipsize = null
+            setHorizontallyScrolling(true)
+            ellipsize = TextUtils.TruncateAt.MARQUEE
+            marqueeRepeatLimit = -1
+            isSelected = true
             setPadding(padH, 0, padH, 0)
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this,
-                9,
-                maxSp.roundToInt().coerceAtLeast(11),
-                1,
-                TypedValue.COMPLEX_UNIT_SP
-            )
+            textSize = maxSp.coerceIn(14f, 22f)
+        }
+    }
+
+    private fun applyCoverMarqueeIfNeeded(text: String) {
+        tvCoverMark.text = text
+        tvCoverMark.post {
+            val availableW = (tvCoverMark.width - tvCoverMark.paddingLeft - tvCoverMark.paddingRight).coerceAtLeast(1)
+            val textW = tvCoverMark.paint.measureText(text)
+            val overflows = textW > availableW.toFloat()
+            tvCoverMark.ellipsize = if (overflows) TextUtils.TruncateAt.MARQUEE else TextUtils.TruncateAt.END
+            tvCoverMark.marqueeRepeatLimit = if (overflows) -1 else 1
+            tvCoverMark.isSelected = overflows
+            tvCoverMark.requestLayout()
         }
     }
 
@@ -2346,7 +2369,8 @@ class MainActivity : AppCompatActivity() {
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.GONE
-            configureCoverMarkSingleLine(34f)
+            updateCoverBitrateBlink(false)
+            configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
             weatherLp?.let {
@@ -2490,7 +2514,8 @@ class MainActivity : AppCompatActivity() {
 
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.VISIBLE
-            configureCoverMarkSingleLine(28f)
+            updateCoverBitrateBlink(mediaController?.isPlaying ?: RadioService.isPlayingNow)
+            configureCoverMarkSingleLine(17f)
             tvCoverFm.textSize = 12f
         }
     }
@@ -2590,7 +2615,7 @@ class MainActivity : AppCompatActivity() {
         rvStations.layoutParams = rvStations.layoutParams.apply {
             height = (92 * d).toInt()
         }
-        configureCoverMarkSingleLine(22f)
+        configureCoverMarkSingleLine(16f)
         tvCoverFm.textSize = 10f
     }
 
@@ -2689,6 +2714,7 @@ class MainActivity : AppCompatActivity() {
         if (isPhoneProfile) {
             carTunerDeckUi?.root?.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.GONE
+            updateCoverBitrateBlink(false)
             if (isPhoneLandscape) {
                 applyPhoneLandscapeClassicLayout(d)
             } else {
@@ -2701,7 +2727,7 @@ class MainActivity : AppCompatActivity() {
                 rvStations.layoutParams = rvStations.layoutParams.apply {
                     height = (122 * d).toInt()
                 }
-                configureCoverMarkSingleLine(36f)
+                configureCoverMarkSingleLine(18f)
                 tvCoverFm.textSize = 14f
             }
             coverBox.requestLayout()
@@ -2718,6 +2744,7 @@ class MainActivity : AppCompatActivity() {
             if (isWideLandscape) {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.GONE
+                updateCoverBitrateBlink(false)
                 tvWeatherLocationDate.textSize = 22f
                 tvWeatherDetails.textSize = 16.5f
                 tvWeatherDetails.maxLines = 2
@@ -2727,6 +2754,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.VISIBLE
+                updateCoverBitrateBlink(playingNow)
                 tvWeatherLocationDate.textSize = 20f
                 tvWeatherDetails.textSize = 15.5f
                 tvWeatherDetails.maxLines = 2
@@ -2928,14 +2956,20 @@ class MainActivity : AppCompatActivity() {
             else -> "Поток: $tileBitrateStr"
         }
 
+        val playingNow = mediaController?.isPlaying ?: RadioService.isPlayingNow
         if (isWideCarMode) {
             tvCoverStreamBitrate?.visibility = View.GONE
+            updateCoverBitrateBlink(false)
             tvBottomTelemetry?.visibility = View.GONE
         } else if (prefs.deviceProfile != "phone" && prefs.layoutStyle == 0) {
             tvCoverStreamBitrate?.visibility = View.VISIBLE
+            tvCoverStreamBitrate?.textSize = 15f
+            tvCoverStreamBitrate?.setTextColor(Color.parseColor(ELECTRIC_BLUE_BITRATE))
             tvCoverStreamBitrate?.text = tileBitrateStr
+            updateCoverBitrateBlink(playingNow)
         } else {
             tvCoverStreamBitrate?.text = tileBitrateStr
+            updateCoverBitrateBlink(playingNow && tvCoverStreamBitrate?.visibility == View.VISIBLE)
         }
 
         wideRightTelemetryUi?.let { wUi ->
@@ -4038,6 +4072,7 @@ class MainActivity : AppCompatActivity() {
         topLogoWave.setAnimating(playing)
         bgWaveView?.setAnimating(playing && prefs.layoutStyle != 1)
         carTunerDeckUi?.visualizerView?.setPlayingActive(playing)
+        updateCoverBitrateBlink(playing)
         stationAdapter.isPlaying = playing
         val curId = stations.getOrNull(stationAdapter.activeIndex)?.id
         gridPagerAdapter?.updatePlaybackState(curId, playing)
@@ -4111,14 +4146,12 @@ class MainActivity : AppCompatActivity() {
         ivCoverLogo.tag = expectedTag
         ivCoverLogo.visibility = View.GONE
         tvCoverMark.visibility = View.VISIBLE
-        tvCoverMark.maxLines = 1
-        tvCoverMark.isSingleLine = true
-        tvCoverMark.ellipsize = null
-        tvCoverMark.text = if (isCarClassic) {
+        val markText = if (isCarClassic) {
             station.name.trim()
         } else {
             station.displayMark()
         }
+        applyCoverMarqueeIfNeeded(markText)
         tvCoverFm.visibility = View.GONE
 
         LogoLoader.load(this, station) { bmp ->
