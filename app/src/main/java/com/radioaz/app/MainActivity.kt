@@ -393,6 +393,12 @@ class MainActivity : AppCompatActivity() {
                     wave.invalidate()
                 }
             }
+            tvCoverStreamBitrate?.let { brTv ->
+                if (brTv.visibility == View.VISIBLE) {
+                    val pulse = 0.55f + 0.45f * ((sin(now / 260.0) + 1.0) * 0.5).toFloat()
+                    brTv.alpha = pulse
+                }
+            }
             clockHandler.postDelayed(this, 80L)
         }
     }
@@ -789,13 +795,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureCoverStreamBitrateLabel() {
-        if (tvCoverStreamBitrate != null) return
+        if (tvCoverStreamBitrate != null) {
+            tvCoverStreamBitrate?.setTextColor(Color.parseColor("#00E5FF"))
+            tvCoverStreamBitrate?.textSize = 13.5f
+            return
+        }
         val parent = tvCoverOnline.parent as? ViewGroup ?: return
         val d = resources.displayMetrics.density
 
         val bitrateTv = TextView(this).apply {
-            textSize = 11.5f
-            setTextColor(Color.WHITE)
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#00E5FF"))
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
@@ -941,13 +951,91 @@ class MainActivity : AppCompatActivity() {
         }
 
         val vizLp = deck.visualizerView.layoutParams as? LinearLayout.LayoutParams
-        vizLp?.height = (if (isWideFullCar) 42f else 34f).times(d).toInt()
+        vizLp?.height = (if (isWideFullCar) 38f else 32f).times(d).toInt()
         deck.visualizerView.layoutParams = vizLp
         deck.freqValueTv.textSize = if (isWideFullCar) 16f else 14f
         deck.statusBadgeTv.textSize = if (isWideFullCar) 10f else 9.5f
 
         deck.root.visibility = View.VISIBLE
         deck.visualizerView.setPlayingActive(mediaController?.isPlaying ?: RadioService.isPlayingNow)
+    }
+
+    private fun attachLogoWaveToWeatherLeft(attach: Boolean) {
+        val root = mainRoot as? ConstraintLayout ?: return
+        val d = resources.displayMetrics.density
+        val defaultLp = topLogoWave.tag as? ConstraintLayout.LayoutParams
+            ?: (topLogoWave.layoutParams as? ConstraintLayout.LayoutParams)?.also {
+                topLogoWave.tag = ConstraintLayout.LayoutParams(it)
+            }
+
+        if (attach) {
+            var badgeHolder = root.findViewWithTag<LinearLayout>("weather_logo_badge")
+            if (badgeHolder == null) {
+                badgeHolder = LinearLayout(this).apply {
+                    id = View.generateViewId()
+                    tag = "weather_logo_badge"
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt(), (4 * d).toInt())
+                    background = GradientDrawable().apply {
+                        cornerRadius = 14 * d
+                        setColor(Color.parseColor("#2412263A"))
+                        setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
+                    }
+                }
+                val labelTv = TextView(this).apply {
+                    text = "RadioAz"
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setTypeface(typeface, Typeface.BOLD)
+                    maxLines = 1
+                }
+                (topLogoWave.parent as? ViewGroup)?.removeView(topLogoWave)
+                topLogoWave.layoutParams = LinearLayout.LayoutParams((30 * d).toInt(), (24 * d).toInt()).apply {
+                    marginEnd = (6 * d).toInt()
+                }
+                badgeHolder.addView(topLogoWave)
+                badgeHolder.addView(labelTv)
+                root.addView(badgeHolder)
+            }
+
+            badgeHolder.visibility = View.VISIBLE
+            topLogoWave.visibility = View.VISIBLE
+
+            val bLp = ConstraintLayout.LayoutParams(
+                ConstraintLayout.LayoutParams.WRAP_CONTENT,
+                ConstraintLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                topToTop = R.id.weatherWidgetBox
+                bottomToBottom = R.id.weatherWidgetBox
+            }
+            badgeHolder.layoutParams = bLp
+
+            (weatherWidgetBox.layoutParams as? ConstraintLayout.LayoutParams)?.let { wLp ->
+                wLp.startToEnd = badgeHolder.id
+                wLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                wLp.endToStart = R.id.btnSettings
+                wLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                wLp.topToBottom = R.id.headerBottomBarrier
+                wLp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                wLp.matchConstraintPercentWidth = 0f
+                wLp.width = 0
+                wLp.marginStart = (8 * d).toInt()
+                wLp.marginEnd = (8 * d).toInt()
+                wLp.topMargin = (2 * d).toInt()
+                weatherWidgetBox.layoutParams = wLp
+            }
+        } else {
+            val badgeHolder = root.findViewWithTag<LinearLayout>("weather_logo_badge")
+            badgeHolder?.visibility = View.GONE
+            if (topLogoWave.parent !== root && defaultLp != null) {
+                (topLogoWave.parent as? ViewGroup)?.removeView(topLogoWave)
+                topLogoWave.layoutParams = ConstraintLayout.LayoutParams(defaultLp)
+                root.addView(topLogoWave)
+            }
+            topLogoWave.visibility = View.VISIBLE
+        }
     }
 
     private fun createTelemetryIconDrawable(type: TelemetryIconType): Drawable {
@@ -1077,7 +1165,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
-            setPadding((2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt(), (2 * d).toInt())
+            setPadding((2 * d).toInt(), (3 * d).toInt(), (2 * d).toInt(), (3 * d).toInt())
         }
 
         val labelTv = TextView(this).apply {
@@ -1175,14 +1263,14 @@ class MainActivity : AppCompatActivity() {
         }
         val labelSizeSp = when {
             includeTripColumns && largeCarMode && !showIcons -> if (screenWidthDp >= 720) 13.5f else 11.5f
-            largeCarMode && !showIcons -> if (screenWidthDp >= 720) 16f else 13.5f
+            largeCarMode && !showIcons -> if (screenWidthDp >= 720) 15.5f else 13f
             largeCarMode -> 13f
             compact -> 9.5f
             else -> 11.5f
         }
         val valueSizeSp = when {
             includeTripColumns && largeCarMode && !showIcons -> if (screenWidthDp >= 720) 21f else 16.5f
-            largeCarMode && !showIcons -> if (screenWidthDp >= 720) 27f else 21f
+            largeCarMode && !showIcons -> if (screenWidthDp >= 720) 25f else 19.5f
             largeCarMode -> 19f
             veryNarrow -> 11f
             compact -> 12.5f
@@ -1199,9 +1287,9 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(
                 (if (largeCarMode) 8f else if (compact) 5f else 12f).times(d).toInt(),
-                (if (largeCarMode) 7f else if (compact) 4f else 8f).times(d).toInt(),
+                (if (largeCarMode) 8f else if (compact) 4f else 8f).times(d).toInt(),
                 (if (largeCarMode) 8f else if (compact) 5f else 12f).times(d).toInt(),
-                (if (largeCarMode) 7f else if (compact) 4f else 8f).times(d).toInt()
+                (if (largeCarMode) 8f else if (compact) 4f else 8f).times(d).toInt()
             )
         }
 
@@ -1345,9 +1433,9 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(
                 (if (largeCarMode) 10 else 8) * d.toInt(),
-                (if (largeCarMode) 8 else 4) * d.toInt(),
+                (if (largeCarMode) 10 else 5) * d.toInt(),
                 (if (largeCarMode) 10 else 8) * d.toInt(),
-                (if (largeCarMode) 8 else 4) * d.toInt()
+                (if (largeCarMode) 10 else 5) * d.toInt()
             )
         }
 
@@ -1409,7 +1497,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val valTv = TextView(this).apply {
-                textSize = if (largeCarMode) 17f else 11.5f
+                textSize = if (largeCarMode) 16.5f else 11.5f
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
@@ -1862,7 +1950,7 @@ class MainActivity : AppCompatActivity() {
             (header.layoutParams as? ConstraintLayout.LayoutParams)?.let { hLp ->
                 hLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 hLp.bottomToTop = R.id.rvStations
-                hLp.bottomMargin = (4 * d).toInt()
+                hLp.bottomMargin = (6 * d).toInt()
                 header.layoutParams = hLp
             }
             return
@@ -1870,7 +1958,8 @@ class MainActivity : AppCompatActivity() {
 
         val screenW = resources.configuration.screenWidthDp
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val includeSpeedAndCourse = !isPhone
+        // На разделённом автоэкране убираем «Скорость» и «Курс», оставляя сеть и трафик
+        val includeSpeedAndCourse = false
         val showTripBar = !isPhone
         val compact = isPhone || screenW < 760
 
@@ -1888,7 +1977,7 @@ class MainActivity : AppCompatActivity() {
             (header.layoutParams as? ConstraintLayout.LayoutParams)?.let { hLp ->
                 hLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 hLp.bottomToTop = R.id.rvStations
-                hLp.bottomMargin = (4 * d).toInt()
+                hLp.bottomMargin = (6 * d).toInt()
                 header.layoutParams = hLp
             }
 
@@ -1901,7 +1990,7 @@ class MainActivity : AppCompatActivity() {
                 startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 bottomToTop = R.id.stationsHeader
-                bottomMargin = (4 * d).toInt()
+                bottomMargin = (6 * d).toInt()
             }
             tripBar.bar.layoutParams = tripLp
             root.addView(tripBar.bar)
@@ -1914,7 +2003,7 @@ class MainActivity : AppCompatActivity() {
                 startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                 bottomToTop = tripBar.bar.id
-                bottomMargin = (4 * d).toInt()
+                bottomMargin = (6 * d).toInt()
             }
             built.card.layoutParams = cardLp
             root.addView(built.card)
@@ -2004,8 +2093,8 @@ class MainActivity : AppCompatActivity() {
                 when {
                     hasTripCols && isWide -> 20.5f
                     hasTripCols -> 16.5f
-                    isWide -> 25f
-                    else -> 19.5f
+                    isWide -> 24f
+                    else -> 19f
                 }
             } else {
                 12.5f
@@ -2209,7 +2298,7 @@ class MainActivity : AppCompatActivity() {
         ensureCarTunerDeckAttached(isWideFullCar = isWideFullCar, isSplitCar = isSplitCar)
         val deck = carTunerDeckUi ?: return
 
-        // Ставим эквалайзер под кнопкой настроек в классическом авторежиме
+        // Ставим эквалайзер под кнопкой настроек
         eqLp?.let {
             it.startToStart = ConstraintLayout.LayoutParams.UNSET
             it.startToEnd = ConstraintLayout.LayoutParams.UNSET
@@ -2234,16 +2323,19 @@ class MainActivity : AppCompatActivity() {
         tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
 
         if (isWideFullCar) {
-            // Полный экран: погода слева, слоты справа под эквалайзером, плеер рядом с плиткой
-            weatherLp?.let {
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = R.id.headerBottomBarrier
-                it.topToTop = ConstraintLayout.LayoutParams.UNSET
-                it.matchConstraintPercentWidth = 0.48f
-                it.topMargin = (4 * d).toInt()
-                it.marginEnd = 0
-                weatherWidgetBox.layoutParams = it
+            // На полном экране: логотип/волна слева в блоке погоды, погода справа от логотипа
+            attachLogoWaveToWeatherLeft(attach = prefs.weatherEnabled)
+
+            if (!prefs.weatherEnabled) {
+                weatherLp?.let {
+                    it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                    it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+                    it.topToBottom = R.id.headerBottomBarrier
+                    it.topToTop = ConstraintLayout.LayoutParams.UNSET
+                    it.matchConstraintPercentWidth = 0.48f
+                    it.topMargin = (4 * d).toInt()
+                    weatherWidgetBox.layoutParams = it
+                }
             }
 
             slot1Lp?.let {
@@ -2260,23 +2352,24 @@ class MainActivity : AppCompatActivity() {
                 btnSlot2.layoutParams = it
             }
 
+            val topAnchor = if (prefs.weatherEnabled) R.id.weatherWidgetBox else R.id.headerBottomBarrier
             titleLp?.let {
                 it.width = 0
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.startToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.endToEnd = R.id.weatherWidgetBox
                 it.endToStart = ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = R.id.weatherWidgetBox
+                it.topToBottom = topAnchor
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = R.id.tvTrackTitle
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = 0
                 it.marginEnd = 0
-                it.topMargin = (6 * d).toInt()
+                it.topMargin = (4 * d).toInt()
                 tvStationTitle.layoutParams = it
             }
             tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.textSize = 24f
+            tvStationTitle.textSize = 23f
 
             trackLp?.let {
                 it.width = 0
@@ -2288,14 +2381,14 @@ class MainActivity : AppCompatActivity() {
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = 0
                 it.marginEnd = 0
-                it.topMargin = (2 * d).toInt()
+                it.topMargin = (1 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 12.5f
 
-            val tileW = (156 * d).toInt()
-            val tileH = (164 * d).toInt()
+            val tileW = (150 * d).toInt()
+            val tileH = (152 * d).toInt()
             if (coverLp != null) {
                 coverLp.width = tileW
                 coverLp.height = tileH
@@ -2306,9 +2399,9 @@ class MainActivity : AppCompatActivity() {
                 coverLp.topToTop = ConstraintLayout.LayoutParams.UNSET
                 coverLp.bottomToTop = R.id.stationsHeader
                 coverLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                coverLp.topMargin = (6 * d).toInt()
-                coverLp.bottomMargin = (6 * d).toInt()
-                coverLp.verticalBias = 0.45f
+                coverLp.topMargin = (4 * d).toInt()
+                coverLp.bottomMargin = (4 * d).toInt()
+                coverLp.verticalBias = 0.35f
                 coverBox.layoutParams = coverLp
             }
 
@@ -2344,20 +2437,20 @@ class MainActivity : AppCompatActivity() {
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = (14 * d).toInt()
                 it.marginEnd = (4 * d).toInt()
-                it.topMargin = (4 * d).toInt()
+                it.topMargin = (3 * d).toInt()
                 controlsRow?.layoutParams = it
             }
             btnPrev.layoutParams = btnPrev.layoutParams.apply {
-                width = (48 * d).toInt()
-                height = (48 * d).toInt()
+                width = (46 * d).toInt()
+                height = (46 * d).toInt()
             }
             btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
-                width = (62 * d).toInt()
-                height = (62 * d).toInt()
+                width = (58 * d).toInt()
+                height = (58 * d).toInt()
             }
             btnNext.layoutParams = btnNext.layoutParams.apply {
-                width = (48 * d).toInt()
-                height = (48 * d).toInt()
+                width = (46 * d).toInt()
+                height = (46 * d).toInt()
             }
 
             volLp?.let {
@@ -2382,7 +2475,9 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(18f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
-            // Разделённый экран: погода смещена вправо, плеер поднят вверх, слоты под эквалайзером
+            attachLogoWaveToWeatherLeft(attach = false)
+
+            // На разделённом экране: погода смещена вправо, плеер поднят вверх, название канала по центру
             weatherLp?.let {
                 it.startToStart = ConstraintLayout.LayoutParams.UNSET
                 it.startToEnd = ConstraintLayout.LayoutParams.UNSET
@@ -2390,7 +2485,7 @@ class MainActivity : AppCompatActivity() {
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.headerBottomBarrier
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
-                it.matchConstraintPercentWidth = 0.64f
+                it.matchConstraintPercentWidth = 0.66f
                 it.topMargin = (2 * d).toInt()
                 it.marginEnd = (6 * d).toInt()
                 weatherWidgetBox.layoutParams = it
@@ -2421,11 +2516,11 @@ class MainActivity : AppCompatActivity() {
                 it.bottomToTop = R.id.tvTrackTitle
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = (4 * d).toInt()
-                it.marginEnd = (8 * d).toInt()
+                it.marginEnd = (6 * d).toInt()
                 it.topMargin = (2 * d).toInt()
                 tvStationTitle.layoutParams = it
             }
-            tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            tvStationTitle.gravity = Gravity.CENTER
             tvStationTitle.textSize = 21f
 
             trackLp?.let {
@@ -2437,16 +2532,16 @@ class MainActivity : AppCompatActivity() {
                 it.bottomToTop = R.id.coverBox
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = (4 * d).toInt()
-                it.marginEnd = (8 * d).toInt()
+                it.marginEnd = (6 * d).toInt()
                 it.topMargin = (1 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
-            tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 11.5f
 
             val bottomAnchorId = classicBottomTelemetryCard?.card?.id ?: R.id.stationsHeader
-            val splitTileW = (124 * d).toInt()
-            val splitTileH = (130 * d).toInt()
+            val splitTileW = (122 * d).toInt()
+            val splitTileH = (128 * d).toInt()
             if (coverLp != null) {
                 coverLp.width = splitTileW
                 coverLp.height = splitTileH
@@ -2459,7 +2554,7 @@ class MainActivity : AppCompatActivity() {
                 coverLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 coverLp.topMargin = (3 * d).toInt()
                 coverLp.bottomMargin = (3 * d).toInt()
-                coverLp.verticalBias = 0.2f
+                coverLp.verticalBias = 0.15f
                 coverBox.layoutParams = coverLp
             }
 
@@ -2536,6 +2631,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyPhoneLandscapeClassicLayout(d: Float) {
+        attachLogoWaveToWeatherLeft(attach = false)
         carTunerDeckUi?.root?.visibility = View.GONE
         val coverLp = coverBox.layoutParams as? ConstraintLayout.LayoutParams
         val titleLp = tvStationTitle.layoutParams as? ConstraintLayout.LayoutParams
@@ -2628,7 +2724,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         rvStations.layoutParams = rvStations.layoutParams.apply {
-            height = (106 * d).toInt()
+            height = (108 * d).toInt()
         }
         configureCoverMarkSingleLine(22f)
         tvCoverFm.textSize = 10f
@@ -2648,6 +2744,7 @@ class MainActivity : AppCompatActivity() {
         wideTelemetryPanel = widePanel
 
         if (isGridTheme) {
+            attachLogoWaveToWeatherLeft(attach = false)
             bgWaveView?.setAnimating(false)
             bgWaveView?.visibility = View.GONE
             carTunerDeckUi?.root?.visibility = View.GONE
@@ -2722,6 +2819,8 @@ class MainActivity : AppCompatActivity() {
                 isWideFullCar = isWideLandscape,
                 isSplitCar = isCompactSplitCar
             )
+        } else {
+            attachLogoWaveToWeatherLeft(attach = false)
         }
 
         weatherWidgetBox.visibility = if (prefs.weatherEnabled && !isPhoneLandscape) View.VISIBLE else View.GONE
@@ -2739,7 +2838,7 @@ class MainActivity : AppCompatActivity() {
                 tvStationTitle.textSize = 22f
                 tvTrackTitle.textSize = 14f
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (134 * d).toInt()
+                    height = (136 * d).toInt()
                 }
                 configureCoverMarkSingleLine(36f)
                 tvCoverFm.textSize = 14f
@@ -2762,7 +2861,7 @@ class MainActivity : AppCompatActivity() {
                 tvWeatherDetails.textSize = 15.5f
                 tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (132 * d).toInt()
+                    height = (138 * d).toInt()
                 }
             } else {
                 tvCoverOnline.visibility = View.GONE
@@ -2771,7 +2870,7 @@ class MainActivity : AppCompatActivity() {
                 tvWeatherDetails.textSize = 14.5f
                 tvWeatherDetails.maxLines = 2
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (122 * d).toInt()
+                    height = (126 * d).toInt()
                 }
             }
             weatherWidgetBox.requestLayout()
@@ -2973,6 +3072,8 @@ class MainActivity : AppCompatActivity() {
             tvBottomTelemetry?.visibility = View.GONE
         } else if (prefs.deviceProfile != "phone" && prefs.layoutStyle == 0) {
             tvCoverStreamBitrate?.visibility = View.VISIBLE
+            tvCoverStreamBitrate?.setTextColor(Color.parseColor("#00E5FF"))
+            tvCoverStreamBitrate?.textSize = 13.5f
             tvCoverStreamBitrate?.text = tileBitrateStr
         } else {
             tvCoverStreamBitrate?.text = tileBitrateStr
@@ -3169,6 +3270,11 @@ class MainActivity : AppCompatActivity() {
         tvWeatherLocationDate = findViewById(R.id.tvWeatherLocationDate)
         tvWeatherDetails = findViewById(R.id.tvWeatherDetails)
 
+        // Кнопка «Доп. каналы» удалена во всех режимах; все каналы остаются
+        prefs.showExtraStations = false
+        btnToggleExtra.visibility = View.GONE
+        btnGridExtra?.visibility = View.GONE
+
         wideTelemetryPanel = findViewById(R.id.wideTelemetryPanel)
         stationsHeader = findViewById(R.id.stationsHeader)
         stationsHeaderRow1 = findViewById(R.id.stationsHeaderRow1)
@@ -3238,26 +3344,9 @@ class MainActivity : AppCompatActivity() {
         btnNext.setOnClickListener { mediaController?.seekToNextMediaItem() }
         btnGridNext?.setOnClickListener { mediaController?.seekToNextMediaItem() }
 
-        val toggleExtraAction = {
-            prefs.showFavoritesOnly = false
-            prefs.showExtraStations = !prefs.showExtraStations
-            reloadStationListAndService(resetToFirstPage = true)
-        }
-
-        btnToggleExtra.setOnClickListener { toggleExtraAction() }
-        btnGridExtra?.setOnClickListener { toggleExtraAction() }
-
         btnGridStations?.setOnClickListener {
-            var changed = false
             if (prefs.showFavoritesOnly) {
                 prefs.showFavoritesOnly = false
-                changed = true
-            }
-            if (prefs.showExtraStations) {
-                prefs.showExtraStations = false
-                changed = true
-            }
-            if (changed) {
                 reloadStationListAndService(resetToFirstPage = true)
             } else {
                 refreshGroupButtonsUi()
@@ -3321,6 +3410,9 @@ class MainActivity : AppCompatActivity() {
         val isPhoneLandscape = isPhone &&
             resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+        btnToggleExtra.visibility = View.GONE
+        btnGridExtra?.visibility = View.GONE
+
         val row1 = stationsHeaderRow1 ?: findViewById(R.id.stationsHeaderRow1)
         val row2 = stationsHeaderRow2 ?: findViewById(R.id.stationsHeaderRow2)
         val spacer = stationsHeaderSpacer ?: findViewById(R.id.stationsHeaderSpacer)
@@ -3360,14 +3452,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val d = resources.displayMetrics.density
         val headerTextSize = when {
+            isSplitCarScreen -> 15.5f
             !isPhone -> 17.5f
             isPhoneLandscape -> 13.5f
             else -> 15f
         }
-        val d = resources.displayMetrics.density
+        val headerPadH = if (isSplitCarScreen) (4 * d).toInt() else (6 * d).toInt()
+
         findViewById<TextView>(R.id.tvStationsSectionTitle)?.apply {
             textSize = headerTextSize
+            setPadding(0, 0, headerPadH, 0)
             text = when (lang) {
                 "az" -> "Radiostansiyalar"
                 "en" -> "Radio Stations"
@@ -3375,18 +3471,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
         tvStationCount.textSize = headerTextSize
+        tvStationCount.setPadding(0, 0, headerPadH, 0)
 
-        val extraActive = prefs.showExtraStations && !prefs.showFavoritesOnly
-        val extraLabel = when (lang) {
-            "az" -> if (extraActive) "✓ Əlavə kanallar" else "+ Əlavə kanallar"
-            "en" -> if (extraActive) "✓ Extra channels" else "+ Extra channels"
-            else -> if (extraActive) "✓ Доп. каналы" else "+ Доп. каналы"
-        }
-        btnToggleExtra.text = extraLabel
-        btnToggleExtra.textSize = headerTextSize
-        btnToggleExtra.setTextColor(if (extraActive) accent else normalText)
-
-        val favsLabel = if (isCompactPortraitPhone) {
+        val favsLabel = if (isCompactPortraitPhone || isSplitCarScreen) {
             when (lang) {
                 "az" -> if (prefs.showFavoritesOnly) "★ Seçil. ✓" else "★ Seçil."
                 "en" -> if (prefs.showFavoritesOnly) "★ Favs ✓" else "★ Favs"
@@ -3401,28 +3488,31 @@ class MainActivity : AppCompatActivity() {
         }
         btnFilterFavorites.text = favsLabel
         btnFilterFavorites.textSize = headerTextSize
+        btnFilterFavorites.setPadding(headerPadH, 0, headerPadH, 0)
         btnFilterFavorites.setTextColor(if (prefs.showFavoritesOnly) accent else normalText)
 
         val cur = stations.getOrNull(stationAdapter.activeIndex)
             ?: gridPagerAdapter?.currentSelectedOrActiveStation()
         val isFav = cur != null && prefs.isFavorite(cur.id)
         btnAddCurrentFav.text = when (lang) {
-            "az" -> if (isFav) "★ Seçilmişdə" else "☆ Seçilmişə"
-            "en" -> if (isFav) "★ Favorited" else "☆ Favorite"
+            "az" -> if (isFav) "★ Seçil." else "☆ Seçil."
+            "en" -> if (isFav) "★ Fav" else "☆ Fav"
             else -> if (isFav) "★ В избр." else "☆ В избр."
         }
         btnAddCurrentFav.textSize = headerTextSize
+        btnAddCurrentFav.setPadding(headerPadH, 0, headerPadH, 0)
         (btnAddCurrentFav.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.marginStart = if (!isPhone) (6 * d).toInt() else 0
+            lp.marginStart = if (!isPhone) (4 * d).toInt() else 0
             btnAddCurrentFav.layoutParams = lp
         }
 
         val editLabel = when (lang) {
-            "az" -> "Dəyişdir"
+            "az" -> "Dəyiş"
             "en" -> "Edit"
-            else -> "Изменить"
+            else -> "Измен."
         }
         btnEditStations.textSize = headerTextSize
+        btnEditStations.setPadding(headerPadH, 0, (2 * d).toInt(), 0)
         btnEditStations.text = editLabel
 
         val gridBtnSize = when {
@@ -3483,7 +3573,6 @@ class MainActivity : AppCompatActivity() {
             setTextColor(if (isFav) Color.parseColor("#FBBF24") else Color.parseColor("#60A5FA"))
         }
 
-        val baseListActive = !prefs.showFavoritesOnly && !prefs.showExtraStations
         btnGridStations?.apply {
             textSize = gridBtnSize
             setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -3493,19 +3582,7 @@ class MainActivity : AppCompatActivity() {
                 "en" -> "Stations"
                 else -> "Радиостанции"
             }
-            setTextColor(if (baseListActive) accent else normalText)
-        }
-
-        btnGridExtra?.apply {
-            textSize = gridBtnSize
-            setTypeface(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(gridPadH, gridPadV, gridPadH, gridPadV)
-            text = when (lang) {
-                "az" -> if (extraActive) "✓ Əlavə" else "+ Əlavə"
-                "en" -> if (extraActive) "✓ Extra" else "+ Extra"
-                else -> if (extraActive) "✓ Доп." else "+ Доп."
-            }
-            setTextColor(if (extraActive) accent else normalText)
+            setTextColor(if (!prefs.showFavoritesOnly) accent else normalText)
         }
 
         btnGridEdit?.apply {
