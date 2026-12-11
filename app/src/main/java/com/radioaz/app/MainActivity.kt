@@ -2245,16 +2245,21 @@ class MainActivity : AppCompatActivity() {
         (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
             sLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
             sLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            sLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+            sLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
+            sLp.endToStart = ConstraintLayout.LayoutParams.UNSET
             sLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            sLp.topMargin = (6 * d).toInt()
+            sLp.topMargin = 0
             btnSettings.layoutParams = sLp
         }
         (btnEq.layoutParams as? ConstraintLayout.LayoutParams)?.let { eLp ->
             eLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
             eLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            eLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+            eLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
             eLp.endToStart = R.id.btnSettings
             eLp.endToEnd = ConstraintLayout.LayoutParams.UNSET
-            eLp.topMargin = (6 * d).toInt()
+            eLp.topMargin = 0
             eLp.marginEnd = (6 * d).toInt()
             btnEq.layoutParams = eLp
         }
@@ -2273,7 +2278,7 @@ class MainActivity : AppCompatActivity() {
             wLp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             wLp.marginStart = 0
             wLp.marginEnd = 0
-            wLp.topMargin = (6 * d).toInt()
+            wLp.topMargin = (8 * d).toInt()
             wLp.bottomMargin = 0
             weatherWidgetBox.layoutParams = wLp
         }
@@ -2311,14 +2316,14 @@ class MainActivity : AppCompatActivity() {
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.matchConstraintPercentWidth = 0.48f
-                it.topMargin = (6 * d).toInt()
+                it.topMargin = (8 * d).toInt()
                 weatherWidgetBox.layoutParams = it
             }
 
             slot1Lp?.let {
                 it.topToBottom = R.id.headerBottomBarrier
                 it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                it.topMargin = (8 * d).toInt()
+                it.topMargin = (10 * d).toInt()
                 btnSlot1.layoutParams = it
             }
 
@@ -2457,34 +2462,41 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
-            // Шестерёнка настроек в правом верхнем углу
+            // Шестерёнка настроек остаётся в правом верхнем углу
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
                 sLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
                 sLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                sLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                sLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
+                sLp.endToStart = ConstraintLayout.LayoutParams.UNSET
                 sLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                sLp.topMargin = (6 * d).toInt()
+                sLp.topMargin = 0
                 btnSettings.layoutParams = sLp
             }
 
-            // Кнопка эквалайзера строго под шестерёнкой настроек
+            // Кнопка эквалайзера — строго под шестерёнкой настроек
             (btnEq.layoutParams as? ConstraintLayout.LayoutParams)?.let { eLp ->
+                eLp.width = (38 * d).toInt()
+                eLp.height = (38 * d).toInt()
                 eLp.topToTop = ConstraintLayout.LayoutParams.UNSET
                 eLp.topToBottom = R.id.btnSettings
+                eLp.startToStart = ConstraintLayout.LayoutParams.UNSET
+                eLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
                 eLp.endToStart = ConstraintLayout.LayoutParams.UNSET
-                eLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                eLp.endToEnd = R.id.btnSettings
                 eLp.topMargin = (6 * d).toInt()
                 eLp.marginEnd = 0
                 btnEq.layoutParams = eLp
             }
 
-            // Блок погоды между логотипом/волной с названием RadioAz и эквалайзером/шестерёнкой
+            // Блок погоды — между логотипом/названием RadioAz (tvAppName) и кнопкой эквалайзера/шестерёнкой
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
                 it.matchConstraintMinWidth = 0
                 it.matchConstraintPercentWidth = 1.0f
-                it.startToEnd = R.id.topLogoWave
                 it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.startToEnd = R.id.tvAppName
                 it.endToStart = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToTop = R.id.topLogoWave
@@ -2504,15 +2516,15 @@ class MainActivity : AppCompatActivity() {
                 (8 * d).toInt(),
                 (3 * d).toInt()
             )
-            tvWeatherLocationDate.textSize = 13.5f
-            tvWeatherDetails.textSize = 11.5f
+            tvWeatherLocationDate.textSize = 13f
+            tvWeatherDetails.textSize = 11f
             tvWeatherDetails.maxLines = 1
             tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
 
             slot1Lp?.let {
                 it.topToBottom = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                it.topMargin = (6 * d).toInt()
+                it.topMargin = (8 * d).toInt()
                 btnSlot1.layoutParams = it
             }
 
