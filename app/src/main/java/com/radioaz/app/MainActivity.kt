@@ -324,6 +324,7 @@ class MainActivity : AppCompatActivity() {
     private var lastGridPerPage: Int = 1
     private var lastGridViewportW: Int = -1
     private var lastGridViewportH: Int = -1
+    private var lastCenteredGridStationId: String? = null
 
     private var gridTelemetryCard: TelemetryCardUi? = null
     private var gridTripResetBtn: TextView? = null
@@ -2508,6 +2509,7 @@ class MainActivity : AppCompatActivity() {
         if (prefs.layoutStyle == 1) {
             lastGridViewportW = -1
             lastGridViewportH = -1
+            lastCenteredGridStationId = null
             rebuildTileGridPages(force = true)
         } else {
             centerStationInCarousel(stationAdapter.activeIndex, instant = true)
@@ -2539,6 +2541,7 @@ class MainActivity : AppCompatActivity() {
             if (prefs.layoutStyle == 1) {
                 lastGridViewportW = -1
                 lastGridViewportH = -1
+                lastCenteredGridStationId = null
                 rebuildTileGridPages(force = true)
             }
             val idx = (mediaController?.currentMediaItemIndex ?: prefs.lastStationIndex)
@@ -3835,6 +3838,7 @@ class MainActivity : AppCompatActivity() {
         if (prefs.layoutStyle == 1) {
             lastGridViewportW = -1
             lastGridViewportH = -1
+            lastCenteredGridStationId = null
             rebuildTileGridPages(
                 force = true,
                 resetToFirstPage = resetToFirstPage,
@@ -4121,6 +4125,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildCenteredGridPages(
+        allStations: List<Station>,
+        perPage: Int,
+        centerGlobalIndex: Int
+    ): List<MutableList<Station>> {
+        if (allStations.isEmpty()) return emptyList()
+        val safePerPage = perPage.coerceAtLeast(1)
+        val n = allStations.size
+        val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
+        val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
+
+        // Первая страница ставит активный играющий канал строго в центральную ячейку (например, индекс 7 в сетке 5x3)
+        val centerPage = MutableList(safePerPage) { slot ->
+            val rel = slot - centerOffset
+            val idx = (((safeCenter + rel) % n) + n) % n
+            allStations[idx]
+        }
+
+        if (n <= safePerPage) {
+            return listOf(centerPage)
+        }
+
+        // Остальные страницы позволяют спокойно пролистывать список, а активный канал остаётся в центре на своей странице
+        val pages = mutableListOf<MutableList<Station>>()
+        var cursor = 0
+        var insertedCenterPage = false
+        while (cursor < n) {
+            val end = minOf(cursor + safePerPage, n)
+            val slice = allStations.subList(cursor, end).toMutableList()
+            val containsActive = slice.any { it.id == allStations[safeCenter].id }
+            if (containsActive) {
+                pages.add(centerPage)
+                insertedCenterPage = true
+            } else {
+                pages.add(slice)
+            }
+            cursor = end
+        }
+        if (!insertedCenterPage) {
+            pages.add(centerPage)
+        }
+        return pages
+    }
+
     private fun rebuildTileGridPages(
         force: Boolean = false,
         resetToFirstPage: Boolean = false,
@@ -4134,11 +4182,16 @@ class MainActivity : AppCompatActivity() {
             val availW = vp.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
             val availH = vp.height.takeIf { it > 0 } ?: (resources.displayMetrics.heightPixels - (160 * d).toInt())
 
-            if (!force && availW == lastGridViewportW && availH == lastGridViewportH && gridPagerAdapter != null) {
+            val safeIdx = preferredStationIndex.coerceIn(0, stations.lastIndex)
+            val activeId = stations.getOrNull(safeIdx)?.id
+            val centerStationChanged = activeId != lastCenteredGridStationId
+
+            if (!force && !centerStationChanged && availW == lastGridViewportW && availH == lastGridViewportH && gridPagerAdapter != null) {
                 return@post
             }
             lastGridViewportW = availW
             lastGridViewportH = availH
+            lastCenteredGridStationId = activeId
 
             val isCarGrid = prefs.deviceProfile != "phone"
             val cols: Int
@@ -4158,9 +4211,11 @@ class MainActivity : AppCompatActivity() {
             }
             lastGridPerPage = perPage
 
-            val pages = stations.chunked(perPage).map { it.toMutableList() }
-            val safeIdx = preferredStationIndex.coerceIn(0, stations.lastIndex)
-            val activeId = stations.getOrNull(safeIdx)?.id
+            val pages = buildCenteredGridPages(
+                allStations = stations,
+                perPage = perPage,
+                centerGlobalIndex = safeIdx
+            )
             val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
             val newAdapter = GridPagesAdapter(
@@ -4174,26 +4229,19 @@ class MainActivity : AppCompatActivity() {
                         selectStationByIndex(globalIdx)
                     }
                 },
-                onPageOrderChanged = { pageIdx, reorderedPage ->
-                    val startOffset = pageIdx * perPage
-                    for (i in reorderedPage.indices) {
-                        if (startOffset + i < stations.size) {
-                            stations[startOffset + i] = reorderedPage[i]
-                        }
-                    }
-                    StationRepository.saveStations(this, stations)
-                    stationAdapter.updateStations(stations)
-                    RadioService.reloadPlaylist(this)
-                }
+                onPageOrderChanged = { _, _ -> }
             )
             gridPagerAdapter = newAdapter
             vp.adapter = null
             vp.adapter = newAdapter
 
+            val centeredPageIdx = pages.indexOfFirst { page ->
+                page.any { it.id == activeId }
+            }.coerceAtLeast(0)
             val targetPage = if (resetToFirstPage) {
-                0
+                centeredPageIdx
             } else {
-                (safeIdx / perPage).coerceIn(0, pages.lastIndex)
+                centeredPageIdx
             }
             vp.setCurrentItem(targetPage, false)
             tvGridPageIndicator?.text = "${targetPage + 1} / ${pages.size}"
@@ -4703,10 +4751,22 @@ class MainActivity : AppCompatActivity() {
         gridPagerAdapter?.updatePlaybackState(station.id, playing)
 
         if (prefs.layoutStyle == 1) {
-            val totalPages = gridPagerAdapter?.itemCount ?: 1
-            val targetPage = (index / lastGridPerPage.coerceAtLeast(1)).coerceIn(0, totalPages - 1)
-            if (vpGridPages?.currentItem != targetPage) {
-                vpGridPages?.setCurrentItem(targetPage, !instantScroll)
+            if (lastCenteredGridStationId != station.id) {
+                rebuildTileGridPages(
+                    force = true,
+                    resetToFirstPage = false,
+                    preferredStationIndex = index
+                )
+            } else {
+                val totalPages = gridPagerAdapter?.itemCount ?: 1
+                val targetPage = gridPagerAdapter?.let { adapter ->
+                    (0 until adapter.itemCount).firstOrNull { p ->
+                        p < totalPages && adapter.currentSelectedOrActiveStation()?.id == station.id
+                    }
+                } ?: 0
+                if (vpGridPages?.currentItem != targetPage) {
+                    vpGridPages?.setCurrentItem(targetPage, !instantScroll)
+                }
             }
         } else {
             centerStationInCarousel(index, instant = instantScroll)
