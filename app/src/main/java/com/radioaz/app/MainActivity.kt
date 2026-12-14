@@ -941,16 +941,8 @@ class MainActivity : AppCompatActivity() {
         tv.setHorizontallyScrolling(true)
         tv.ellipsize = TextUtils.TruncateAt.MARQUEE
         tv.marqueeRepeatLimit = -1
-        tv.isSelected = false
+        tv.isSelected = true
         tv.text = text
-
-        tv.post {
-            if (isFinishing || isDestroyed) return@post
-            if (tv.text?.toString() != text) return@post
-            val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
-            val textW = tv.paint.measureText(text).roundToInt()
-            tv.isSelected = textW > availW
-        }
     }
 
     private fun startSmoothGridTrackScrollIfNeeded(tv: TextView, text: String) {
@@ -4136,7 +4128,7 @@ class MainActivity : AppCompatActivity() {
         val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
         val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
 
-        // Первая страница ставит активный играющий канал строго в центральную ячейку (например, индекс 7 в сетке 5x3)
+        // Страница, ставящая активный играющий канал строго в центральную ячейку (например, индекс 7 в сетке 5x3)
         val centerPage = MutableList(safePerPage) { slot ->
             val rel = slot - centerOffset
             val idx = (((safeCenter + rel) % n) + n) % n
