@@ -306,6 +306,8 @@ class MainActivity : AppCompatActivity() {
     private var tvGridTelemetry: TextView? = null
     private var tvGridNowStation: TextView? = null
     private var tvGridNowTrack: TextView? = null
+    private var gridStationScrollAnimator: ValueAnimator? = null
+    private var lastAppliedGridStationText: String? = null
     private var gridTrackScrollAnimator: ValueAnimator? = null
     private var lastAppliedGridTrackText: String? = null
     private var btnGridFavFilter: TextView? = null
@@ -923,6 +925,50 @@ class MainActivity : AppCompatActivity() {
         tvGridNowTrack?.scrollX = 0
     }
 
+    private fun stopGridStationScrollAnimator() {
+        gridStationScrollAnimator?.cancel()
+        gridStationScrollAnimator = null
+        tvGridNowStation?.scrollX = 0
+    }
+
+    private fun startSmoothGridStationScrollIfNeeded(tv: TextView, text: String) {
+        stopGridStationScrollAnimator()
+        tv.maxLines = 1
+        tv.isSingleLine = true
+        tv.setHorizontallyScrolling(true)
+        tv.ellipsize = null
+        tv.isSelected = false
+        tv.text = text
+
+        tv.post {
+            if (isFinishing || isDestroyed) return@post
+            val currentText = tv.text?.toString() ?: return@post
+            val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
+            val textW = tv.paint.measureText(currentText).roundToInt()
+            val overflowPx = textW - availW
+            if (overflowPx <= 4) {
+                tv.scrollX = 0
+                return@post
+            }
+
+            val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
+            val durationMs = (distance * 38L).coerceIn(2_200L, 11_000L)
+
+            gridStationScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
+                duration = durationMs
+                startDelay = 900L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val x = anim.animatedValue as Int
+                    tv.scrollTo(x, 0)
+                }
+                start()
+            }
+        }
+    }
+
     private fun startSmoothGridTrackScrollIfNeeded(tv: TextView, text: String) {
         stopGridTrackScrollAnimator()
         tv.maxLines = 1
@@ -961,13 +1007,84 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun ensureGridCarTrackRow(isWideCarScreen: Boolean, isSplitCarScreen: Boolean): TextView? {
+    private fun ensureGridCarUpperCard(isWideCarScreen: Boolean, isSplitCarScreen: Boolean): TextView? {
         val d = resources.displayMetrics.density
         val bottomBar = findViewById<LinearLayout>(R.id.gridBottomBar) ?: return null
         val gridContainer = gridThemeContainer as? LinearLayout ?: return null
+        val stationTv = tvGridNowStation
+
+        var upperCard = gridContainer.findViewWithTag<LinearLayout>("gridCarUpperCard")
+        if (upperCard == null) {
+            val barIdx = gridContainer.indexOfChild(bottomBar).coerceAtLeast(0)
+            upperCard = LinearLayout(this).apply {
+                tag = "gridCarUpperCard"
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            upperCard.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (2 * d).toInt()
+                bottomMargin = (3 * d).toInt()
+            }
+            gridContainer.addView(upperCard, barIdx)
+        }
+
+        upperCard.visibility = View.VISIBLE
+        upperCard.background = GradientDrawable().apply {
+            cornerRadius = 15 * d
+            setColor(Color.parseColor("#2412263A"))
+            setStroke((1.3f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
+        }
+        upperCard.setPadding(
+            (10 * d).toInt(),
+            (6 * d).toInt(),
+            (10 * d).toInt(),
+            (7 * d).toInt()
+        )
+
+        if (bottomBar.parent !== upperCard) {
+            (bottomBar.parent as? ViewGroup)?.removeView(bottomBar)
+            upperCard.addView(bottomBar, 0)
+        }
+
+        bottomBar.orientation = LinearLayout.HORIZONTAL
+        bottomBar.gravity = Gravity.CENTER_VERTICAL
+        bottomBar.background = null
+        bottomBar.setPadding(0, 0, 0, 0)
+        (bottomBar.layoutParams as? LinearLayout.LayoutParams)?.let { bLp ->
+            bLp.width = LinearLayout.LayoutParams.MATCH_PARENT
+            bLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+            bLp.topMargin = 0
+            bLp.bottomMargin = 0
+            bottomBar.layoutParams = bLp
+        }
+
+        if (stationTv != null) {
+            if (stationTv.parent !== bottomBar) {
+                (stationTv.parent as? ViewGroup)?.removeView(stationTv)
+                bottomBar.addView(stationTv, 0)
+            }
+            stationTv.visibility = View.VISIBLE
+            stationTv.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+            stationTv.setTextColor(Color.parseColor("#FF453A"))
+            stationTv.textSize = when {
+                isWideCarScreen -> 18f
+                isSplitCarScreen -> 15.5f
+                else -> 14f
+            }
+            stationTv.setPadding(0, 0, (4 * d).toInt(), 0)
+            (stationTv.layoutParams as? LinearLayout.LayoutParams)?.let { sLp ->
+                sLp.width = 0
+                sLp.weight = 1f
+                sLp.marginEnd = (6 * d).toInt()
+                stationTv.layoutParams = sLp
+            }
+        }
 
         var trackTv = tvGridNowTrack
-        if (trackTv == null || trackTv.parent !== gridContainer) {
+        if (trackTv == null || trackTv.parent !== upperCard) {
             (trackTv?.parent as? ViewGroup)?.removeView(trackTv)
             trackTv = TextView(this).apply {
                 maxLines = 1
@@ -976,45 +1093,20 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(Color.parseColor("#F1F5F9"))
                 setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
                 setPadding(
-                    (12 * d).toInt(),
                     (2 * d).toInt(),
-                    (12 * d).toInt(),
-                    (2 * d).toInt()
+                    (2 * d).toInt(),
+                    (2 * d).toInt(),
+                    0
                 )
             }
-            val barIdx = gridContainer.indexOfChild(bottomBar).coerceAtLeast(0)
             trackTv.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = (2 * d).toInt()
-                bottomMargin = (3 * d).toInt()
+                topMargin = (5 * d).toInt()
             }
-            gridContainer.addView(trackTv, (barIdx + 1).coerceAtMost(gridContainer.childCount))
+            upperCard.addView(trackTv)
             tvGridNowTrack = trackTv
-        }
-
-        val desiredIdx = (gridContainer.indexOfChild(bottomBar) + 1).coerceAtMost(gridContainer.childCount - 1)
-        if (gridContainer.indexOfChild(trackTv) != desiredIdx && desiredIdx >= 0) {
-            gridContainer.removeView(trackTv)
-            gridContainer.addView(trackTv, desiredIdx)
-        }
-
-        bottomBar.orientation = LinearLayout.HORIZONTAL
-        bottomBar.gravity = Gravity.CENTER_VERTICAL
-        bottomBar.background = null
-        bottomBar.setPadding(
-            (8 * d).toInt(),
-            (3 * d).toInt(),
-            (8 * d).toInt(),
-            (2 * d).toInt()
-        )
-        (bottomBar.layoutParams as? LinearLayout.LayoutParams)?.let { bLp ->
-            bLp.width = LinearLayout.LayoutParams.MATCH_PARENT
-            bLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
-            bLp.topMargin = (2 * d).toInt()
-            bLp.bottomMargin = 0
-            bottomBar.layoutParams = bLp
         }
 
         trackTv.visibility = View.VISIBLE
@@ -1030,6 +1122,8 @@ class MainActivity : AppCompatActivity() {
         val isCarGrid = prefs.layoutStyle == 1 && prefs.deviceProfile != "phone"
         if (!isCarGrid) {
             stopGridTrackScrollAnimator()
+            stopGridStationScrollAnimator()
+            gridThemeContainer?.findViewWithTag<View>("gridCarUpperCard")?.visibility = View.GONE
             tvGridNowTrack?.visibility = View.GONE
             tvGridNowStation?.text = stationName
             return
@@ -1038,15 +1132,20 @@ class MainActivity : AppCompatActivity() {
         val screenWidthDp = resources.configuration.screenWidthDp
         val isWideCarScreen = screenWidthDp >= 720
         val isSplitCarScreen = !isWideCarScreen
-        val trackTv = ensureGridCarTrackRow(
+        val trackTv = ensureGridCarUpperCard(
             isWideCarScreen = isWideCarScreen,
             isSplitCarScreen = isSplitCarScreen
         ) ?: return
 
-        tvGridNowStation?.visibility = View.GONE
+        val stationTv = tvGridNowStation
         val cleanStation = stationName.trim().ifEmpty { "RadioAz" }
+        if (stationTv != null && lastAppliedGridStationText != cleanStation) {
+            lastAppliedGridStationText = cleanStation
+            startSmoothGridStationScrollIfNeeded(stationTv, cleanStation)
+        }
+
         val cleanTrack = rawTrackText.trim().removePrefix("🎵").trim().ifEmpty { "LIVE BROADCAST" }
-        val displayTrack = "🎵 $cleanStation • $cleanTrack"
+        val displayTrack = "🎵 $cleanTrack"
 
         if (lastAppliedGridTrackText != displayTrack) {
             lastAppliedGridTrackText = displayTrack
@@ -2067,9 +2166,9 @@ class MainActivity : AppCompatActivity() {
         val gridContainer = gridThemeContainer as? LinearLayout ?: return
         val bottomBar = findViewById<View>(R.id.gridBottomBar) ?: return
         val isCarMode = prefs.deviceProfile != "phone"
-        val trackView = tvGridNowTrack
-        val anchorView = if (isCarMode && trackView != null && trackView.parent === gridContainer) {
-            trackView
+        val upperCard = gridContainer.findViewWithTag<View>("gridCarUpperCard")
+        val anchorView = if (isCarMode && upperCard != null && upperCard.parent === gridContainer) {
+            upperCard
         } else {
             bottomBar
         }
@@ -3016,12 +3115,14 @@ class MainActivity : AppCompatActivity() {
             val gridBottomBar = findViewById<LinearLayout>(R.id.gridBottomBar)
             if (gridBottomBar != null) {
                 if (isCarMode) {
-                    ensureGridCarTrackRow(
+                    ensureGridCarUpperCard(
                         isWideCarScreen = isWideLandscape,
                         isSplitCarScreen = isCompactSplitCar
                     )
                 } else {
                     stopGridTrackScrollAnimator()
+                    stopGridStationScrollAnimator()
+                    gridThemeContainer?.findViewWithTag<View>("gridCarUpperCard")?.visibility = View.GONE
                     tvGridNowTrack?.visibility = View.GONE
                     gridBottomBar.setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
                     val lp = gridBottomBar.layoutParams as? LinearLayout.LayoutParams
@@ -3045,6 +3146,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         stopGridTrackScrollAnimator()
+        stopGridStationScrollAnimator()
         val playingNow = mediaController?.isPlaying ?: RadioService.isPlayingNow
         bgWaveView?.visibility = View.VISIBLE
         bgWaveView?.setAnimating(playingNow)
@@ -3168,25 +3270,25 @@ class MainActivity : AppCompatActivity() {
         val hasBadge = gridUpdateBadge?.visibility == View.VISIBLE
         val cleanDetail = if (detail.isNotBlank()) {
             detail
-                .replace(", ощущается ", " (ощ. ")
-                .replace(", hiss olunur ", " (hiss ")
-                .replace(", feels like ", " (feels ")
-                .replace(", пасмурно,", ")")
-                .replace(", облачно,", ")")
-                .replace(", ясно,", ")")
-                .replace(", дождь,", ")")
-                .replace(", снег,", ")")
-                .replace(", туман,", ")")
-                .replace(", buludlu,", ")")
-                .replace(", açıq,", ")")
-                .replace(", yağış,", ")")
-                .replace(", qar,", ")")
-                .replace(", duman,", ")")
-                .replace(", cloudy,", ")")
-                .replace(", clear,", ")")
-                .replace(", rain,", ")")
-                .replace(", snow,", ")")
-                .replace(", fog,", ")")
+                .replace(", ощущается ", ", ощ. ")
+                .replace(", hiss olunur ", ", hiss ")
+                .replace(", feels like ", ", feels ")
+                .replace(", пасмурно,", ",")
+                .replace(", облачно,", ",")
+                .replace(", ясно,", ",")
+                .replace(", дождь,", ",")
+                .replace(", снег,", ",")
+                .replace(", туман,", ",")
+                .replace(", buludlu,", ",")
+                .replace(", açıq,", ",")
+                .replace(", yağış,", ",")
+                .replace(", qar,", ",")
+                .replace(", duman,", ",")
+                .replace(", cloudy,", ",")
+                .replace(", clear,", ",")
+                .replace(", rain,", ",")
+                .replace(", snow,", ",")
+                .replace(", fog,", ",")
                 .replace("ветер ", "💨")
                 .replace("külək ", "💨")
                 .replace("wind ", "💨")
@@ -3826,14 +3928,16 @@ class MainActivity : AppCompatActivity() {
         }
         val gridBtnGap = (if (isSplitCarScreen) 4f else 6f).times(d).toInt()
 
-        tvGridNowStation?.apply {
-            visibility = if (!isCarMode && screenWidthDp >= 640) View.VISIBLE else View.GONE
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            textSize = if (isVeryCompactGridBar) 12f else 13.5f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, 0, (8 * d).toInt(), 0)
+        if (!isCarMode) {
+            tvGridNowStation?.apply {
+                visibility = if (screenWidthDp >= 640) View.VISIBLE else View.GONE
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                textSize = if (isVeryCompactGridBar) 12f else 13.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, 0, (8 * d).toInt(), 0)
+            }
         }
 
         fun styleGridPill(tv: TextView?, isPrimaryAccent: Boolean = false) {
@@ -4677,6 +4781,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         stopTrackScrollAnimator()
         stopGridTrackScrollAnimator()
+        stopGridStationScrollAnimator()
         persistTripSessionState()
         lastAirTickMs = 0L
         lastTripTickMs = 0L
