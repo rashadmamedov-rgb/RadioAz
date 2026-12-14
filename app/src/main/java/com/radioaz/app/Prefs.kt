@@ -129,7 +129,7 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putString("custom_stations_json", value).apply()
 
     var showExtraStations: Boolean
-        get() = sp.getBoolean("show_extra_stations", false)
+        get() = sp.getBoolean("show_extra_stations", true)
         set(value) = sp.edit().putBoolean("show_extra_stations", value).apply()
 
     var showFavoritesOnly: Boolean
