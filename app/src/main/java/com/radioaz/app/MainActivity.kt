@@ -970,7 +970,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Скроллинг в авторежиме отключён для проверки исчезновения строки на разделённом экране
         stopTrackScrollAnimator()
         tvTrackTitle.maxLines = 1
         tvTrackTitle.isSingleLine = true
@@ -1950,8 +1949,8 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = (3 * d).toInt()
-            bottomMargin = (3 * d).toInt()
+            topMargin = (4 * d).toInt()
+            bottomMargin = (4 * d).toInt()
         }
         gridContainer.addView(built.card, idx)
         gridTelemetryCard = built
@@ -2868,6 +2867,32 @@ class MainActivity : AppCompatActivity() {
             volumeRow?.visibility = View.GONE
             updateClassicBottomTelemetryCard(show = false, isPhone = isPhoneProfile)
 
+            val d = resources.displayMetrics.density
+            val gridBottomBar = findViewById<LinearLayout>(R.id.gridBottomBar)
+            if (gridBottomBar != null) {
+                if (isCarMode) {
+                    val expandedPadH = (14 * d).toInt()
+                    val expandedPadV = (13 * d).toInt()
+                    gridBottomBar.setPadding(expandedPadH, expandedPadV, expandedPadH, expandedPadV)
+                    val lp = gridBottomBar.layoutParams as? LinearLayout.LayoutParams
+                    if (lp != null) {
+                        lp.height = (94 * d).toInt()
+                        lp.topMargin = (10 * d).toInt()
+                        lp.bottomMargin = (6 * d).toInt()
+                        gridBottomBar.layoutParams = lp
+                    }
+                } else {
+                    gridBottomBar.setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
+                    val lp = gridBottomBar.layoutParams as? LinearLayout.LayoutParams
+                    if (lp != null) {
+                        lp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+                        lp.topMargin = (2 * d).toInt()
+                        lp.bottomMargin = (2 * d).toInt()
+                        gridBottomBar.layoutParams = lp
+                    }
+                }
+            }
+
             ensureGridHeaderUpdateBadge()
             ensureGridTelemetryCardAttached()
             updateGridHeaderWeatherText()
@@ -3200,10 +3225,10 @@ class MainActivity : AppCompatActivity() {
             wUi.courseValueTv.textSize = if (courseStr.length >= 9) 19f else 24f
             wUi.courseValueTv.text = courseStr
 
-            wUi.dayLabelTv.text = when (lang) { "az" -> "GÜNLÜK TRAFİK"; "en" -> "DAILY TRAFFIC"; else -> "ТРАФИК ЗА ДЕНЬ" }
+            wUi.dayLabelTv.text = when (lang) { "az" -> "GÜNLÜK TRAFİK"; "en" -> "DAILY TRAFFIC"; else -> "ТРАФİK ЗА ДЕНЬ" }
             wUi.dayValueTv.text = dayStr
 
-            wUi.monthLabelTv.text = when (lang) { "az" -> "AYLIQ TRAFİK"; "en" -> "MONTHLY TRAFFIC"; else -> "ТРАФИК ЗА МЕСЯЦ" }
+            wUi.monthLabelTv.text = when (lang) { "az" -> "AYLIQ TRAFİK"; "en" -> "MONTHLY TRAFFIC"; else -> "ТРАФİK ЗА МЕСЯЦ" }
             wUi.monthValueTv.text = monthStr
 
             wUi.netMainTv.text = netMainStr
@@ -3267,6 +3292,21 @@ class MainActivity : AppCompatActivity() {
             dayStr = dayStr,
             monthStr = monthStr
         )
+
+        if (prefs.layoutStyle == 1 && prefs.deviceProfile != "phone") {
+            val activeSt = stations.getOrNull(stationAdapter.activeIndex)
+            if (activeSt != null) {
+                val artist = mediaController?.mediaMetadata?.artist?.toString()?.trim()
+                val title = mediaController?.mediaMetadata?.title?.toString()?.trim()
+                val liveTrack = when {
+                    !artist.isNullOrBlank() && !title.isNullOrBlank() -> "🎵 $artist — $title"
+                    !artist.isNullOrBlank() -> "🎵 $artist"
+                    !title.isNullOrBlank() -> "🎵 $title"
+                    else -> if (activeSt.subtitle.isNotBlank()) "🎵 ${activeSt.subtitle}" else "🎵 LIVE BROADCAST"
+                }
+                tvGridNowStation?.text = "${activeSt.name}   $liveTrack"
+            }
+        }
     }
 
     private fun startGpsSpeedUpdates() {
@@ -3625,19 +3665,19 @@ class MainActivity : AppCompatActivity() {
         btnEditStations.text = editLabel
 
         val gridBtnSize = when {
-            isWideCarScreen -> 17.5f
-            isSplitCarScreen -> 14.5f
+            isWideCarScreen -> 16f
+            isSplitCarScreen -> 14f
             isVeryCompactGridBar -> 11.5f
-            else -> 13.5f
+            else -> 13f
         }
         val gridPadH = when {
-            isWideCarScreen -> (10 * d).toInt()
-            isSplitCarScreen -> (6 * d).toInt()
+            isWideCarScreen -> (11 * d).toInt()
+            isSplitCarScreen -> (7 * d).toInt()
             isVeryCompactGridBar -> (5 * d).toInt()
             else -> (8 * d).toInt()
         }
         val gridPadV = when {
-            isWideCarScreen -> (7 * d).toInt()
+            isWideCarScreen -> (6 * d).toInt()
             isSplitCarScreen -> (5 * d).toInt()
             isVeryCompactGridBar -> (4 * d).toInt()
             else -> (5 * d).toInt()
@@ -3645,17 +3685,17 @@ class MainActivity : AppCompatActivity() {
 
         tvGridNowStation?.apply {
             visibility = if (isCarMode || screenWidthDp >= 640) View.VISIBLE else View.GONE
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
-            setTextColor(Color.parseColor("#FF3B30"))
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.WHITE)
             textSize = when {
-                isWideCarScreen -> 23f
-                isSplitCarScreen -> 19f
-                isVeryCompactGridBar -> 13.5f
-                else -> 15.5f
+                isWideCarScreen -> 18f
+                isSplitCarScreen -> 14.5f
+                isVeryCompactGridBar -> 12f
+                else -> 13.5f
             }
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, 0, (6 * d).toInt(), 0)
+            setPadding(0, 0, (8 * d).toInt(), 0)
         }
 
         btnGridFavFilter?.apply {
@@ -4439,6 +4479,7 @@ class MainActivity : AppCompatActivity() {
                         st?.subtitle ?: ""
                     }
                     applyTrackMarqueeIfNeeded(if (!combined.isNullOrBlank()) combined else fallback)
+                    updateRightDashboardClockAndTelemetry()
                 }
             })
 
@@ -4473,9 +4514,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "• Avto klassik rejimdə (tam və bölünmüş ekran) stansiya adı yuxarı çıxarıldı, dinamik ekvalayzer/tyuner blokuna keçildi, plitə böyüdüldü və incə ağ haşiyə əlavə edildi.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• «Plitə» rejimində GPS səfər sıfırlama düyməsi (GPS ↺ Sıfırla) sol tərəfə köçürüldü.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
-            "en" -> "• Redesigned car Classic mode (full and split screen): moved station title above the tile, added a live equalizer/tuner deck, enlarged the tile with a thin white border, and centered controls.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Moved the GPS trip reset button (GPS ↺ Reset) to the left in Tile mode.\n• Added a detailed User Guide inside Settings."
-            else -> "• Обновлён классический авторежим (полный и разделённый экран): название станции вынесено наверх, добавлен динамический эквалайзер и шкала тюнера, плитка увеличена и обведена тонким белым контуром, кнопки управления выровнены рядом с плиткой.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В режиме «Плитка» кнопка сброса поездки (GPS ↺ Сброс) перенесена влево.\n• В меню настроек добавлена подробная Инструкция пользователя."
+            "az" -> "• Avto «Plitə» rejimində alt idarəetmə paneli genişləndirildi: stansiya və mahnı adı (🎵 İfaçı — Mahnı) üçün ayrıca üst sətir yaradıldı.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
+            "en" -> "• Expanded bottom control bar in car Tile mode: dedicated upper row for station and track title (🎵 Artist — Song).\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Added a detailed User Guide inside Settings."
+            else -> "• Расширена нижняя панель управления в авторежиме «Плитка»: выделена верхняя строка под радиостанцию и трек (🎵 Исполнитель — Песня).\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В меню настроек добавлена подробная Инструкция пользователя."
         }
     }
 
