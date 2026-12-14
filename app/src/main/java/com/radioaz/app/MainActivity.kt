@@ -938,7 +938,8 @@ class MainActivity : AppCompatActivity() {
         tv.maxLines = 1
         tv.isSingleLine = true
         tv.setHorizontallyScrolling(true)
-        tv.ellipsize = null
+        tv.ellipsize = TextUtils.TruncateAt.MARQUEE
+        tv.marqueeRepeatLimit = -1
         tv.isSelected = false
         tv.text = text
 
@@ -947,28 +948,7 @@ class MainActivity : AppCompatActivity() {
             if (tv.text?.toString() != text) return@post
             val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
             val textW = tv.paint.measureText(text).roundToInt()
-            val overflowPx = textW - availW
-            if (overflowPx <= 4) {
-                tv.scrollX = 0
-                return@post
-            }
-
-            val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 40L).coerceIn(2_500L, 12_000L)
-
-            tv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            gridStationScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
-                duration = durationMs
-                startDelay = 950L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.RESTART
-                interpolator = LinearInterpolator()
-                addUpdateListener { anim ->
-                    val x = anim.animatedValue as Int
-                    tv.scrollTo(x, 0)
-                }
-                start()
-            }
+            tv.isSelected = textW > availW
         }
     }
 
