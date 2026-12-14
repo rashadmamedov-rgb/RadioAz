@@ -39,6 +39,19 @@ data class Station(
 
 object StationRepository {
 
+    private fun naxcivanRadioStation(): Station {
+        return Station(
+            id = "naxcivan1041fm",
+            name = "Naxçıvan Radiosu",
+            streamUrl = "https://radio-stream.ntv.az/live",
+            subtitle = "Naxçıvan FM • 104.1",
+            mark = "104.1",
+            accent = "#0EA5E9",
+            audioKbps = 128,
+            isExtra = false
+        )
+    }
+
     private fun isRemovedStation(id: String, name: String): Boolean {
         val cleanId = id.trim().lowercase()
         val cleanName = name.trim().lowercase()
@@ -99,6 +112,12 @@ object StationRepository {
                     }
                 }
 
+                val naxcivan = naxcivanRadioStation()
+                if (naxcivan.id !in saved.map { it.id }) {
+                    saved.add(naxcivan)
+                    migrated = true
+                }
+
                 if (migrated) {
                     saveStations(context, saved)
                 }
@@ -106,6 +125,10 @@ object StationRepository {
                 return saved
             } catch (_: Exception) {
             }
+        }
+        val naxcivan = naxcivanRadioStation()
+        if (defaults.none { it.id == naxcivan.id }) {
+            defaults.add(naxcivan)
         }
         return defaults
     }
@@ -165,7 +188,8 @@ object StationRepository {
                     logoAsset = "logo-1063fm",
                     audioKbps = 192,
                     isExtra = false
-                )
+                ),
+                naxcivanRadioStation()
             )
         }
     }
