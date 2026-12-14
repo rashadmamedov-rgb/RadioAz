@@ -939,10 +939,38 @@ class MainActivity : AppCompatActivity() {
         tv.maxLines = 1
         tv.isSingleLine = true
         tv.setHorizontallyScrolling(true)
-        tv.ellipsize = TextUtils.TruncateAt.MARQUEE
-        tv.marqueeRepeatLimit = -1
-        tv.isSelected = true
+        tv.ellipsize = null
+        tv.isSelected = false
         tv.text = text
+
+        tv.post {
+            if (isFinishing || isDestroyed) return@post
+            if (tv.text?.toString() != text) return@post
+            val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
+            val textW = tv.paint.measureText(text).roundToInt()
+            val overflowPx = textW - availW
+            if (overflowPx <= 6) {
+                tv.scrollX = 0
+                return@post
+            }
+
+            val distance = overflowPx + (18 * resources.displayMetrics.density).roundToInt()
+            val durationMs = (distance * 40L).coerceIn(2_400L, 12_000L)
+
+            tv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            gridStationScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
+                duration = durationMs
+                startDelay = 750L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val x = anim.animatedValue as Int
+                    tv.scrollTo(x, 0)
+                }
+                start()
+            }
+        }
     }
 
     private fun startSmoothGridTrackScrollIfNeeded(tv: TextView, text: String) {
@@ -1108,14 +1136,14 @@ class MainActivity : AppCompatActivity() {
 
         if (stationTv != null) {
             stationTv.visibility = View.VISIBLE
-            stationTv.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+            stationTv.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             stationTv.setTextColor(Color.parseColor("#FF453A"))
             stationTv.textSize = when {
                 isWideCarScreen -> 17.5f
                 isSplitCarScreen -> 15f
                 else -> 14f
             }
-            stationTv.setPadding(0, 0, (4 * d).toInt(), 0)
+            stationTv.setPadding(0, 0, (6 * d).toInt(), 0)
             (stationTv.layoutParams as? LinearLayout.LayoutParams)?.let { sLp ->
                 sLp.width = 0
                 sLp.weight = 1f
