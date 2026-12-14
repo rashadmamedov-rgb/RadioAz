@@ -970,7 +970,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (lastAppliedTrackText != text || lastAppliedTrackCarMode != true) {
+        if (lastAppliedTrackText != text || lastAppliedTrackCarMode != true || trackScrollAnimator == null) {
             lastAppliedTrackText = text
             lastAppliedTrackCarMode = true
             startSmoothTrackScrollIfNeeded(text)
@@ -2594,16 +2594,17 @@ class MainActivity : AppCompatActivity() {
 
             titleLp?.let {
                 it.width = 0
+                it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.startToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.endToStart = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.headerBottomBarrier
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToTop = R.id.tvTrackTitle
+                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = 0
-                it.marginEnd = (6 * d).toInt()
+                it.marginStart = (10 * d).toInt()
+                it.marginEnd = (10 * d).toInt()
                 it.topMargin = (6 * d).toInt()
                 tvStationTitle.layoutParams = it
             }
@@ -2612,13 +2613,14 @@ class MainActivity : AppCompatActivity() {
 
             trackLp?.let {
                 it.width = 0
+                it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
                 it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 it.startToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.endToStart = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.tvStationTitle
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToTop = R.id.coverBox
+                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = (10 * d).toInt()
                 it.marginEnd = (10 * d).toInt()
@@ -3443,7 +3445,6 @@ class MainActivity : AppCompatActivity() {
         btnNext.setOnClickListener { mediaController?.seekToNextMediaItem() }
         btnGridNext?.setOnClickListener { mediaController?.seekToNextMediaItem() }
 
-        // Кнопка «Доп. каналы» убрана во всех режимах
         btnToggleExtra.visibility = View.GONE
         btnGridExtra?.visibility = View.GONE
 
@@ -4416,14 +4417,23 @@ class MainActivity : AppCompatActivity() {
                     val st = stations.getOrNull(curIdx)
                     val artist = mediaMetadata.artist?.toString()?.trim()
                     val title = mediaMetadata.title?.toString()?.trim()
-                    val liveInfo = when {
+                    val combined = when {
+                        !artist.isNullOrBlank() && !title.isNullOrBlank() &&
+                            !title.contains(artist, ignoreCase = true) &&
+                            artist != st?.subtitle && title != st?.name -> "$artist — $title"
                         !artist.isNullOrBlank() && artist != st?.subtitle -> artist
                         !title.isNullOrBlank() && st != null && title.startsWith("${st.name} • ") ->
                             title.removePrefix("${st.name} • ").trim()
                         !title.isNullOrBlank() && title != st?.name && title != st?.subtitle -> title
                         else -> null
                     }
-                    applyTrackMarqueeIfNeeded(if (!liveInfo.isNullOrBlank()) liveInfo else (st?.subtitle ?: ""))
+                    val fallback = if (prefs.deviceProfile != "phone" && prefs.layoutStyle == 0) {
+                        val sub = st?.subtitle?.trim().orEmpty()
+                        if (sub.isEmpty()) "LIVE BROADCAST" else "$sub • LIVE BROADCAST"
+                    } else {
+                        st?.subtitle ?: ""
+                    }
+                    applyTrackMarqueeIfNeeded(if (!combined.isNullOrBlank()) combined else fallback)
                 }
             })
 
