@@ -922,12 +922,14 @@ class MainActivity : AppCompatActivity() {
     private fun stopGridTrackScrollAnimator() {
         gridTrackScrollAnimator?.cancel()
         gridTrackScrollAnimator = null
+        tvGridNowTrack?.setLayerType(View.LAYER_TYPE_NONE, null)
         tvGridNowTrack?.scrollX = 0
     }
 
     private fun stopGridStationScrollAnimator() {
         gridStationScrollAnimator?.cancel()
         gridStationScrollAnimator = null
+        tvGridNowStation?.setLayerType(View.LAYER_TYPE_NONE, null)
         tvGridNowStation?.scrollX = 0
     }
 
@@ -942,9 +944,9 @@ class MainActivity : AppCompatActivity() {
 
         tv.post {
             if (isFinishing || isDestroyed) return@post
-            val currentText = tv.text?.toString() ?: return@post
+            if (tv.text?.toString() != text) return@post
             val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
-            val textW = tv.paint.measureText(currentText).roundToInt()
+            val textW = tv.paint.measureText(text).roundToInt()
             val overflowPx = textW - availW
             if (overflowPx <= 4) {
                 tv.scrollX = 0
@@ -952,11 +954,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 38L).coerceIn(2_200L, 11_000L)
+            val durationMs = (distance * 40L).coerceIn(2_500L, 12_000L)
 
+            tv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             gridStationScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
-                startDelay = 900L
+                startDelay = 950L
                 repeatCount = ValueAnimator.INFINITE
                 repeatMode = ValueAnimator.RESTART
                 interpolator = LinearInterpolator()
@@ -980,9 +983,9 @@ class MainActivity : AppCompatActivity() {
 
         tv.post {
             if (isFinishing || isDestroyed) return@post
-            val currentText = tv.text?.toString() ?: return@post
+            if (tv.text?.toString() != text) return@post
             val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
-            val textW = tv.paint.measureText(currentText).roundToInt()
+            val textW = tv.paint.measureText(text).roundToInt()
             val overflowPx = textW - availW
             if (overflowPx <= 6) {
                 tv.scrollX = 0
@@ -992,6 +995,7 @@ class MainActivity : AppCompatActivity() {
             val distance = overflowPx + (20 * resources.displayMetrics.density).roundToInt()
             val durationMs = (distance * 35L).coerceIn(2_400L, 14_000L)
 
+            tv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             gridTrackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
                 startDelay = 750L
@@ -1068,8 +1072,6 @@ class MainActivity : AppCompatActivity() {
             bottomBar.layoutParams = bLp
         }
 
-        // Симметричная балансировка: левая группа (канал + Избр. + В избр.) и правая группа (Радиостанции + Измен.)
-        // имеют одинаковый weight = 1f, за счёт чего кнопки управления |◀ ▶/⏸ ▶| встают строго по центру!
         var leftSideGroup = bottomBar.findViewWithTag<LinearLayout>("gridCarLeftSideGroup")
         var rightSideGroup = bottomBar.findViewWithTag<LinearLayout>("gridCarRightSideGroup")
         if (leftSideGroup == null || rightSideGroup == null) {
@@ -1189,6 +1191,8 @@ class MainActivity : AppCompatActivity() {
         if (!isCarGrid) {
             stopGridTrackScrollAnimator()
             stopGridStationScrollAnimator()
+            lastAppliedGridStationText = null
+            lastAppliedGridTrackText = null
             gridThemeContainer?.findViewWithTag<View>("gridCarUpperCard")?.visibility = View.GONE
             tvGridNowTrack?.visibility = View.GONE
             tvGridNowStation?.text = stationName
