@@ -7,9 +7,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import java.util.Collections
+import kotlin.math.roundToInt
 
 class StationAdapter(
     private var stations: MutableList<Station>,
@@ -28,12 +30,14 @@ class StationAdapter(
 
     var activeStationId: String? = null
         set(value) {
+            if (field == value) return
             field = value
             notifyDataSetChanged()
         }
 
     var isPlaying: Boolean = false
         set(value) {
+            if (field == value) return
             field = value
             if (!isGridMode && activeIndex in stations.indices) {
                 notifyItemChanged(activeIndex)
@@ -86,16 +90,20 @@ class StationAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val station = stations[position]
+        val d = holder.itemView.resources.displayMetrics.density
         val isSelected = if (isGridMode) {
             activeStationId != null && station.id == activeStationId
         } else {
             position == activeIndex
         }
         val accentColor = station.accentColorInt()
+        val highlightBorderColor = ColorUtils.blendARGB(accentColor, Color.WHITE, 0.45f)
 
         holder.nameText.text = station.name
-        holder.card.strokeColor = if (isSelected) accentColor else Color.TRANSPARENT
-        holder.card.strokeWidth = if (isSelected) 6 else 0
+        holder.card.strokeColor = if (isSelected) highlightBorderColor else Color.TRANSPARENT
+        holder.card.strokeWidth = if (isSelected) (3.5f * d).roundToInt().coerceAtLeast(3) else 0
+        holder.card.scaleX = if (isSelected && isGridMode) 1.04f else 1.0f
+        holder.card.scaleY = if (isSelected && isGridMode) 1.04f else 1.0f
 
         holder.miniWave.visibility = if (isSelected) View.VISIBLE else View.GONE
         holder.miniWave.setAnimating(isSelected && isPlaying)
@@ -103,10 +111,13 @@ class StationAdapter(
         val bg = GradientDrawable().apply {
             cornerRadius = 28f
             setColor(accentColor)
+            if (isSelected) {
+                setStroke((2f * d).roundToInt().coerceAtLeast(2), Color.WHITE)
+            }
         }
         holder.tileBg.background = bg
 
-        val tagKey = "${station.id}_${station.logoUrl}_${station.name}"
+        val tagKey = "\${station.id}_${station.logoUrl}_${station.name}"
         holder.ivLogo.tag = tagKey
         holder.ivLogo.visibility = View.GONE
         holder.tvMark.visibility = View.VISIBLE
