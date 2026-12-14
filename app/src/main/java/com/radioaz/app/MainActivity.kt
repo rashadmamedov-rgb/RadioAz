@@ -970,11 +970,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (lastAppliedTrackText != text || lastAppliedTrackCarMode != true || trackScrollAnimator == null) {
-            lastAppliedTrackText = text
-            lastAppliedTrackCarMode = true
-            startSmoothTrackScrollIfNeeded(text)
-        }
+        // Скроллинг в авторежиме отключён для проверки исчезновения строки на разделённом экране
+        stopTrackScrollAnimator()
+        tvTrackTitle.maxLines = 1
+        tvTrackTitle.isSingleLine = true
+        tvTrackTitle.setHorizontallyScrolling(false)
+        tvTrackTitle.isSelected = false
+        tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+        tvTrackTitle.text = text
+        lastAppliedTrackText = text
+        lastAppliedTrackCarMode = true
     }
 
     private fun ensureCarTunerDeckAttached(isWideFullCar: Boolean, isSplitCar: Boolean) {
