@@ -1012,6 +1012,13 @@ class MainActivity : AppCompatActivity() {
         val bottomBar = findViewById<LinearLayout>(R.id.gridBottomBar) ?: return null
         val gridContainer = gridThemeContainer as? LinearLayout ?: return null
         val stationTv = tvGridNowStation
+        val favFilterBtn = btnGridFavFilter
+        val addFavBtn = btnGridAddFav
+        val prevBtn = btnGridPrev
+        val playPauseBtn = btnGridPlayPause
+        val nextBtn = btnGridNext
+        val stationsBtn = btnGridStations
+        val editBtn = btnGridEdit
 
         var upperCard = gridContainer.findViewWithTag<LinearLayout>("gridCarUpperCard")
         if (upperCard == null) {
@@ -1061,17 +1068,76 @@ class MainActivity : AppCompatActivity() {
             bottomBar.layoutParams = bLp
         }
 
-        if (stationTv != null) {
-            if (stationTv.parent !== bottomBar) {
-                (stationTv.parent as? ViewGroup)?.removeView(stationTv)
-                bottomBar.addView(stationTv, 0)
+        // Симметричная балансировка: левая группа (канал + Избр. + В избр.) и правая группа (Радиостанции + Измен.)
+        // имеют одинаковый weight = 1f, за счёт чего кнопки управления |◀ ▶/⏸ ▶| встают строго по центру!
+        var leftSideGroup = bottomBar.findViewWithTag<LinearLayout>("gridCarLeftSideGroup")
+        var rightSideGroup = bottomBar.findViewWithTag<LinearLayout>("gridCarRightSideGroup")
+        if (leftSideGroup == null || rightSideGroup == null) {
+            val allControlViews = listOfNotNull(
+                stationTv, favFilterBtn, addFavBtn,
+                prevBtn, playPauseBtn, nextBtn,
+                stationsBtn, editBtn
+            )
+            allControlViews.forEach { v ->
+                (v.parent as? ViewGroup)?.removeView(v)
             }
+            bottomBar.removeAllViews()
+
+            leftSideGroup = LinearLayout(this).apply {
+                tag = "gridCarLeftSideGroup"
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+            stationTv?.let { leftSideGroup.addView(it) }
+            favFilterBtn?.let { leftSideGroup.addView(it) }
+            addFavBtn?.let { leftSideGroup.addView(it) }
+
+            val centerTransportGroup = LinearLayout(this).apply {
+                tag = "gridCarCenterTransportGroup"
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = (4 * d).toInt()
+                    marginEnd = (4 * d).toInt()
+                }
+            }
+            prevBtn?.let { centerTransportGroup.addView(it) }
+            playPauseBtn?.let { centerTransportGroup.addView(it) }
+            nextBtn?.let { centerTransportGroup.addView(it) }
+
+            rightSideGroup = LinearLayout(this).apply {
+                tag = "gridCarRightSideGroup"
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+            stationsBtn?.let { rightSideGroup.addView(it) }
+            editBtn?.let { rightSideGroup.addView(it) }
+
+            bottomBar.addView(leftSideGroup)
+            bottomBar.addView(centerTransportGroup)
+            bottomBar.addView(rightSideGroup)
+        }
+
+        if (stationTv != null) {
             stationTv.visibility = View.VISIBLE
             stationTv.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
             stationTv.setTextColor(Color.parseColor("#FF453A"))
             stationTv.textSize = when {
-                isWideCarScreen -> 18f
-                isSplitCarScreen -> 15.5f
+                isWideCarScreen -> 17.5f
+                isSplitCarScreen -> 15f
                 else -> 14f
             }
             stationTv.setPadding(0, 0, (4 * d).toInt(), 0)
@@ -3915,8 +3981,8 @@ class MainActivity : AppCompatActivity() {
             else -> 13f
         }
         val gridPadH = when {
-            isWideCarScreen -> (11 * d).toInt()
-            isSplitCarScreen -> (7 * d).toInt()
+            isWideCarScreen -> (10 * d).toInt()
+            isSplitCarScreen -> (6 * d).toInt()
             isVeryCompactGridBar -> (5 * d).toInt()
             else -> (8 * d).toInt()
         }
@@ -3982,6 +4048,12 @@ class MainActivity : AppCompatActivity() {
                 else -> if (isFav) "★ В избр." else "☆ В избр."
             }
             setTextColor(if (isFav) Color.parseColor("#FBBF24") else Color.parseColor("#60A5FA"))
+            if (isCarMode) {
+                (layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.marginEnd = 0
+                    layoutParams = lp
+                }
+            }
         }
 
         val transportSizePx = when {
@@ -4801,9 +4873,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "• Avto «Plitə» rejimində alt hissə ardıcıl düzüldü: idarəetmə düymələri, altında tam enində mahnı/ifaçı sətri və ən aşağıda telemetriya.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
-            "en" -> "• In car Tile mode, ordered bottom layers top-to-bottom: control buttons, full-width track/artist line below, and telemetry at the bottom.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Added a detailed User Guide inside Settings."
-            else -> "• В авторежиме «Плитка» слои выстроены сверху вниз: кнопки управления, ниже строка песни и исполнителя во всю ширину, внизу — телеметрия.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В меню настроек добавлена подробная Инструкция пользователя."
+            "az" -> "• Avto «Plitə» rejimində idarəetmə düymələri tam mərkəzə düzüldü, solda aktiv kanal adı və seçilmişlər düymələri yerləşdirildi.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
+            "en" -> "• In car Tile mode, centered the playback buttons under the page indicator with active station name and favorites on the left.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Added a detailed User Guide inside Settings."
+            else -> "• В авторежиме «Плитка» кнопки управления выровнены строго по центру под индикатором страниц, а слева компактно размещены активный канал и избранное.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В меню настроек добавлена подробная Инструкция пользователя."
         }
     }
 
