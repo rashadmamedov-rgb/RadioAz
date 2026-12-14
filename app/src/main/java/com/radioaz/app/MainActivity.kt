@@ -1011,115 +1011,77 @@ class MainActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         val stationTv = tvGridNowStation ?: return
         val bottomBar = findViewById<LinearLayout>(R.id.gridBottomBar) ?: return
-        val buttonsRow = stationTv.parent as? LinearLayout ?: return
+        val gridContainer = gridThemeContainer as? ViewGroup ?: return
 
-        var outerBox = bottomBar.parent as? LinearLayout
-        if (outerBox == null || outerBox.tag != "gridCarBottomOuterBox") {
-            val idxInGridContainer = (bottomBar.parent as? ViewGroup)?.indexOfChild(bottomBar) ?: -1
-            val gridContainer = bottomBar.parent as? ViewGroup ?: return
-            val oldBarLp = bottomBar.layoutParams as? LinearLayout.LayoutParams
-
-            gridContainer.removeView(bottomBar)
-
-            outerBox = LinearLayout(this).apply {
-                tag = "gridCarBottomOuterBox"
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = oldBarLp?.topMargin ?: (6 * d).toInt()
-                    bottomMargin = oldBarLp?.bottomMargin ?: (6 * d).toInt()
-                }
-            }
-
-            buttonsRow.orientation = LinearLayout.HORIZONTAL
-            buttonsRow.gravity = Gravity.CENTER_VERTICAL
-            buttonsRow.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-
-            if (stationTv.parent !== buttonsRow) {
-                (stationTv.parent as? ViewGroup)?.removeView(stationTv)
-                buttonsRow.addView(stationTv, 0)
-            }
-            stationTv.layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f
-            ).apply {
-                marginEnd = (8 * d).toInt()
-            }
-
-            if (bottomBar.parent !== buttonsRow) {
-                (bottomBar.parent as? ViewGroup)?.removeView(bottomBar)
-                buttonsRow.addView(bottomBar)
-            }
-            bottomBar.layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                0f
-            )
-            bottomBar.background = null
-            bottomBar.setPadding(0, 0, 0, 0)
-
-            val trackTv = TextView(this).apply {
+        var trackTv = tvGridNowTrack
+        if (trackTv == null || trackTv.tag != "gridCarFullWidthTrack") {
+            trackTv = TextView(this).apply {
+                tag = "gridCarFullWidthTrack"
                 maxLines = 1
                 isSingleLine = true
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 setTextColor(Color.parseColor("#F1F5F9"))
                 setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = (6 * d).toInt()
+                background = GradientDrawable().apply {
+                    cornerRadius = 12 * d
+                    setColor(Color.parseColor("#1D12263A"))
+                    setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#4460A5FA"))
                 }
+                setPadding(
+                    (12 * d).toInt(),
+                    (5 * d).toInt(),
+                    (12 * d).toInt(),
+                    (5 * d).toInt()
+                )
             }
+            val barIdx = gridContainer.indexOfChild(bottomBar).coerceAtLeast(0)
+            trackTv.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (2 * d).toInt()
+                bottomMargin = (4 * d).toInt()
+            }
+            gridContainer.addView(trackTv, (barIdx + 1).coerceAtMost(gridContainer.childCount))
             tvGridNowTrack = trackTv
-
-            outerBox.addView(buttonsRow)
-            outerBox.addView(trackTv)
-            if (idxInGridContainer >= 0) {
-                gridContainer.addView(outerBox, idxInGridContainer)
-            } else {
-                gridContainer.addView(outerBox)
-            }
         }
 
-        outerBox.visibility = View.VISIBLE
-        outerBox.background = GradientDrawable().apply {
-            cornerRadius = 15 * d
-            setColor(Color.parseColor("#2412263A"))
-            setStroke((1.3f * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
-        }
-        outerBox.setPadding(
-            (11 * d).toInt(),
-            (7 * d).toInt(),
-            (11 * d).toInt(),
-            (8 * d).toInt()
+        bottomBar.orientation = LinearLayout.HORIZONTAL
+        bottomBar.gravity = Gravity.CENTER_VERTICAL
+        bottomBar.setPadding(
+            (10 * d).toInt(),
+            (6 * d).toInt(),
+            (10 * d).toInt(),
+            (6 * d).toInt()
         )
+        (bottomBar.layoutParams as? LinearLayout.LayoutParams)?.let { bLp ->
+            bLp.width = LinearLayout.LayoutParams.MATCH_PARENT
+            bLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+            bLp.topMargin = (4 * d).toInt()
+            bLp.bottomMargin = (2 * d).toInt()
+            bottomBar.layoutParams = bLp
+        }
 
-        buttonsRow.visibility = View.VISIBLE
         stationTv.visibility = View.VISIBLE
         stationTv.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
         stationTv.setTextColor(Color.parseColor("#FF453A"))
         stationTv.textSize = when {
-            isWideCarScreen -> 23f
-            isSplitCarScreen -> 19f
-            else -> 16f
+            isWideCarScreen -> 22f
+            isSplitCarScreen -> 18.5f
+            else -> 15.5f
         }
-        stationTv.setPadding(0, 0, 0, 0)
+        (stationTv.layoutParams as? LinearLayout.LayoutParams)?.let { sLp ->
+            sLp.width = 0
+            sLp.weight = 1f
+            sLp.marginEnd = (8 * d).toInt()
+            stationTv.layoutParams = sLp
+        }
 
-        tvGridNowTrack?.apply {
-            visibility = View.VISIBLE
-            textSize = when {
-                isWideCarScreen -> 21f
-                isSplitCarScreen -> 18.5f
-                else -> 16f
-            }
+        trackTv.visibility = View.VISIBLE
+        trackTv.textSize = when {
+            isWideCarScreen -> 21f
+            isSplitCarScreen -> 18.5f
+            else -> 16f
         }
     }
 
@@ -1140,7 +1102,7 @@ class MainActivity : AppCompatActivity() {
 
         val stationTv = tvGridNowStation
         val cleanStation = stationName.trim().ifEmpty { "RadioAz" }
-        if (stationTv != null && (lastAppliedGridStationText != cleanStation || gridStationScrollAnimator == null)) {
+        if (stationTv != null && lastAppliedGridStationText != cleanStation) {
             lastAppliedGridStationText = cleanStation
             startSmoothGridStationScrollIfNeeded(stationTv, cleanStation)
         }
@@ -1149,7 +1111,7 @@ class MainActivity : AppCompatActivity() {
         val displayTrack = "🎵 $cleanTrack"
 
         val trackTv = tvGridNowTrack ?: return
-        if (lastAppliedGridTrackText != displayTrack || gridTrackScrollAnimator == null) {
+        if (lastAppliedGridTrackText != displayTrack) {
             lastAppliedGridTrackText = displayTrack
             startSmoothGridTrackScrollIfNeeded(trackTv, displayTrack)
         }
@@ -2167,12 +2129,7 @@ class MainActivity : AppCompatActivity() {
     private fun ensureGridTelemetryCardAttached() {
         val gridContainer = gridThemeContainer as? LinearLayout ?: return
         val bottomBar = findViewById<View>(R.id.gridBottomBar) ?: return
-        val anchorView = if ((bottomBar.parent as? LinearLayout)?.tag != null) {
-            bottomBar.parent as View
-        } else {
-            bottomBar
-        }
-        val idx = gridContainer.indexOfChild(anchorView).coerceAtLeast(0)
+        val idx = gridContainer.indexOfChild(bottomBar).coerceAtLeast(0)
         val d = resources.displayMetrics.density
         val isPhone = prefs.deviceProfile == "phone"
         val isCarMode = !isPhone
