@@ -306,8 +306,6 @@ class MainActivity : AppCompatActivity() {
     private var tvGridTelemetry: TextView? = null
     private var tvGridNowStation: TextView? = null
     private var tvGridNowTrack: TextView? = null
-    private var gridStationScrollAnimator: ValueAnimator? = null
-    private var lastAppliedGridStationText: String? = null
     private var gridTrackScrollAnimator: ValueAnimator? = null
     private var lastAppliedGridTrackText: String? = null
     private var btnGridFavFilter: TextView? = null
@@ -925,50 +923,6 @@ class MainActivity : AppCompatActivity() {
         tvGridNowTrack?.scrollX = 0
     }
 
-    private fun stopGridStationScrollAnimator() {
-        gridStationScrollAnimator?.cancel()
-        gridStationScrollAnimator = null
-        tvGridNowStation?.scrollX = 0
-    }
-
-    private fun startSmoothGridStationScrollIfNeeded(tv: TextView, text: String) {
-        stopGridStationScrollAnimator()
-        tv.maxLines = 1
-        tv.isSingleLine = true
-        tv.setHorizontallyScrolling(true)
-        tv.ellipsize = null
-        tv.isSelected = false
-        tv.text = text
-
-        tv.post {
-            if (isFinishing || isDestroyed) return@post
-            val currentText = tv.text?.toString() ?: return@post
-            val availW = (tv.width - tv.paddingLeft - tv.paddingRight).coerceAtLeast(1)
-            val textW = tv.paint.measureText(currentText).roundToInt()
-            val overflowPx = textW - availW
-            if (overflowPx <= 4) {
-                tv.scrollX = 0
-                return@post
-            }
-
-            val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 38L).coerceIn(2_200L, 11_000L)
-
-            gridStationScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
-                duration = durationMs
-                startDelay = 900L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.RESTART
-                interpolator = LinearInterpolator()
-                addUpdateListener { anim ->
-                    val x = anim.animatedValue as Int
-                    tv.scrollTo(x, 0)
-                }
-                start()
-            }
-        }
-    }
-
     private fun startSmoothGridTrackScrollIfNeeded(tv: TextView, text: String) {
         stopGridTrackScrollAnimator()
         tv.maxLines = 1
@@ -990,7 +944,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val distance = overflowPx + (20 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 34L).coerceIn(2_400L, 14_000L)
+            val durationMs = (distance * 35L).coerceIn(2_400L, 14_000L)
 
             gridTrackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
@@ -1007,31 +961,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun ensureGridCarNowPlayingLayout(isWideCarScreen: Boolean, isSplitCarScreen: Boolean) {
+    private fun ensureGridCarTrackRow(isWideCarScreen: Boolean, isSplitCarScreen: Boolean): TextView? {
         val d = resources.displayMetrics.density
-        val stationTv = tvGridNowStation ?: return
-        val bottomBar = findViewById<LinearLayout>(R.id.gridBottomBar) ?: return
-        val gridContainer = gridThemeContainer as? ViewGroup ?: return
+        val bottomBar = findViewById<LinearLayout>(R.id.gridBottomBar) ?: return null
+        val gridContainer = gridThemeContainer as? LinearLayout ?: return null
 
         var trackTv = tvGridNowTrack
-        if (trackTv == null || trackTv.tag != "gridCarFullWidthTrack") {
+        if (trackTv == null || trackTv.parent !== gridContainer) {
+            (trackTv?.parent as? ViewGroup)?.removeView(trackTv)
             trackTv = TextView(this).apply {
-                tag = "gridCarFullWidthTrack"
                 maxLines = 1
                 isSingleLine = true
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 setTextColor(Color.parseColor("#F1F5F9"))
                 setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
-                background = GradientDrawable().apply {
-                    cornerRadius = 12 * d
-                    setColor(Color.parseColor("#1D12263A"))
-                    setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#4460A5FA"))
-                }
                 setPadding(
                     (12 * d).toInt(),
-                    (5 * d).toInt(),
+                    (2 * d).toInt(),
                     (12 * d).toInt(),
-                    (5 * d).toInt()
+                    (2 * d).toInt()
                 )
             }
             val barIdx = gridContainer.indexOfChild(bottomBar).coerceAtLeast(0)
@@ -1040,56 +988,48 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = (2 * d).toInt()
-                bottomMargin = (4 * d).toInt()
+                bottomMargin = (3 * d).toInt()
             }
             gridContainer.addView(trackTv, (barIdx + 1).coerceAtMost(gridContainer.childCount))
             tvGridNowTrack = trackTv
         }
 
+        val desiredIdx = (gridContainer.indexOfChild(bottomBar) + 1).coerceAtMost(gridContainer.childCount - 1)
+        if (gridContainer.indexOfChild(trackTv) != desiredIdx && desiredIdx >= 0) {
+            gridContainer.removeView(trackTv)
+            gridContainer.addView(trackTv, desiredIdx)
+        }
+
         bottomBar.orientation = LinearLayout.HORIZONTAL
         bottomBar.gravity = Gravity.CENTER_VERTICAL
+        bottomBar.background = null
         bottomBar.setPadding(
-            (10 * d).toInt(),
-            (6 * d).toInt(),
-            (10 * d).toInt(),
-            (6 * d).toInt()
+            (8 * d).toInt(),
+            (3 * d).toInt(),
+            (8 * d).toInt(),
+            (2 * d).toInt()
         )
         (bottomBar.layoutParams as? LinearLayout.LayoutParams)?.let { bLp ->
             bLp.width = LinearLayout.LayoutParams.MATCH_PARENT
             bLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
-            bLp.topMargin = (4 * d).toInt()
-            bLp.bottomMargin = (2 * d).toInt()
+            bLp.topMargin = (2 * d).toInt()
+            bLp.bottomMargin = 0
             bottomBar.layoutParams = bLp
-        }
-
-        stationTv.visibility = View.VISIBLE
-        stationTv.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
-        stationTv.setTextColor(Color.parseColor("#FF453A"))
-        stationTv.textSize = when {
-            isWideCarScreen -> 22f
-            isSplitCarScreen -> 18.5f
-            else -> 15.5f
-        }
-        (stationTv.layoutParams as? LinearLayout.LayoutParams)?.let { sLp ->
-            sLp.width = 0
-            sLp.weight = 1f
-            sLp.marginEnd = (8 * d).toInt()
-            stationTv.layoutParams = sLp
         }
 
         trackTv.visibility = View.VISIBLE
         trackTv.textSize = when {
-            isWideCarScreen -> 21f
-            isSplitCarScreen -> 18.5f
-            else -> 16f
+            isWideCarScreen -> 20f
+            isSplitCarScreen -> 17.5f
+            else -> 15.5f
         }
+        return trackTv
     }
 
     private fun updateGridCarNowPlaying(stationName: String, rawTrackText: String) {
         val isCarGrid = prefs.layoutStyle == 1 && prefs.deviceProfile != "phone"
         if (!isCarGrid) {
             stopGridTrackScrollAnimator()
-            stopGridStationScrollAnimator()
             tvGridNowTrack?.visibility = View.GONE
             tvGridNowStation?.text = stationName
             return
@@ -1098,19 +1038,16 @@ class MainActivity : AppCompatActivity() {
         val screenWidthDp = resources.configuration.screenWidthDp
         val isWideCarScreen = screenWidthDp >= 720
         val isSplitCarScreen = !isWideCarScreen
-        ensureGridCarNowPlayingLayout(isWideCarScreen = isWideCarScreen, isSplitCarScreen = isSplitCarScreen)
+        val trackTv = ensureGridCarTrackRow(
+            isWideCarScreen = isWideCarScreen,
+            isSplitCarScreen = isSplitCarScreen
+        ) ?: return
 
-        val stationTv = tvGridNowStation
+        tvGridNowStation?.visibility = View.GONE
         val cleanStation = stationName.trim().ifEmpty { "RadioAz" }
-        if (stationTv != null && lastAppliedGridStationText != cleanStation) {
-            lastAppliedGridStationText = cleanStation
-            startSmoothGridStationScrollIfNeeded(stationTv, cleanStation)
-        }
-
         val cleanTrack = rawTrackText.trim().removePrefix("🎵").trim().ifEmpty { "LIVE BROADCAST" }
-        val displayTrack = "🎵 $cleanTrack"
+        val displayTrack = "🎵 $cleanStation • $cleanTrack"
 
-        val trackTv = tvGridNowTrack ?: return
         if (lastAppliedGridTrackText != displayTrack) {
             lastAppliedGridTrackText = displayTrack
             startSmoothGridTrackScrollIfNeeded(trackTv, displayTrack)
@@ -1530,9 +1467,9 @@ class MainActivity : AppCompatActivity() {
             }
             setPadding(
                 (if (largeCarMode) 8f else if (compact) 5f else 12f).times(d).toInt(),
-                (if (largeCarMode) 7f else if (compact) 4f else 8f).times(d).toInt(),
+                (if (largeCarMode) 6f else if (compact) 4f else 8f).times(d).toInt(),
                 (if (largeCarMode) 8f else if (compact) 5f else 12f).times(d).toInt(),
-                (if (largeCarMode) 7f else if (compact) 4f else 8f).times(d).toInt()
+                (if (largeCarMode) 6f else if (compact) 4f else 8f).times(d).toInt()
             )
         }
 
@@ -2129,12 +2066,17 @@ class MainActivity : AppCompatActivity() {
     private fun ensureGridTelemetryCardAttached() {
         val gridContainer = gridThemeContainer as? LinearLayout ?: return
         val bottomBar = findViewById<View>(R.id.gridBottomBar) ?: return
-        val idx = gridContainer.indexOfChild(bottomBar).coerceAtLeast(0)
+        val isCarMode = prefs.deviceProfile != "phone"
+        val trackView = tvGridNowTrack
+        val anchorView = if (isCarMode && trackView != null && trackView.parent === gridContainer) {
+            trackView
+        } else {
+            bottomBar
+        }
+        val idx = (gridContainer.indexOfChild(anchorView) + 1).coerceIn(0, gridContainer.childCount)
         val d = resources.displayMetrics.density
-        val isPhone = prefs.deviceProfile == "phone"
-        val isCarMode = !isPhone
         val screenW = resources.configuration.screenWidthDp
-        val compact = isPhone || screenW < 760
+        val compact = isCarMode && screenW < 720 || prefs.deviceProfile == "phone"
 
         gridTelemetryCard?.card?.let { (it.parent as? ViewGroup)?.removeView(it) }
         gridTripResetBtn?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -2145,15 +2087,15 @@ class MainActivity : AppCompatActivity() {
             screenWidthDp = screenW,
             includeSpeedAndCourse = isCarMode,
             includeTripColumns = isCarMode,
-            showIcons = isPhone,
+            showIcons = !isCarMode,
             largeCarMode = isCarMode
         )
         built.card.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = (4 * d).toInt()
-            bottomMargin = (4 * d).toInt()
+            topMargin = (2 * d).toInt()
+            bottomMargin = (3 * d).toInt()
         }
         gridContainer.addView(built.card, idx)
         gridTelemetryCard = built
@@ -3074,13 +3016,12 @@ class MainActivity : AppCompatActivity() {
             val gridBottomBar = findViewById<LinearLayout>(R.id.gridBottomBar)
             if (gridBottomBar != null) {
                 if (isCarMode) {
-                    ensureGridCarNowPlayingLayout(
+                    ensureGridCarTrackRow(
                         isWideCarScreen = isWideLandscape,
                         isSplitCarScreen = isCompactSplitCar
                     )
                 } else {
                     stopGridTrackScrollAnimator()
-                    stopGridStationScrollAnimator()
                     tvGridNowTrack?.visibility = View.GONE
                     gridBottomBar.setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
                     val lp = gridBottomBar.layoutParams as? LinearLayout.LayoutParams
@@ -3104,7 +3045,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         stopGridTrackScrollAnimator()
-        stopGridStationScrollAnimator()
         val playingNow = mediaController?.isPlaying ?: RadioService.isPlayingNow
         bgWaveView?.visibility = View.VISIBLE
         bgWaveView?.setAnimating(playingNow)
@@ -3867,8 +3807,8 @@ class MainActivity : AppCompatActivity() {
         btnEditStations.text = editLabel
 
         val gridBtnSize = when {
-            isWideCarScreen -> 17.5f
-            isSplitCarScreen -> 14.5f
+            isWideCarScreen -> 16.5f
+            isSplitCarScreen -> 14f
             isVeryCompactGridBar -> 11.5f
             else -> 13f
         }
@@ -3879,28 +3819,21 @@ class MainActivity : AppCompatActivity() {
             else -> (8 * d).toInt()
         }
         val gridPadV = when {
-            isWideCarScreen -> (7 * d).toInt()
+            isWideCarScreen -> (6 * d).toInt()
             isSplitCarScreen -> (5 * d).toInt()
             isVeryCompactGridBar -> (4 * d).toInt()
             else -> (5 * d).toInt()
         }
         val gridBtnGap = (if (isSplitCarScreen) 4f else 6f).times(d).toInt()
 
-        if (isCarMode) {
-            ensureGridCarNowPlayingLayout(
-                isWideCarScreen = isWideCarScreen,
-                isSplitCarScreen = isSplitCarScreen
-            )
-        } else {
-            tvGridNowStation?.apply {
-                visibility = if (screenWidthDp >= 640) View.VISIBLE else View.GONE
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                textSize = if (isVeryCompactGridBar) 12f else 13.5f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, 0, (8 * d).toInt(), 0)
-            }
+        tvGridNowStation?.apply {
+            visibility = if (!isCarMode && screenWidthDp >= 640) View.VISIBLE else View.GONE
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            textSize = if (isVeryCompactGridBar) 12f else 13.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, 0, (8 * d).toInt(), 0)
         }
 
         fun styleGridPill(tv: TextView?, isPrimaryAccent: Boolean = false) {
@@ -3948,7 +3881,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val transportSizePx = when {
-            isWideCarScreen -> (40 * d).toInt()
+            isWideCarScreen -> (38 * d).toInt()
             isSplitCarScreen -> (34 * d).toInt()
             else -> (32 * d).toInt()
         }
@@ -4744,7 +4677,6 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         stopTrackScrollAnimator()
         stopGridTrackScrollAnimator()
-        stopGridStationScrollAnimator()
         persistTripSessionState()
         lastAirTickMs = 0L
         lastTripTickMs = 0L
@@ -4764,9 +4696,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "• Avto «Plitə» rejimində alt blokda kanal adı və idarəetmə düymələri bir sırada yuxarı qaldırıldı, ifaçı və mahnı sətri isə aşağıda tam enində yerləşdirildi.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
-            "en" -> "• In car Tile mode bottom block, aligned station name with control buttons on top and placed artist/track line full-width below.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Added a detailed User Guide inside Settings."
-            else -> "• В нижнем блоке авторежима «Плитка» название канала выровнено в одну линию с кнопками вверху, а строка исполнителя и песни размещена ниже во всю ширину блока.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В меню настроек добавлена подробная Инструкция пользователя."
+            "az" -> "• Avto «Plitə» rejimində alt hissə ardıcıl düzüldü: idarəetmə düymələri, altında tam enində mahnı/ifaçı sətri və ən aşağıda telemetriya.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
+            "en" -> "• In car Tile mode, ordered bottom layers top-to-bottom: control buttons, full-width track/artist line below, and telemetry at the bottom.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Added a detailed User Guide inside Settings."
+            else -> "• В авторежиме «Плитка» слои выстроены сверху вниз: кнопки управления, ниже строка песни и исполнителя во всю ширину, внизу — телеметрия.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В меню настроек добавлена подробная Инструкция пользователя."
         }
     }
 
