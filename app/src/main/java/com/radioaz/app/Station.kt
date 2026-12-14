@@ -118,12 +118,8 @@ object StationRepository {
             val filtered = all.filter { it.id in favs }.toMutableList()
             if (filtered.isNotEmpty()) return filtered
         }
-        return if (prefs.showExtraStations) {
-            all
-        } else {
-            val primary = all.filter { !it.isExtra }.toMutableList()
-            if (primary.isNotEmpty()) primary else all
-        }
+        // Все каналы собраны в общем списке «Радиостанции» независимо от isExtra и сценария установки/обновления
+        return all
     }
 
     fun saveStations(context: Context, stations: List<Station>) {
@@ -154,7 +150,7 @@ object StationRepository {
             val root = JSONObject(raw)
             val list = parseArray(root.getJSONArray("stations"), defaultExtra = false)
             if (root.has("extraStations")) {
-                list.addAll(parseArray(root.getJSONArray("extraStations"), defaultExtra = true))
+                list.addAll(parseArray(root.getJSONArray("extraStations"), defaultExtra = false))
             }
             list.filterNot { isRemovedStation(it.id, it.name) }.toMutableList()
         } catch (_: Exception) {
