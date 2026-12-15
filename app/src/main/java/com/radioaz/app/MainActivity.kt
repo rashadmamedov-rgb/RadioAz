@@ -2338,6 +2338,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             (volumeRow?.layoutParams as? ConstraintLayout.LayoutParams)?.let { vLp ->
+                vLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 vLp.bottomToTop = R.id.stationsHeader
                 vLp.bottomMargin = (8 * d).toInt()
                 volumeRow?.layoutParams = vLp
@@ -3083,6 +3084,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         titleLp?.let {
+            it.width = 0
             it.startToEnd = R.id.coverBox
             it.startToStart = ConstraintLayout.LayoutParams.UNSET
             it.endToStart = R.id.btnSlot1
@@ -3099,6 +3101,7 @@ class MainActivity : AppCompatActivity() {
         tvStationTitle.textSize = 18f
 
         trackLp?.let {
+            it.width = 0
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvStationTitle
@@ -3110,38 +3113,53 @@ class MainActivity : AppCompatActivity() {
         tvTrackTitle.textSize = 12f
 
         ctrlLp?.let {
+            it.width = 0
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvTrackTitle
+            it.topToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = (4 * d).toInt()
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.topMargin = (2 * d).toInt()
             controlsRow?.layoutParams = it
         }
 
         volLp?.let {
+            it.width = 0
+            it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            it.startToEnd = ConstraintLayout.LayoutParams.UNSET
+            it.endToStart = ConstraintLayout.LayoutParams.UNSET
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.topToBottom = R.id.controlsRow
+            it.topToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = R.id.stationsHeader
             it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = (12 * d).toInt()
-            it.marginEnd = (12 * d).toInt()
-            it.topMargin = 0
+            it.marginStart = (16 * d).toInt()
+            it.marginEnd = (16 * d).toInt()
+            it.topMargin = (4 * d).toInt()
             it.bottomMargin = (4 * d).toInt()
             volumeRow?.layoutParams = it
+        }
+
+        (seekVolume.layoutParams as? LinearLayout.LayoutParams)?.let { sbLp ->
+            sbLp.marginStart = (8 * d).toInt()
+            sbLp.marginEnd = (8 * d).toInt()
+            seekVolume.layoutParams = sbLp
         }
 
         headerLp?.let {
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = R.id.rvStations
-            it.bottomMargin = (4 * d).toInt()
+            it.bottomMargin = (3 * d).toInt()
             stationsHeader?.layoutParams = it
         }
 
         rvStations.layoutParams = rvStations.layoutParams.apply {
             height = (92 * d).toInt()
         }
-        configureCoverMarkSingleLine(16f)
+        tvCoverOnline.visibility = View.GONE
+        configureCoverMarkSingleLine(18f)
         tvCoverFm.textSize = 10f
     }
 
@@ -3274,6 +3292,13 @@ class MainActivity : AppCompatActivity() {
             if (isPhoneLandscape) {
                 applyPhoneLandscapeClassicLayout(d)
             } else {
+                tvCoverOnline.visibility = View.VISIBLE
+                tvCoverOnline.maxLines = 1
+                (seekVolume.layoutParams as? LinearLayout.LayoutParams)?.let { sbLp ->
+                    sbLp.marginStart = 0
+                    sbLp.marginEnd = 0
+                    seekVolume.layoutParams = sbLp
+                }
                 coverBox.layoutParams = coverBox.layoutParams.apply {
                     width = (124 * d).toInt()
                     height = (124 * d).toInt()
@@ -3893,7 +3918,7 @@ class MainActivity : AppCompatActivity() {
         stationsHeaderSpacer = spacer
 
         if (row1 != null && row2 != null) {
-            if (!isPhone) {
+            if (!isPhone || isPhoneLandscape) {
                 if (btnAddCurrentFav.parent !== row1) {
                     (btnAddCurrentFav.parent as? ViewGroup)?.removeView(btnAddCurrentFav)
                     row1.addView(btnAddCurrentFav)
@@ -3967,7 +3992,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnAddCurrentFav.textSize = headerTextSize
         (btnAddCurrentFav.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.marginStart = if (!isPhone) (6 * d).toInt() else 0
+            lp.marginStart = if (!isPhone || isPhoneLandscape) (6 * d).toInt() else 0
             btnAddCurrentFav.layoutParams = lp
         }
 
