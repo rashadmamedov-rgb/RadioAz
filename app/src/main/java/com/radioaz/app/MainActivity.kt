@@ -4167,15 +4167,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun computePhoneGridCenterSlot(cols: Int, perPage: Int): Int {
+        val safeCols = cols.coerceAtLeast(1)
+        val safePerPage = perPage.coerceAtLeast(1)
+        val rows = max(1, (safePerPage + safeCols - 1) / safeCols)
+        val centerRow = (rows - 1) / 2
+        val centerCol = safeCols / 2
+        return (centerRow * safeCols + centerCol).coerceIn(0, safePerPage - 1)
+    }
+
     private fun buildCenteredGridPages(
         allStations: List<Station>,
         perPage: Int,
-        centerGlobalIndex: Int
+        centerGlobalIndex: Int,
+        phoneCols: Int = 3
     ): List<MutableList<Station>> {
         if (allStations.isEmpty()) return emptyList()
         val safePerPage = perPage.coerceAtLeast(1)
         val n = allStations.size
-        val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
+        val isPhoneGrid = prefs.deviceProfile == "phone"
+        val centerOffset = if (isPhoneGrid) {
+            computePhoneGridCenterSlot(phoneCols, safePerPage)
+        } else {
+            (safePerPage / 2).coerceIn(0, safePerPage - 1)
+        }
         val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
 
         val centerPage = MutableList(safePerPage) { slot ->
@@ -4254,7 +4269,8 @@ class MainActivity : AppCompatActivity() {
             val pages = buildCenteredGridPages(
                 allStations = stations,
                 perPage = perPage,
-                centerGlobalIndex = safeIdx
+                centerGlobalIndex = safeIdx,
+                phoneCols = cols
             )
             val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
@@ -4791,7 +4807,8 @@ class MainActivity : AppCompatActivity() {
         gridPagerAdapter?.updatePlaybackState(station.id, playing)
 
         if (prefs.layoutStyle == 1) {
-            if (lastCenteredGridStationId != station.id) {
+            val isPhoneGrid = prefs.deviceProfile == "phone"
+            if (isPhoneGrid || lastCenteredGridStationId != station.id) {
                 rebuildTileGridPages(
                     force = true,
                     resetToFirstPage = false,
