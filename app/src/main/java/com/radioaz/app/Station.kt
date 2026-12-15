@@ -14,7 +14,7 @@ data class Station(
     val accent: String = "#2563EB",
     val logoAsset: String? = null,
     var logoUrl: String? = null,
-    val lowUrl: String? = null,
+    var lowUrl: String? = null,
     var audioKbps: Int = 128,
     var volumePercent: Int = 100,
     var isExtra: Boolean = false
@@ -120,23 +120,31 @@ object StationRepository {
             Station(
                 id = "zaycevfmpop",
                 name = "Зайцев.FM Pop",
-                streamUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_pop_256.mp3",
+                streamUrl = "https://abs.zaycev.fm/pop128k",
                 subtitle = "Поп-хиты • Без рекламы",
                 mark = "POP",
                 accent = "#EC4899",
-                lowUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_pop_128.mp3",
-                audioKbps = 256,
+                audioKbps = 128,
                 isExtra = false
             ),
             Station(
                 id = "zaycevfmdisco",
                 name = "Зайцев.FM Disco",
-                streamUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_disco_256.mp3",
+                streamUrl = "https://abs.zaycev.fm/disco128k",
                 subtitle = "Диско-хиты • Без рекламы",
                 mark = "DISCO",
                 accent = "#8B5CF6",
-                lowUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_disco_128.mp3",
-                audioKbps = 256,
+                audioKbps = 128,
+                isExtra = false
+            ),
+            Station(
+                id = "zaycevfmlove",
+                name = "Зайцев.FM Love",
+                streamUrl = "https://abs.zaycev.fm/love128k",
+                subtitle = "Романтика и хиты • Без рекламы",
+                mark = "LOVE",
+                accent = "#F43F5E",
+                audioKbps = 128,
                 isExtra = false
             ),
             Station(
@@ -198,6 +206,18 @@ object StationRepository {
                     }
                     if (item.id == "radiocto" && item.streamUrl.contains("radyohizmeti.com/radiocto")) {
                         item.streamUrl = "https://yayin5.radyohizmeti.com/8140/stream"
+                        migrated = true
+                    }
+                    if (item.id == "zaycevfmpop" && item.streamUrl.contains("cdnvideo.ru")) {
+                        item.streamUrl = "https://abs.zaycev.fm/pop128k"
+                        item.lowUrl = null
+                        item.audioKbps = 128
+                        migrated = true
+                    }
+                    if (item.id == "zaycevfmdisco" && item.streamUrl.contains("cdnvideo.ru")) {
+                        item.streamUrl = "https://abs.zaycev.fm/disco128k"
+                        item.lowUrl = null
+                        item.audioKbps = 128
                         migrated = true
                     }
                     val defMatch = defaultsById[item.id]
