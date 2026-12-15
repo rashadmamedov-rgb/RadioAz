@@ -2622,6 +2622,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetNonSplitTopRightConstraints() {
         val d = resources.displayMetrics.density
+        (topLogoWave.layoutParams as? ConstraintLayout.LayoutParams)?.let { waveLp ->
+            waveLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            waveLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+            waveLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            waveLp.topMargin = 0
+            topLogoWave.layoutParams = waveLp
+        }
         (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
             sLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
             sLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
@@ -2837,14 +2844,67 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
+            // 1. Погода на самом верху на всю ширину с крупными жирными шрифтами
+            weatherLp?.let {
+                it.width = 0
+                it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
+                it.matchConstraintMinWidth = 0
+                it.matchConstraintPercentWidth = 1.0f
+                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                it.startToEnd = ConstraintLayout.LayoutParams.UNSET
+                it.endToStart = ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+                it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                it.marginStart = 0
+                it.marginEnd = 0
+                it.topMargin = 0
+                it.bottomMargin = 0
+                weatherWidgetBox.layoutParams = it
+            }
+            weatherWidgetBox.minimumWidth = 0
+            weatherWidgetBox.minimumHeight = 0
+            (weatherWidgetBox as? ViewGroup)?.apply {
+                clipChildren = false
+                clipToPadding = false
+            }
+            weatherWidgetBox.setPadding(
+                (14 * d).toInt(),
+                (9 * d).toInt(),
+                (14 * d).toInt(),
+                (9 * d).toInt()
+            )
+            tvWeatherLocationDate.textSize = 17.5f
+            tvWeatherLocationDate.setTypeface(tvWeatherLocationDate.typeface, Typeface.BOLD)
+            tvWeatherLocationDate.includeFontPadding = true
+            tvWeatherDetails.textSize = 18f
+            tvWeatherDetails.setTypeface(tvWeatherDetails.typeface, Typeface.BOLD)
+            tvWeatherDetails.includeFontPadding = true
+            tvWeatherDetails.maxLines = 2
+            tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
+
+            // 2. Флаг/волна и название RadioAz смещаем вниз под блок погоды слева
+            (topLogoWave.layoutParams as? ConstraintLayout.LayoutParams)?.let { waveLp ->
+                waveLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                waveLp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                waveLp.topToBottom = R.id.weatherWidgetBox
+                waveLp.topMargin = (10 * d).toInt()
+                topLogoWave.layoutParams = waveLp
+            }
+
+            // 3. Кнопки шестерёнки, эквалайзера и оба "+" смещаем вниз под блок погоды справа
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
-                sLp.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                sLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                sLp.width = (38 * d).toInt()
+                sLp.height = (38 * d).toInt()
+                sLp.topToTop = ConstraintLayout.LayoutParams.UNSET
+                sLp.topToBottom = R.id.weatherWidgetBox
                 sLp.startToStart = ConstraintLayout.LayoutParams.UNSET
                 sLp.startToEnd = ConstraintLayout.LayoutParams.UNSET
                 sLp.endToStart = ConstraintLayout.LayoutParams.UNSET
                 sLp.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                sLp.topMargin = 0
+                sLp.topMargin = (8 * d).toInt()
                 btnSettings.layoutParams = sLp
             }
 
@@ -2862,44 +2922,6 @@ class MainActivity : AppCompatActivity() {
                 btnEq.layoutParams = eLp
             }
 
-            weatherLp?.let {
-                it.width = 0
-                it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
-                it.matchConstraintMinWidth = 0
-                it.matchConstraintPercentWidth = 1.0f
-                it.startToStart = ConstraintLayout.LayoutParams.UNSET
-                it.startToEnd = R.id.tvAppName
-                it.endToStart = R.id.btnEq
-                it.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-                it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-                it.marginStart = (12 * d).toInt()
-                it.marginEnd = (8 * d).toInt()
-                it.topMargin = (2 * d).toInt()
-                it.bottomMargin = 0
-                weatherWidgetBox.layoutParams = it
-            }
-            weatherWidgetBox.minimumWidth = 0
-            weatherWidgetBox.minimumHeight = 0
-            (weatherWidgetBox as? ViewGroup)?.apply {
-                clipChildren = false
-                clipToPadding = false
-            }
-            weatherWidgetBox.setPadding(
-                (10 * d).toInt(),
-                (6 * d).toInt(),
-                (10 * d).toInt(),
-                (6 * d).toInt()
-            )
-            tvWeatherLocationDate.textSize = 13f
-            tvWeatherLocationDate.includeFontPadding = true
-            tvWeatherDetails.textSize = 14.5f
-            tvWeatherDetails.includeFontPadding = true
-            tvWeatherDetails.maxLines = 2
-            tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
-
             slot1Lp?.let {
                 it.topToBottom = R.id.btnEq
                 it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
@@ -2913,38 +2935,39 @@ class MainActivity : AppCompatActivity() {
                 btnSlot2.layoutParams = it
             }
 
+            // 4. Название активной станции и строка трека — между логотипом слева и колонкой кнопок справа
             titleLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.startToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.endToStart = R.id.btnEq
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.startToEnd = R.id.tvAppName
+                it.endToStart = R.id.btnSettings
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = R.id.headerBottomBarrier
+                it.topToBottom = R.id.weatherWidgetBox
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = (10 * d).toInt()
-                it.marginEnd = (10 * d).toInt()
-                it.topMargin = (6 * d).toInt()
+                it.marginEnd = (8 * d).toInt()
+                it.topMargin = (7 * d).toInt()
                 tvStationTitle.layoutParams = it
             }
             tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.textSize = 22f
+            tvStationTitle.textSize = 21f
 
             trackLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
-                it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                it.startToEnd = ConstraintLayout.LayoutParams.UNSET
-                it.endToStart = R.id.btnEq
+                it.startToStart = ConstraintLayout.LayoutParams.UNSET
+                it.startToEnd = R.id.tvAppName
+                it.endToStart = R.id.btnSettings
                 it.endToEnd = ConstraintLayout.LayoutParams.UNSET
                 it.topToBottom = R.id.tvStationTitle
                 it.topToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
                 it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
                 it.marginStart = (10 * d).toInt()
-                it.marginEnd = (10 * d).toInt()
+                it.marginEnd = (8 * d).toInt()
                 it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
@@ -3314,8 +3337,8 @@ class MainActivity : AppCompatActivity() {
                 tvCoverOnline.visibility = View.GONE
                 tvCoverStreamBitrate?.visibility = View.VISIBLE
                 updateCoverBitrateBlink(playingNow)
-                tvWeatherLocationDate.textSize = 13f
-                tvWeatherDetails.textSize = 14.5f
+                tvWeatherLocationDate.textSize = 17.5f
+                tvWeatherDetails.textSize = 18f
                 tvWeatherDetails.maxLines = 2
                 rvStations.setPadding(0, 0, 0, (6 * d).toInt())
                 rvStations.layoutParams = rvStations.layoutParams.apply {
@@ -4156,7 +4179,6 @@ class MainActivity : AppCompatActivity() {
         val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
         val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
 
-        // Страница, ставящая активный играющий канал строго в центральную ячейку (например, индекс 7 в сетке 5x3)
         val centerPage = MutableList(safePerPage) { slot ->
             val rel = slot - centerOffset
             val idx = (((safeCenter + rel) % n) + n) % n
@@ -4167,7 +4189,6 @@ class MainActivity : AppCompatActivity() {
             return listOf(centerPage)
         }
 
-        // Остальные страницы позволяют спокойно пролистывать список, а активный канал остаётся в центре на своей странице
         val pages = mutableListOf<MutableList<Station>>()
         var cursor = 0
         var insertedCenterPage = false
