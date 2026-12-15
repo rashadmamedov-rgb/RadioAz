@@ -56,7 +56,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -679,9 +678,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hideUpdateBadges() {
+        tvUpdateBadge?.clearAnimation()
+        tvUpdateBadge?.visibility = View.GONE
+        gridUpdateBadge?.clearAnimation()
+        gridUpdateBadge?.visibility = View.GONE
+        (tvGridHeaderWeather?.layoutParams as? ConstraintLayout.LayoutParams)?.let { wLp ->
+            wLp.endToStart = R.id.btnSettings
+            tvGridHeaderWeather?.layoutParams = wLp
+        }
+    }
+
     private fun triggerUpdateAction() {
+        UpdateChecker.attachActivity(this)
+        UpdateChecker.clearStaleUpdateIfInstalled(this)
         val info = UpdateChecker.availableUpdate
         if (info == null) {
+            hideUpdateBadges()
             Toast.makeText(
                 this,
                 tr(
@@ -694,23 +707,24 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val apkFile = findDownloadedApkFile(info)
-        if (apkFile != null && apkFile.exists() && apkFile.length() > 100_000L) {
-            launchApkInstallerSafely(apkFile)
-        } else {
-            try {
-                UpdateChecker.startDownloadAndInstall(this, info)
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    tr(
-                        "Yeniləmə xətası: ${e.message ?: "naməlum"}",
-                        "Ошибка обновления: ${e.message ?: "неизвестно"}",
-                        "Update error: ${e.message ?: "unknown"}"
-                    ),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
+        val cachedApk = findDownloadedApkFile(info)
+        if (cachedApk != null && cachedApk.exists() && cachedApk.length() > 100_000L) {
+            UpdateChecker.installApkFile(this, cachedApk)
+            return
+        }
+
+        try {
+            UpdateChecker.startDownloadAndInstall(this, info)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                tr(
+                    "Yeniləmə xətası: ${e.message ?: "naməlum"}",
+                    "Ошибка обновления: ${e.message ?: "неизвестно"}",
+                    "Update error: ${e.message ?: "unknown"}"
+                ),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -726,53 +740,10 @@ class MainActivity : AppCompatActivity() {
         return candidates
             .filter {
                 it.exists() &&
-                    it.length() > 0L &&
+                    it.length() > 100_000L &&
                     it.name.contains(info.versionName, ignoreCase = true)
             }
             .maxByOrNull { it.lastModified() }
-    }
-
-    private fun launchApkInstallerSafely(apkFile: File) {
-        try {
-            val authority = "$packageName.fileprovider"
-            val apkUri: Uri = FileProvider.getUriForFile(this, authority, apkFile)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-            }
-
-            val resolved = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            if (resolved.isEmpty()) {
-                Toast.makeText(
-                    this,
-                    tr(
-                        "APK quraşdırıcı sistemdə tapılmadı",
-                        "Системный установщик APK не найден на устройстве",
-                        "System APK installer not found"
-                    ),
-                    Toast.LENGTH_LONG
-                ).show()
-                return
-            }
-
-            for (info in resolved) {
-                val targetPkg = info.activityInfo?.packageName ?: continue
-                grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                tr(
-                    "Quraşdırıcı işə düşmədi: ${e.javaClass.simpleName}: ${e.message ?: ""}",
-                    "Сбой запуска установщика: ${e.javaClass.simpleName}: ${e.message ?: ""}",
-                    "Installer launch failed: ${e.javaClass.simpleName}: ${e.message ?: ""}"
-                ),
-                Toast.LENGTH_LONG
-            ).show()
-        }
     }
 
     private fun showTrafficResetToast(isMonthly: Boolean) {
@@ -1247,6 +1218,7 @@ class MainActivity : AppCompatActivity() {
             val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
             val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
 
+            tvTrackTitle.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
                 startDelay = 900L
@@ -2495,6 +2467,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        UpdateChecker.attachActivity(this)
 
         try {
             setContentView(R.layout.activity_main)
@@ -2546,7 +2519,12 @@ class MainActivity : AppCompatActivity() {
         registerVolumeListeners()
         syncVolumeSeekBarFromSystem()
         UpdateChecker.resumePendingInstallIfNeeded(this)
-        UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
+        val pendingInfo = UpdateChecker.availableUpdate
+        if (pendingInfo != null) {
+            applyUpdateBadge(pendingInfo)
+        } else {
+            hideUpdateBadges()
+        }
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
         startGpsSpeedUpdates()
@@ -2844,7 +2822,6 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
-            // 1. Погода на самом верху на всю ширину с крупными жирными шрифтами
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2885,7 +2862,6 @@ class MainActivity : AppCompatActivity() {
             tvWeatherDetails.maxLines = 2
             tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
 
-            // 2. Флаг/волна и название RadioAz смещаем вниз под блок погоды слева
             (topLogoWave.layoutParams as? ConstraintLayout.LayoutParams)?.let { waveLp ->
                 waveLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 waveLp.topToTop = ConstraintLayout.LayoutParams.UNSET
@@ -2894,7 +2870,6 @@ class MainActivity : AppCompatActivity() {
                 topLogoWave.layoutParams = waveLp
             }
 
-            // 3. Кнопки шестерёнки, эквалайзера и оба "+" смещаем вниз под блок погоды справа
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
                 sLp.width = (38 * d).toInt()
                 sLp.height = (38 * d).toInt()
@@ -2935,7 +2910,6 @@ class MainActivity : AppCompatActivity() {
                 btnSlot2.layoutParams = it
             }
 
-            // 4. Название активной станции и строка трека — между логотипом слева и колонкой кнопок справа
             titleLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
