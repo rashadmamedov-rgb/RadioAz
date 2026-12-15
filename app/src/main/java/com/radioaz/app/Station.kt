@@ -116,8 +116,48 @@ object StationRepository {
                 accent = "#9333EA",
                 audioKbps = 128,
                 isExtra = false
+            ),
+            Station(
+                id = "zaycevfmpop",
+                name = "Зайцев.FM Pop",
+                streamUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_pop_256.mp3",
+                subtitle = "Поп-хиты • Без рекламы",
+                mark = "POP",
+                accent = "#EC4899",
+                lowUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_pop_128.mp3",
+                audioKbps = 256,
+                isExtra = false
+            ),
+            Station(
+                id = "zaycevfmdisco",
+                name = "Зайцев.FM Disco",
+                streamUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_disco_256.mp3",
+                subtitle = "Диско-хиты • Без рекламы",
+                mark = "DISCO",
+                accent = "#8B5CF6",
+                lowUrl = "https://zaycevfm.cdnvideo.ru/ZaycevFM_disco_128.mp3",
+                audioKbps = 256,
+                isExtra = false
+            ),
+            Station(
+                id = "onefmtop40",
+                name = "1.FM Top 40",
+                streamUrl = "http://strm112.1.fm/top40_mobile_mp3",
+                subtitle = "Pop Hits • No Ads",
+                mark = "TOP 40",
+                accent = "#EF4444",
+                audioKbps = 128,
+                isExtra = false
             )
         )
+    }
+
+    private fun normalizeUrl(url: String): String {
+        return url.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .trimEnd('/')
+            .lowercase()
     }
 
     private fun isRemovedStation(id: String, name: String): Boolean {
@@ -127,6 +167,7 @@ object StationRepository {
             cleanId == "radiofenomen" ||
             cleanId == "101rutop90s" ||
             cleanId == "record90s" ||
+            cleanId == "onefmtop40ballads" ||
             cleanName.contains("cuore") ||
             cleanName.contains("fenomen") ||
             cleanName.contains("record 90")
@@ -140,14 +181,14 @@ object StationRepository {
 
         if (!savedJson.isNullOrBlank()) {
             try {
-                val saved = parseArray(JSONArray(savedJson), defaultExtra = false)
+                val rawSaved = parseArray(JSONArray(savedJson), defaultExtra = false)
+                val saved = mutableListOf<Station>()
+                val seenIds = mutableSetOf<String>()
+                val seenUrls = mutableSetOf<String>()
                 var migrated = false
 
-                val iterator = saved.iterator()
-                while (iterator.hasNext()) {
-                    val item = iterator.next()
+                for (item in rawSaved) {
                     if (isRemovedStation(item.id, item.name)) {
-                        iterator.remove()
                         migrated = true
                         continue
                     }
@@ -170,21 +211,39 @@ object StationRepository {
                             migrated = true
                         }
                     }
+
+                    val normId = item.id.trim().lowercase()
+                    val normUrl = normalizeUrl(item.streamUrl)
+                    if (normId in seenIds || (normUrl.isNotEmpty() && normUrl in seenUrls)) {
+                        migrated = true
+                        continue
+                    }
+                    seenIds.add(normId)
+                    if (normUrl.isNotEmpty()) seenUrls.add(normUrl)
+                    saved.add(item)
                 }
 
-                val existingIds = saved.map { it.id }.toSet()
                 for (def in defaults) {
-                    if (def.id !in existingIds && !isRemovedStation(def.id, def.name)) {
+                    val normId = def.id.trim().lowercase()
+                    val normUrl = normalizeUrl(def.streamUrl)
+                    if (!isRemovedStation(def.id, def.name) &&
+                        normId !in seenIds &&
+                        (normUrl.isEmpty() || normUrl !in seenUrls)
+                    ) {
+                        seenIds.add(normId)
+                        if (normUrl.isNotEmpty()) seenUrls.add(normUrl)
                         saved.add(def)
                         migrated = true
                     }
                 }
 
-                val currentIds = saved.map { it.id }.toMutableSet()
                 for (extra in extraBuiltInStations()) {
-                    if (extra.id !in currentIds) {
+                    val normId = extra.id.trim().lowercase()
+                    val normUrl = normalizeUrl(extra.streamUrl)
+                    if (normId !in seenIds && (normUrl.isEmpty() || normUrl !in seenUrls)) {
+                        seenIds.add(normId)
+                        if (normUrl.isNotEmpty()) seenUrls.add(normUrl)
                         saved.add(extra)
-                        currentIds.add(extra.id)
                         migrated = true
                     }
                 }
@@ -197,14 +256,29 @@ object StationRepository {
             } catch (_: Exception) {
             }
         }
-        val defaultIds = defaults.map { it.id }.toMutableSet()
-        for (extra in extraBuiltInStations()) {
-            if (extra.id !in defaultIds) {
-                defaults.add(extra)
-                defaultIds.add(extra.id)
+
+        val combined = mutableListOf<Station>()
+        val seenIds = mutableSetOf<String>()
+        val seenUrls = mutableSetOf<String>()
+        for (st in defaults) {
+            val normId = st.id.trim().lowercase()
+            val normUrl = normalizeUrl(st.streamUrl)
+            if (normId !in seenIds && (normUrl.isEmpty() || normUrl !in seenUrls)) {
+                seenIds.add(normId)
+                if (normUrl.isNotEmpty()) seenUrls.add(normUrl)
+                combined.add(st)
             }
         }
-        return defaults
+        for (extra in extraBuiltInStations()) {
+            val normId = extra.id.trim().lowercase()
+            val normUrl = normalizeUrl(extra.streamUrl)
+            if (normId !in seenIds && (normUrl.isEmpty() || normUrl !in seenUrls)) {
+                seenIds.add(normId)
+                if (normUrl.isNotEmpty()) seenUrls.add(normUrl)
+                combined.add(extra)
+            }
+        }
+        return combined
     }
 
     fun loadStations(context: Context): MutableList<Station> {
