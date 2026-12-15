@@ -52,6 +52,74 @@ object StationRepository {
         )
     }
 
+    private fun extraBuiltInStations(): List<Station> {
+        return listOf(
+            naxcivanRadioStation(),
+            Station(
+                id = "jazzradioaz",
+                name = "Jazz Radio AZ",
+                streamUrl = "https://stream.radiojar.com/789upfkg1tpwv",
+                subtitle = "Bakı Jazz • Online",
+                mark = "JAZZ",
+                accent = "#D97706",
+                audioKbps = 128,
+                isExtra = false
+            ),
+            Station(
+                id = "radioparadisemain",
+                name = "Radio Paradise",
+                streamUrl = "https://stream.radioparadise.com/aac-320",
+                subtitle = "Main Mix • No Ads",
+                mark = "RP",
+                accent = "#F59E0B",
+                lowUrl = "https://stream.radioparadise.com/aac-128",
+                audioKbps = 320,
+                isExtra = false
+            ),
+            Station(
+                id = "radioparadisemellow",
+                name = "Radio Paradise Mellow",
+                streamUrl = "https://stream.radioparadise.com/mellow-320",
+                subtitle = "Mellow Mix • No Ads",
+                mark = "MELLOW",
+                accent = "#0D9488",
+                lowUrl = "https://stream.radioparadise.com/mellow-128",
+                audioKbps = 320,
+                isExtra = false
+            ),
+            Station(
+                id = "somafmgroovesalad",
+                name = "SomaFM Groove Salad",
+                streamUrl = "https://ice1.somafm.com/groovesalad-128-aac",
+                subtitle = "Chill / Ambient • No Ads",
+                mark = "GROOVE",
+                accent = "#10B981",
+                audioKbps = 128,
+                isExtra = false
+            ),
+            Station(
+                id = "somafm70s",
+                name = "SomaFM Left Coast 70s",
+                streamUrl = "https://ice1.somafm.com/seventies-128-aac",
+                subtitle = "70s Classics • No Ads",
+                mark = "70s",
+                accent = "#EA580C",
+                audioKbps = 128,
+                isExtra = false
+            ),
+            Station(
+                id = "somafm80s",
+                name = "SomaFM Underground 80s",
+                streamUrl = "https://ice1.somafm.com/u80s-128-aac",
+                subtitle = "80s Hits & Synth • No Ads",
+                mark = "80s",
+                accent = "#9333EA",
+                audioKbps = 128,
+                isExtra = false
+            )
+        )
+    }
+
     private fun isRemovedStation(id: String, name: String): Boolean {
         val cleanId = id.trim().lowercase()
         val cleanName = name.trim().lowercase()
@@ -112,10 +180,13 @@ object StationRepository {
                     }
                 }
 
-                val naxcivan = naxcivanRadioStation()
-                if (naxcivan.id !in saved.map { it.id }) {
-                    saved.add(naxcivan)
-                    migrated = true
+                val currentIds = saved.map { it.id }.toMutableSet()
+                for (extra in extraBuiltInStations()) {
+                    if (extra.id !in currentIds) {
+                        saved.add(extra)
+                        currentIds.add(extra.id)
+                        migrated = true
+                    }
                 }
 
                 if (migrated) {
@@ -126,9 +197,12 @@ object StationRepository {
             } catch (_: Exception) {
             }
         }
-        val naxcivan = naxcivanRadioStation()
-        if (defaults.none { it.id == naxcivan.id }) {
-            defaults.add(naxcivan)
+        val defaultIds = defaults.map { it.id }.toMutableSet()
+        for (extra in extraBuiltInStations()) {
+            if (extra.id !in defaultIds) {
+                defaults.add(extra)
+                defaultIds.add(extra.id)
+            }
         }
         return defaults
     }
@@ -188,9 +262,10 @@ object StationRepository {
                     logoAsset = "logo-1063fm",
                     audioKbps = 192,
                     isExtra = false
-                ),
-                naxcivanRadioStation()
-            )
+                )
+            ).apply {
+                addAll(extraBuiltInStations())
+            }
         }
     }
 
