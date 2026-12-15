@@ -686,31 +686,44 @@ object UpdateChecker {
         fallbackTarget: File,
         tmpFile: File
     ): File {
+        var savedPrimary = false
         try {
+            primaryTarget.parentFile?.mkdirs()
             if (primaryTarget.exists()) {
                 primaryTarget.delete()
             }
-            if (tmpFile.renameTo(primaryTarget) && primaryTarget.exists() && primaryTarget.length() > 100_000L) {
-                return primaryTarget
-            }
             tmpFile.copyTo(primaryTarget, overwrite = true)
-            if (primaryTarget.exists() && primaryTarget.length() > 100_000L) {
-                tmpFile.delete()
-                return primaryTarget
+            savedPrimary = primaryTarget.exists() && primaryTarget.length() > 100_000L
+        } catch (_: Exception) {
+            savedPrimary = false
+        }
+
+        var savedFallback = false
+        try {
+            fallbackTarget.parentFile?.mkdirs()
+            if (fallbackTarget.exists()) {
+                fallbackTarget.delete()
             }
+            if (!savedPrimary && tmpFile.renameTo(fallbackTarget)) {
+                savedFallback = fallbackTarget.exists() && fallbackTarget.length() > 100_000L
+            } else {
+                tmpFile.copyTo(fallbackTarget, overwrite = true)
+                savedFallback = fallbackTarget.exists() && fallbackTarget.length() > 100_000L
+            }
+        } catch (_: Exception) {
+            savedFallback = false
+        }
+
+        try {
+            if (tmpFile.exists()) tmpFile.delete()
         } catch (_: Exception) {
         }
 
-        fallbackTarget.parentFile?.mkdirs()
-        if (fallbackTarget.exists()) {
-            fallbackTarget.delete()
+        return when {
+            savedPrimary -> primaryTarget
+            savedFallback -> fallbackTarget
+            else -> throw IllegalStateException("Failed to save APK to primary or fallback directory")
         }
-        if (tmpFile.renameTo(fallbackTarget) && fallbackTarget.exists() && fallbackTarget.length() > 100_000L) {
-            return fallbackTarget
-        }
-        tmpFile.copyTo(fallbackTarget, overwrite = true)
-        tmpFile.delete()
-        return fallbackTarget
     }
 
     fun installApkFile(context: Context, apkFile: File) {
@@ -758,22 +771,32 @@ object UpdateChecker {
             clipData = ClipData.newRawUri("RadioAz APK", apkUri)
         }
 
-        val resolved = context.packageManager.queryIntentActivities(
-            installIntent,
-            PackageManager.MATCH_DEFAULT_ONLY
-        )
-        if (resolved.isEmpty()) {
-            throw IllegalStateException("System APK installer not found")
+        val resolved = try {
+            context.packageManager.queryIntentActivities(installIntent, 0)
+        } catch (_: Exception) {
+            emptyList()
         }
 
         for (info in resolved) {
             val targetPkg = info.activityInfo?.packageName ?: continue
-            context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+            }
         }
 
         pendingInstallApkPath = null
         awaitingUnknownSourcesReturn = false
-        launchHost.startActivity(installIntent)
+
+        try {
+            launchHost.startActivity(installIntent)
+        } catch (_: Exception) {
+            val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.applicationContext.startActivity(fallbackIntent)
+        }
     }
 
     private fun getCurrentVersionName(context: Context): String {
