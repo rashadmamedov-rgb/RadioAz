@@ -19,15 +19,15 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set version 1.57
+      - name: Set version 2.1.57
         id: ver
         run: |
           CUR_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
-          CUR_CODE=${CUR_CODE:-189}
+          CUR_CODE=${CUR_CODE:-194}
           NEW_CODE=$((CUR_CODE + 1))
 
-          NEW_NAME="1.57"
-          MAJOR_MINOR="1.5"
+          NEW_NAME="2.1.57"
+          MAJOR_MINOR="2.1"
 
           sed -i "s/versionCode\s*=\s*[0-9]*/versionCode = ${NEW_CODE}/" app/build.gradle.kts
           sed -i "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" app/build.gradle.kts
@@ -68,18 +68,18 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Copy APK
-        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}.apk
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: RadioAz-APK
-          path: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+          path: RadioAz-v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}.apk
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2-${{ steps.ver.outputs.v }}
-          name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }})
-          files: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+          tag_name: v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}
+          name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }} b${{ steps.ver.outputs.code }})
+          files: RadioAz-v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}.apk
           make_latest: false
