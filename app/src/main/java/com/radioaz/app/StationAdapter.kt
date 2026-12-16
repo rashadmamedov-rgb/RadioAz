@@ -119,7 +119,9 @@ class StationAdapter(
 
         val tagKey = "\${station.id}_${station.logoUrl}_${station.name}"
         holder.ivLogo.tag = tagKey
+        holder.ivLogo.setImageDrawable(null)
         holder.ivLogo.visibility = View.GONE
+        (holder.tvMark.parent as? View)?.visibility = View.VISIBLE
         holder.tvMark.visibility = View.VISIBLE
         holder.tvMark.text = station.displayMark()
         holder.tvFm.visibility = if (station.isFrequencyMark()) View.VISIBLE else View.GONE
@@ -130,6 +132,9 @@ class StationAdapter(
                 holder.ivLogo.visibility = View.VISIBLE
                 holder.tvMark.visibility = View.GONE
                 holder.tvFm.visibility = View.GONE
+                (holder.tvMark.parent as? View)?.visibility = View.GONE
+            } else if (holder.ivLogo.tag == tagKey) {
+                (holder.tvMark.parent as? View)?.visibility = View.VISIBLE
             }
         }
 
