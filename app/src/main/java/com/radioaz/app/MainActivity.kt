@@ -3098,7 +3098,7 @@ class MainActivity : AppCompatActivity() {
             tvStationTitle.layoutParams = it
         }
         tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        tvStationTitle.textSize = 18f
+        tvStationTitle.textSize = 17.5f
 
         trackLp?.let {
             it.width = 0
@@ -3106,22 +3106,47 @@ class MainActivity : AppCompatActivity() {
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvStationTitle
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = (1 * d).toInt()
+            it.topMargin = (2 * d).toInt()
             tvTrackTitle.layoutParams = it
         }
         tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         tvTrackTitle.textSize = 12f
 
+        btnPrev.layoutParams = btnPrev.layoutParams.apply {
+            width = (40 * d).toInt()
+            height = (40 * d).toInt()
+        }
+        btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
+            width = (48 * d).toInt()
+            height = (48 * d).toInt()
+        }
+        btnNext.layoutParams = btnNext.layoutParams.apply {
+            width = (40 * d).toInt()
+            height = (40 * d).toInt()
+        }
+
         ctrlLp?.let {
             it.width = 0
+            it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvTrackTitle
             it.topToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = (2 * d).toInt()
+            it.topMargin = (4 * d).toInt()
+            it.bottomMargin = 0
             controlsRow?.layoutParams = it
+        }
+
+        val controlsBottomAnchor = maxOf(
+            (coverBox.top + coverBox.height),
+            ((controlsRow?.top ?: 0) + (controlsRow?.height ?: 0))
+        )
+        val extraTopForVol = if (controlsBottomAnchor > 0 && (volumeRow?.top ?: 0) < controlsBottomAnchor + (10 * d).toInt()) {
+            (12 * d).toInt()
+        } else {
+            (10 * d).toInt()
         }
 
         volLp?.let {
@@ -3137,8 +3162,8 @@ class MainActivity : AppCompatActivity() {
             it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.marginStart = (16 * d).toInt()
             it.marginEnd = (16 * d).toInt()
-            it.topMargin = (4 * d).toInt()
-            it.bottomMargin = (4 * d).toInt()
+            it.topMargin = extraTopForVol
+            it.bottomMargin = (6 * d).toInt()
             volumeRow?.layoutParams = it
         }
 
@@ -3151,12 +3176,12 @@ class MainActivity : AppCompatActivity() {
         headerLp?.let {
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = R.id.rvStations
-            it.bottomMargin = (3 * d).toInt()
+            it.bottomMargin = (4 * d).toInt()
             stationsHeader?.layoutParams = it
         }
 
         rvStations.layoutParams = rvStations.layoutParams.apply {
-            height = (92 * d).toInt()
+            height = (90 * d).toInt()
         }
         tvCoverOnline.visibility = View.GONE
         configureCoverMarkSingleLine(18f)
@@ -4867,7 +4892,9 @@ class MainActivity : AppCompatActivity() {
 
         val expectedTag = "${station.id}_${station.logoUrl}"
         ivCoverLogo.tag = expectedTag
+        ivCoverLogo.setImageDrawable(null)
         ivCoverLogo.visibility = View.GONE
+        (tvCoverMark.parent as? View)?.visibility = View.VISIBLE
         tvCoverMark.visibility = View.VISIBLE
         val markText = if (isCarClassic) {
             station.name.trim()
@@ -4883,6 +4910,9 @@ class MainActivity : AppCompatActivity() {
                 ivCoverLogo.visibility = View.VISIBLE
                 tvCoverMark.visibility = View.GONE
                 tvCoverFm.visibility = View.GONE
+                (tvCoverMark.parent as? View)?.visibility = View.GONE
+            } else if (ivCoverLogo.tag == expectedTag) {
+                (tvCoverMark.parent as? View)?.visibility = View.VISIBLE
             }
         }
     }
