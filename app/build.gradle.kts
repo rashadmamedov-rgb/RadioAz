@@ -11,7 +11,7 @@ android {
         applicationId = "com.radioaz.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 193
+        versionCode = 194
         versionName = "1.57"
     }
 
