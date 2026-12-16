@@ -2,7 +2,7 @@ name: Build RadioAz APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "base-153" ]
     paths-ignore:
       - "app/build.gradle.kts"
   workflow_dispatch:
@@ -19,25 +19,19 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Bump versionCode and versionName
+      - name: Set version 2.1.58
         id: ver
         run: |
           CUR_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
-          CUR_CODE=${CUR_CODE:-118}
-          NEW_CODE=$((CUR_CODE + 1))
-
-          CUR_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | sed -E 's/versionName\s*=\s*"([^"]+)"/\1/' | head -n1)
-          CUR_NAME=${CUR_NAME:-2.1.0}
-
-          MAJOR_MINOR=$(echo "$CUR_NAME" | grep -oE '^[0-9]+\.[0-9]+' || echo "2.1")
-          CUR_PATCH=$(echo "$CUR_NAME" | sed -E 's/^[0-9]+\.[0-9]+\.?([0-9]*).*/\1/')
-          if [ -z "$CUR_PATCH" ]; then
-            NEW_PATCH=0
+          CUR_CODE=${CUR_CODE:-171}
+          if [ "$CUR_CODE" -lt 205 ]; then
+            NEW_CODE=205
           else
-            NEW_PATCH=$((CUR_PATCH + 1))
+            NEW_CODE=$((CUR_CODE + 1))
           fi
 
-          NEW_NAME="${MAJOR_MINOR}.${NEW_PATCH}"
+          NEW_NAME="2.1.58"
+          MAJOR_MINOR="2.1"
 
           sed -i "s/versionCode\s*=\s*[0-9]*/versionCode = ${NEW_CODE}/" app/build.gradle.kts
           sed -i "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" app/build.gradle.kts
@@ -78,18 +72,18 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Copy APK
-        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}.apk
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: RadioAz-APK
-          path: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+          path: RadioAz-v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}.apk
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2-${{ steps.ver.outputs.v }}
-          name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }})
-          files: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
-          make_latest: true
+          tag_name: v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}
+          name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }} b${{ steps.ver.outputs.code }})
+          files: RadioAz-v2-${{ steps.ver.outputs.v }}-b${{ steps.ver.outputs.code }}.apk
+          make_latest: false
