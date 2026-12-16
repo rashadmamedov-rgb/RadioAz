@@ -325,6 +325,8 @@ class MainActivity : AppCompatActivity() {
     private var lastGridViewportW: Int = -1
     private var lastGridViewportH: Int = -1
     private var lastCenteredGridStationId: String? = null
+    private var gridAnchorStationId: String? = null
+    private var isUpdatingGridPageProgrammatically: Boolean = false
 
     private var gridTelemetryCard: TelemetryCardUi? = null
     private var gridTripResetBtn: TextView? = null
@@ -3913,6 +3915,7 @@ class MainActivity : AppCompatActivity() {
             lastGridViewportW = -1
             lastGridViewportH = -1
             lastCenteredGridStationId = null
+            gridAnchorStationId = null
             rebuildTileGridPages(
                 force = true,
                 resetToFirstPage = resetToFirstPage,
@@ -4188,6 +4191,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun selectStationByIndex(index: Int) {
         if (index !in stations.indices) return
+        gridAnchorStationId = stations[index].id
         updateUiForStation(index)
         val c = mediaController
         if (c != null && index < c.mediaItemCount) {
@@ -4256,14 +4260,17 @@ class MainActivity : AppCompatActivity() {
 
             val safeIdx = preferredStationIndex.coerceIn(0, stations.lastIndex)
             val activeId = stations.getOrNull(safeIdx)?.id
-            val centerStationChanged = activeId != lastCenteredGridStationId
+            val anchorId = gridAnchorStationId ?: activeId
+            gridAnchorStationId = anchorId
+            val anchorIdx = stations.indexOfFirst { it.id == anchorId }.takeIf { it >= 0 } ?: safeIdx
+            val centerStationChanged = anchorId != lastCenteredGridStationId
 
             if (!force && !centerStationChanged && availW == lastGridViewportW && availH == lastGridViewportH && gridPagerAdapter != null) {
                 return@post
             }
             lastGridViewportW = availW
             lastGridViewportH = availH
-            lastCenteredGridStationId = activeId
+            lastCenteredGridStationId = anchorId
 
             val isCarGrid = prefs.deviceProfile != "phone"
             val cols: Int
@@ -4286,7 +4293,7 @@ class MainActivity : AppCompatActivity() {
             val pages = buildCenteredGridPages(
                 allStations = stations,
                 perPage = perPage,
-                centerGlobalIndex = safeIdx
+                centerGlobalIndex = anchorIdx
             )
             val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
@@ -4304,11 +4311,12 @@ class MainActivity : AppCompatActivity() {
                 onPageOrderChanged = { _, _ -> }
             )
             gridPagerAdapter = newAdapter
+            isUpdatingGridPageProgrammatically = true
             vp.adapter = null
             vp.adapter = newAdapter
 
             val centeredPageIdx = pages.indexOfFirst { page ->
-                page.any { it.id == activeId }
+                page.any { it.id == anchorId }
             }.coerceAtLeast(0)
             val targetPage = if (resetToFirstPage) {
                 centeredPageIdx
@@ -4316,6 +4324,7 @@ class MainActivity : AppCompatActivity() {
                 centeredPageIdx
             }
             vp.setCurrentItem(targetPage, false)
+            isUpdatingGridPageProgrammatically = false
             tvGridPageIndicator?.text = "${targetPage + 1} / ${pages.size}"
 
             vp.unregisterOnPageChangeCallback(gridPageCallback)
@@ -4327,6 +4336,25 @@ class MainActivity : AppCompatActivity() {
         override fun onPageSelected(position: Int) {
             val total = gridPagerAdapter?.itemCount ?: 1
             tvGridPageIndicator?.text = "${position + 1} / $total"
+            if (isUpdatingGridPageProgrammatically || stations.isEmpty()) return
+
+            val currentActiveIdx = stationAdapter.activeIndex.coerceIn(0, stations.lastIndex)
+            val currentActiveId = stations.getOrNull(currentActiveIdx)?.id
+            val pageItems = gridPagerAdapter?.pageItemsAt(position)
+            if (!pageItems.isNullOrEmpty() && currentActiveId != null) {
+                val centerSlotIdx = (pageItems.size / 2).coerceIn(0, pageItems.lastIndex)
+                val candidateStation = pageItems[centerSlotIdx]
+                val globalIdx = stations.indexOfFirst { it.id == candidateStation.id }
+                if (globalIdx >= 0 && candidateStation.id != gridAnchorStationId) {
+                    gridAnchorStationId = candidateStation.id
+                    lastCenteredGridStationId = candidateStation.id
+                    rebuildTileGridPages(
+                        force = true,
+                        resetToFirstPage = false,
+                        preferredStationIndex = globalIdx
+                    )
+                }
+            }
         }
     }
 
@@ -4340,6 +4368,8 @@ class MainActivity : AppCompatActivity() {
     ) : RecyclerView.Adapter<GridPagesAdapter.PageVH>() {
 
         private val pageAdapters = mutableMapOf<Int, StationAdapter>()
+
+        fun pageItemsAt(position: Int): List<Station>? = pages.getOrNull(position)
 
         fun currentSelectedOrActiveStation(): Station? {
             if (!activeStationId.isNullOrBlank()) {
@@ -4823,6 +4853,7 @@ class MainActivity : AppCompatActivity() {
         gridPagerAdapter?.updatePlaybackState(station.id, playing)
 
         if (prefs.layoutStyle == 1) {
+            gridAnchorStationId = station.id
             if (lastCenteredGridStationId != station.id) {
                 rebuildTileGridPages(
                     force = true,
@@ -4833,11 +4864,13 @@ class MainActivity : AppCompatActivity() {
                 val totalPages = gridPagerAdapter?.itemCount ?: 1
                 val targetPage = gridPagerAdapter?.let { adapter ->
                     (0 until adapter.itemCount).firstOrNull { p ->
-                        p < totalPages && adapter.currentSelectedOrActiveStation()?.id == station.id
+                        p < totalPages && adapter.pageItemsAt(p)?.any { it.id == station.id } == true
                     }
                 } ?: 0
                 if (vpGridPages?.currentItem != targetPage) {
+                    isUpdatingGridPageProgrammatically = true
                     vpGridPages?.setCurrentItem(targetPage, !instantScroll)
+                    isUpdatingGridPageProgrammatically = false
                 }
             }
         } else {
