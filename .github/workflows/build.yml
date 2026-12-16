@@ -23,8 +23,12 @@ jobs:
         id: ver
         run: |
           CUR_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
-          CUR_CODE=${CUR_CODE:-194}
-          NEW_CODE=$((CUR_CODE + 1))
+          CUR_CODE=${CUR_CODE:-195}
+          if [ "$CUR_CODE" -lt 200 ]; then
+            NEW_CODE=200
+          else
+            NEW_CODE=$((CUR_CODE + 1))
+          fi
 
           NEW_NAME="2.1.57"
           MAJOR_MINOR="2.1"
