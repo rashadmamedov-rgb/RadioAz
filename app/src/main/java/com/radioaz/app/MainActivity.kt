@@ -1247,6 +1247,7 @@ class MainActivity : AppCompatActivity() {
             val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
             val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
 
+            tvTrackTitle.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
                 startDelay = 900L
@@ -2844,7 +2845,6 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
-            // 1. Погода на самом верху на всю ширину с крупными жирными шрифтами
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2885,7 +2885,6 @@ class MainActivity : AppCompatActivity() {
             tvWeatherDetails.maxLines = 2
             tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
 
-            // 2. Флаг/волна и название RadioAz смещаем вниз под блок погоды слева
             (topLogoWave.layoutParams as? ConstraintLayout.LayoutParams)?.let { waveLp ->
                 waveLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 waveLp.topToTop = ConstraintLayout.LayoutParams.UNSET
@@ -2894,7 +2893,6 @@ class MainActivity : AppCompatActivity() {
                 topLogoWave.layoutParams = waveLp
             }
 
-            // 3. Кнопки шестерёнки, эквалайзера и оба "+" смещаем вниз под блок погоды справа
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
                 sLp.width = (38 * d).toInt()
                 sLp.height = (38 * d).toInt()
@@ -2935,7 +2933,6 @@ class MainActivity : AppCompatActivity() {
                 btnSlot2.layoutParams = it
             }
 
-            // 4. Название активной станции и строка трека — между логотипом слева и колонкой кнопок справа
             titleLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -3085,30 +3082,32 @@ class MainActivity : AppCompatActivity() {
         val slot2Lp = btnSlot2.layoutParams as? ConstraintLayout.LayoutParams
 
         coverLp?.let {
-            it.width = (72 * d).toInt()
-            it.height = (72 * d).toInt()
+            it.width = (82 * d).toInt()
+            it.height = (82 * d).toInt()
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             it.endToEnd = ConstraintLayout.LayoutParams.UNSET
             it.topToBottom = R.id.headerBottomBarrier
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = (4 * d).toInt()
+            it.topMargin = (2 * d).toInt()
             coverBox.layoutParams = it
         }
 
         slot1Lp?.let {
             it.topToBottom = R.id.headerBottomBarrier
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topMargin = (4 * d).toInt()
+            it.topMargin = (2 * d).toInt()
             btnSlot1.layoutParams = it
         }
 
         slot2Lp?.let {
             it.topToBottom = R.id.btnSlot1
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            it.topMargin = (6 * d).toInt()
             btnSlot2.layoutParams = it
         }
 
         titleLp?.let {
+            it.width = 0
             it.startToEnd = R.id.coverBox
             it.startToStart = ConstraintLayout.LayoutParams.UNSET
             it.endToStart = R.id.btnSlot1
@@ -3122,9 +3121,10 @@ class MainActivity : AppCompatActivity() {
             tvStationTitle.layoutParams = it
         }
         tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        tvStationTitle.textSize = 18f
+        tvStationTitle.textSize = 17f
 
         trackLp?.let {
+            it.width = 0
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvStationTitle
@@ -3136,23 +3136,42 @@ class MainActivity : AppCompatActivity() {
         tvTrackTitle.textSize = 12f
 
         ctrlLp?.let {
+            it.width = ConstraintLayout.LayoutParams.WRAP_CONTENT
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvTrackTitle
+            it.topToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.topMargin = (4 * d).toInt()
             controlsRow?.layoutParams = it
         }
 
+        btnPrev.layoutParams = btnPrev.layoutParams.apply {
+            width = (38 * d).toInt()
+            height = (38 * d).toInt()
+        }
+        btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
+            width = (48 * d).toInt()
+            height = (48 * d).toInt()
+        }
+        btnNext.layoutParams = btnNext.layoutParams.apply {
+            width = (38 * d).toInt()
+            height = (38 * d).toInt()
+        }
+
         volLp?.let {
+            it.width = 0
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.endToStart = R.id.btnSlot1
+            it.endToEnd = ConstraintLayout.LayoutParams.UNSET
+            it.topToBottom = R.id.controlsRow
+            it.topToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = R.id.stationsHeader
             it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = (12 * d).toInt()
-            it.marginEnd = (12 * d).toInt()
-            it.topMargin = 0
+            it.marginStart = (8 * d).toInt()
+            it.marginEnd = (10 * d).toInt()
+            it.topMargin = (6 * d).toInt()
             it.bottomMargin = (4 * d).toInt()
             volumeRow?.layoutParams = it
         }
@@ -3160,12 +3179,12 @@ class MainActivity : AppCompatActivity() {
         headerLp?.let {
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = R.id.rvStations
-            it.bottomMargin = (4 * d).toInt()
+            it.bottomMargin = (3 * d).toInt()
             stationsHeader?.layoutParams = it
         }
 
         rvStations.layoutParams = rvStations.layoutParams.apply {
-            height = (92 * d).toInt()
+            height = (86 * d).toInt()
         }
         configureCoverMarkSingleLine(16f)
         tvCoverFm.textSize = 10f
@@ -3300,6 +3319,18 @@ class MainActivity : AppCompatActivity() {
             if (isPhoneLandscape) {
                 applyPhoneLandscapeClassicLayout(d)
             } else {
+                btnPrev.layoutParams = btnPrev.layoutParams.apply {
+                    width = (48 * d).toInt()
+                    height = (48 * d).toInt()
+                }
+                btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
+                    width = (64 * d).toInt()
+                    height = (64 * d).toInt()
+                }
+                btnNext.layoutParams = btnNext.layoutParams.apply {
+                    width = (48 * d).toInt()
+                    height = (48 * d).toInt()
+                }
                 coverBox.layoutParams = coverBox.layoutParams.apply {
                     width = (124 * d).toInt()
                     height = (124 * d).toInt()
