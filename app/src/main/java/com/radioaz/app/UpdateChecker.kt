@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -24,7 +23,6 @@ import java.io.FileOutputStream
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -56,40 +54,18 @@ object UpdateChecker {
     @Volatile
     private var awaitingUnknownSourcesReturn: Boolean = false
 
-    private val unknownSourcesPromptedPaths: MutableSet<String> =
-        Collections.synchronizedSet(mutableSetOf())
-
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun attachActivity(activity: Activity) {
         activeActivityRef = WeakReference(activity)
     }
 
-    private fun getCacheUpdatesDir(context: Context): File {
+    private fun getUpdatesDir(context: Context): File {
         val dir = File(context.cacheDir, UPDATES_SUBDIR)
         if (!dir.exists()) {
             dir.mkdirs()
         }
         return dir
-    }
-
-    private fun getExternalDownloadsUpdatesDir(context: Context): File? {
-        return try {
-            val baseDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
-            if (!baseDownloads.exists() && !baseDownloads.mkdirs()) {
-                return null
-            }
-            if (!baseDownloads.canWrite()) {
-                return null
-            }
-            baseDownloads
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun getUpdatesDir(context: Context): File {
-        return getExternalDownloadsUpdatesDir(context) ?: getCacheUpdatesDir(context)
     }
 
     fun clearStaleUpdateIfInstalled(context: Context) {
@@ -99,7 +75,6 @@ object UpdateChecker {
             availableUpdate = null
             pendingInstallApkPath = null
             awaitingUnknownSourcesReturn = false
-            unknownSourcesPromptedPaths.clear()
         }
     }
 
@@ -120,30 +95,29 @@ object UpdateChecker {
             return
         }
 
-        val wasAwaiting = awaitingUnknownSourcesReturn
-        awaitingUnknownSourcesReturn = false
-        pendingInstallApkPath = null
-
-        if (!canInstallUnknownApks(activity) && wasAwaiting) {
+        if (canInstallUnknownApks(activity)) {
+            awaitingUnknownSourcesReturn = false
+            pendingInstallApkPath = null
+            mainHandler.postDelayed({
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    installApkFile(activity, file)
+                } else {
+                    installApkFile(activity.applicationContext, file)
+                }
+            }, 200L)
+        } else if (awaitingUnknownSourcesReturn) {
+            awaitingUnknownSourcesReturn = false
             Toast.makeText(
                 activity,
                 tr(
                     activity,
-                    "Naməlum mənbələrdən quraşdırma icazəsi verilmədi — quraşdırıcı açılır",
-                    "Разрешение не подтверждено — запускаем установщик",
-                    "Permission not confirmed — launching installer"
+                    "Naməlum mənbələrdən quraşdırma icazəsi verilmədi",
+                    "Разрешение на установку из неизвестных источников не выдано",
+                    "Unknown sources installation permission was not granted"
                 ),
-                Toast.LENGTH_SHORT
+                Toast.LENGTH_LONG
             ).show()
         }
-
-        mainHandler.postDelayed({
-            if (!activity.isFinishing && !activity.isDestroyed) {
-                launchApkInstallerDirectly(activity, file)
-            } else {
-                launchApkInstallerDirectly(activity.applicationContext, file)
-            }
-        }, 200L)
     }
 
     private fun canInstallUnknownApks(context: Context): Boolean {
@@ -167,21 +141,14 @@ object UpdateChecker {
         }
     }
 
-    private fun prepareUnknownSourcesOrProceed(context: Context, apkFile: File): Boolean {
+    private fun promptUnknownSourcesPermission(context: Context, apkFile: File): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
         if (canInstallUnknownApks(context)) {
             awaitingUnknownSourcesReturn = false
             return true
         }
 
-        val absPath = apkFile.absolutePath
-        if (unknownSourcesPromptedPaths.contains(absPath)) {
-            awaitingUnknownSourcesReturn = false
-            return true
-        }
-        unknownSourcesPromptedPaths.add(absPath)
-
-        pendingInstallApkPath = absPath
+        pendingInstallApkPath = apkFile.absolutePath
         awaitingUnknownSourcesReturn = true
 
         val act = if (context is Activity) context else activeActivityRef?.get()
@@ -190,29 +157,7 @@ object UpdateChecker {
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:${context.packageName}")
         ).apply {
-            if (host !is Activity) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        }
-
-        var settingsOpened = false
-        try {
-            val canOpenSettings = context.packageManager.resolveActivity(
-                settingsIntent,
-                PackageManager.MATCH_DEFAULT_ONLY
-            ) != null
-            if (canOpenSettings) {
-                host.startActivity(settingsIntent)
-                settingsOpened = true
-            }
-        } catch (_: Exception) {
-            settingsOpened = false
-        }
-
-        if (!settingsOpened) {
-            awaitingUnknownSourcesReturn = false
-            pendingInstallApkPath = null
-            return true
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
         mainHandler.post {
@@ -226,6 +171,11 @@ object UpdateChecker {
                 ),
                 Toast.LENGTH_LONG
             ).show()
+            try {
+                host.startActivity(settingsIntent)
+            } catch (_: Exception) {
+                awaitingUnknownSourcesReturn = false
+            }
         }
         return false
     }
@@ -256,8 +206,7 @@ object UpdateChecker {
 
     private fun cleanupOldApks(context: Context, keepFileName: String? = null) {
         val dirs = listOfNotNull(
-            getExternalDownloadsUpdatesDir(context),
-            getCacheUpdatesDir(context),
+            getUpdatesDir(context),
             context.cacheDir,
             context.externalCacheDir?.let { File(it, UPDATES_SUBDIR) },
             context.externalCacheDir
@@ -507,18 +456,10 @@ object UpdateChecker {
 
         val appContext = activity.applicationContext
         val fileName = "RadioAz-v2-${info.versionName}.apk"
-        val primaryDir = getUpdatesDir(appContext)
-        val fallbackDir = getCacheUpdatesDir(appContext)
-        val primaryTargetFile = File(primaryDir, fileName)
-        val fallbackTargetFile = File(fallbackDir, fileName)
+        val targetFile = File(getUpdatesDir(appContext), fileName)
 
-        val existingApk = when {
-            primaryTargetFile.exists() && primaryTargetFile.length() > 100_000L -> primaryTargetFile
-            fallbackTargetFile.exists() && fallbackTargetFile.length() > 100_000L -> fallbackTargetFile
-            else -> null
-        }
-        if (existingApk != null) {
-            installApkFile(activity, existingApk)
+        if (targetFile.exists() && targetFile.length() > 100_000L) {
+            installApkFile(activity, targetFile)
             return
         }
 
@@ -531,14 +472,8 @@ object UpdateChecker {
             cancelled.set(true)
             pendingInstallApkPath = null
             awaitingUnknownSourcesReturn = false
-            unknownSourcesPromptedPaths.remove(primaryTargetFile.absolutePath)
-            unknownSourcesPromptedPaths.remove(fallbackTargetFile.absolutePath)
             try {
-                primaryTargetFile.delete()
-            } catch (_: Exception) {
-            }
-            try {
-                fallbackTargetFile.delete()
+                targetFile.delete()
             } catch (_: Exception) {
             }
         }
@@ -547,8 +482,7 @@ object UpdateChecker {
         sizeTv = triple.third.second
 
         Thread {
-            val activeDir = if (primaryDir.canWrite()) primaryDir else fallbackDir
-            val tmpFile = File(activeDir, "$fileName.part")
+            val tmpFile = File(targetFile.parentFile, "$fileName.part")
             var conn: HttpURLConnection? = null
             try {
                 cleanupOldApks(appContext)
@@ -634,18 +568,20 @@ object UpdateChecker {
                     throw IllegalStateException("Downloaded APK is empty or incomplete")
                 }
 
-                val finalTargetFile = publishDownloadedApk(
-                    primaryTarget = primaryTargetFile,
-                    fallbackTarget = fallbackTargetFile,
-                    tmpFile = tmpFile
-                )
+                if (targetFile.exists()) {
+                    targetFile.delete()
+                }
+                if (!tmpFile.renameTo(targetFile)) {
+                    tmpFile.copyTo(targetFile, overwrite = true)
+                    tmpFile.delete()
+                }
 
                 mainHandler.post {
                     val currentAct = activeActivityRef?.get()
                     if (currentAct != null && !currentAct.isFinishing && !currentAct.isDestroyed) {
-                        installApkFile(currentAct, finalTargetFile)
+                        installApkFile(currentAct, targetFile)
                     } else {
-                        installApkFile(appContext, finalTargetFile)
+                        installApkFile(appContext, targetFile)
                     }
                 }
             } catch (e: Exception) {
@@ -681,51 +617,6 @@ object UpdateChecker {
         }.start()
     }
 
-    private fun publishDownloadedApk(
-        primaryTarget: File,
-        fallbackTarget: File,
-        tmpFile: File
-    ): File {
-        var savedPrimary = false
-        try {
-            primaryTarget.parentFile?.mkdirs()
-            if (primaryTarget.exists()) {
-                primaryTarget.delete()
-            }
-            tmpFile.copyTo(primaryTarget, overwrite = true)
-            savedPrimary = primaryTarget.exists() && primaryTarget.length() > 100_000L
-        } catch (_: Exception) {
-            savedPrimary = false
-        }
-
-        var savedFallback = false
-        try {
-            fallbackTarget.parentFile?.mkdirs()
-            if (fallbackTarget.exists()) {
-                fallbackTarget.delete()
-            }
-            if (!savedPrimary && tmpFile.renameTo(fallbackTarget)) {
-                savedFallback = fallbackTarget.exists() && fallbackTarget.length() > 100_000L
-            } else {
-                tmpFile.copyTo(fallbackTarget, overwrite = true)
-                savedFallback = fallbackTarget.exists() && fallbackTarget.length() > 100_000L
-            }
-        } catch (_: Exception) {
-            savedFallback = false
-        }
-
-        try {
-            if (tmpFile.exists()) tmpFile.delete()
-        } catch (_: Exception) {
-        }
-
-        return when {
-            savedPrimary -> primaryTarget
-            savedFallback -> fallbackTarget
-            else -> throw IllegalStateException("Failed to save APK to primary or fallback directory")
-        }
-    }
-
     fun installApkFile(context: Context, apkFile: File) {
         try {
             if (!apkFile.exists() || apkFile.length() <= 100_000L) {
@@ -734,11 +625,54 @@ object UpdateChecker {
                 throw IllegalStateException("APK file missing or invalid: ${apkFile.absolutePath}")
             }
 
-            if (!prepareUnknownSourcesOrProceed(context, apkFile)) {
+            if (!promptUnknownSourcesPermission(context, apkFile)) {
                 return
             }
 
-            launchApkInstallerDirectly(context, apkFile)
+            val apkUri: Uri = resolveApkContentUri(context, apkFile)
+                ?: throw IllegalStateException("FileProvider URI not resolved for ${apkFile.absolutePath}")
+
+            val act = if (context is Activity) context else activeActivityRef?.get()
+            val launchHost: Context = if (act != null && !act.isFinishing && !act.isDestroyed) act else context
+
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
+            }
+
+            val resolved = try {
+                context.packageManager.queryIntentActivities(
+                    installIntent,
+                    PackageManager.MATCH_DEFAULT_ONLY
+                )
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (resolved.isEmpty()) {
+                throw IllegalStateException("System APK installer not found")
+            }
+
+            for (info in resolved) {
+                val targetPkg = info.activityInfo?.packageName ?: continue
+                try {
+                    context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {
+                }
+            }
+
+            pendingInstallApkPath = null
+            awaitingUnknownSourcesReturn = false
+
+            try {
+                launchHost.startActivity(installIntent)
+            } catch (_: Exception) {
+                val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.applicationContext.startActivity(fallbackIntent)
+            }
         } catch (e: Exception) {
             mainHandler.post {
                 Toast.makeText(
@@ -752,50 +686,6 @@ object UpdateChecker {
                     Toast.LENGTH_LONG
                 ).show()
             }
-        }
-    }
-
-    private fun launchApkInstallerDirectly(context: Context, apkFile: File) {
-        val apkUri: Uri = resolveApkContentUri(context, apkFile)
-            ?: throw IllegalStateException("FileProvider URI not resolved for ${apkFile.absolutePath}")
-
-        val act = if (context is Activity) context else activeActivityRef?.get()
-        val launchHost: Context = if (act != null && !act.isFinishing && !act.isDestroyed) act else context
-
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (launchHost !is Activity) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            clipData = ClipData.newRawUri("RadioAz APK", apkUri)
-        }
-
-        val resolved = try {
-            context.packageManager.queryIntentActivities(installIntent, 0)
-        } catch (_: Exception) {
-            emptyList()
-        }
-
-        for (info in resolved) {
-            val targetPkg = info.activityInfo?.packageName ?: continue
-            try {
-                context.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {
-            }
-        }
-
-        pendingInstallApkPath = null
-        awaitingUnknownSourcesReturn = false
-
-        try {
-            launchHost.startActivity(installIntent)
-        } catch (_: Exception) {
-            val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.applicationContext.startActivity(fallbackIntent)
         }
     }
 
