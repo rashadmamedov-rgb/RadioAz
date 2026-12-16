@@ -1,12 +1,8 @@
 package com.radioaz.app
 
 import android.app.Activity
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -18,7 +14,6 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import java.io.File
-import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -34,7 +29,6 @@ object UpdateChecker {
 
     private const val RELEASES_API_URL =
         "https://api.github.com/repos/rashadmamedov-rgb/RadioAz/releases"
-    private const val ACTION_INSTALL_RESULT = "com.radioaz.app.PACKAGE_INSTALL_RESULT"
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -52,108 +46,11 @@ object UpdateChecker {
     @Volatile
     private var pendingUpdateInfo: ReleaseUpdateInfo? = null
 
-    @Volatile
-    private var userPromptOpened = false
-
     private var currentActivity: Activity? = null
-    private var installReceiverRegistered = false
-    private var fallbackTimerRunnable: Runnable? = null
-
-    private val installResultReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val ctx = context ?: return
-            if (intent?.action != ACTION_INSTALL_RESULT) return
-
-            cancelFallbackTimer()
-
-            val status = intent.getIntExtra(
-                PackageInstaller.EXTRA_STATUS,
-                PackageInstaller.STATUS_FAILURE
-            )
-            val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-
-            when (status) {
-                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                    val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                    }
-                    if (confirmIntent != null) {
-                        try {
-                            userPromptOpened = true
-                            val act = currentActivity
-                            if (act != null && !act.isFinishing && !act.isDestroyed) {
-                                act.startActivity(confirmIntent)
-                            } else {
-                                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                ctx.startActivity(confirmIntent)
-                            }
-                        } catch (_: Exception) {
-                            val fallbackFile = pendingApkFile
-                            if (fallbackFile != null && fallbackFile.exists()) {
-                                launchActionViewInstaller(currentActivity ?: ctx, fallbackFile)
-                            }
-                        }
-                    }
-                }
-
-                PackageInstaller.STATUS_SUCCESS -> {
-                    clearDownloadedApks(ctx)
-                    availableUpdate = null
-                    pendingApkFile = null
-                    pendingUpdateInfo = null
-                    userPromptOpened = false
-                }
-
-                PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                    userPromptOpened = false
-                }
-
-                PackageInstaller.STATUS_FAILURE -> {
-                    userPromptOpened = false
-                    val fallbackFile = pendingApkFile
-                    if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 100_000L) {
-                        launchActionViewInstaller(currentActivity ?: ctx, fallbackFile)
-                    } else if (!message.isNullOrBlank()) {
-                        postToast(ctx, message)
-                    }
-                }
-
-                else -> {
-                    userPromptOpened = false
-                    if (!message.isNullOrBlank()) {
-                        postToast(ctx, message)
-                    }
-                }
-            }
-        }
-    }
 
     fun attachActivity(activity: Activity) {
         currentActivity = activity
-        ensureInstallReceiver(activity.applicationContext)
         clearStaleUpdateIfInstalled(activity.applicationContext)
-    }
-
-    private fun ensureInstallReceiver(appContext: Context) {
-        if (installReceiverRegistered) return
-        try {
-            val filter = IntentFilter(ACTION_INSTALL_RESULT)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                appContext.registerReceiver(
-                    installResultReceiver,
-                    filter,
-                    Context.RECEIVER_EXPORTED
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appContext.registerReceiver(installResultReceiver, filter)
-            }
-            installReceiverRegistered = true
-        } catch (_: Exception) {
-        }
     }
 
     private fun normalizeVersionString(raw: String): String {
@@ -194,7 +91,6 @@ object UpdateChecker {
         onUpdateAvailable: ((ReleaseUpdateInfo) -> Unit)? = null
     ) {
         val appContext = context.applicationContext
-        ensureInstallReceiver(appContext)
         clearStaleUpdateIfInstalled(appContext)
 
         executor.execute {
@@ -249,7 +145,6 @@ object UpdateChecker {
 
     fun startDownloadAndInstall(context: Context, info: ReleaseUpdateInfo) {
         val appContext = context.applicationContext
-        ensureInstallReceiver(appContext)
         pendingUpdateInfo = info
 
         if (isDownloading) {
@@ -320,7 +215,6 @@ object UpdateChecker {
     fun installApkFile(context: Context, apkFile: File) {
         val targetContext = currentActivity ?: context
         val appContext = context.applicationContext
-        ensureInstallReceiver(appContext)
 
         if (!apkFile.exists() || apkFile.length() < 100_000L) {
             postToast(appContext, "Файл APK не найден или повреждён")
@@ -349,89 +243,11 @@ object UpdateChecker {
             return
         }
 
-        try {
-            userPromptOpened = false
-            installViaPackageInstallerSession(appContext, apkFile)
-            scheduleFallbackTimer(targetContext, apkFile)
-        } catch (_: Exception) {
-            launchActionViewInstaller(targetContext, apkFile)
-        }
-    }
-
-    private fun scheduleFallbackTimer(context: Context, apkFile: File) {
-        cancelFallbackTimer()
-        val r = Runnable {
-            if (!userPromptOpened && apkFile.exists()) {
-                launchActionViewInstaller(currentActivity ?: context, apkFile)
-            }
-        }
-        fallbackTimerRunnable = r
-        mainHandler.postDelayed(r, 1800L)
-    }
-
-    private fun cancelFallbackTimer() {
-        fallbackTimerRunnable?.let { mainHandler.removeCallbacks(it) }
-        fallbackTimerRunnable = null
-    }
-
-    private fun installViaPackageInstallerSession(appContext: Context, apkFile: File) {
-        val packageInstaller = appContext.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(
-            PackageInstaller.SessionParams.MODE_FULL_INSTALL
-        ).apply {
-            if (apkFile.length() > 0L) {
-                setSize(apkFile.length())
-            }
-        }
-
-        val sessionId = packageInstaller.createSession(params)
-        var session: PackageInstaller.Session? = null
-        try {
-            session = packageInstaller.openSession(sessionId)
-            session.openWrite(apkFile.name, 0L, apkFile.length()).use { out ->
-                FileInputStream(apkFile).use { input ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        out.write(buffer, 0, read)
-                    }
-                    session.fsync(out)
-                }
-            }
-
-            pendingApkFile = apkFile
-            val statusIntent = Intent(ACTION_INSTALL_RESULT).apply {
-                setPackage(appContext.packageName)
-            }
-            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
-            }
-            val pendingIntent = PendingIntent.getBroadcast(
-                appContext,
-                sessionId,
-                statusIntent,
-                flags
-            )
-            session.commit(pendingIntent.intentSender)
-        } catch (e: Exception) {
-            try {
-                packageInstaller.abandonSession(sessionId)
-            } catch (_: Exception) {
-            }
-            throw e
-        } finally {
-            try {
-                session?.close()
-            } catch (_: Exception) {
-            }
-        }
+        pendingApkFile = apkFile
+        launchActionViewInstaller(targetContext, apkFile)
     }
 
     private fun launchActionViewInstaller(context: Context, apkFile: File) {
-        cancelFallbackTimer()
         try {
             val appCtx = context.applicationContext
             val authority = "${appCtx.packageName}.fileprovider"
@@ -443,6 +259,16 @@ object UpdateChecker {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
+
+            val resolved = appCtx.packageManager.queryIntentActivities(
+                intent,
+                PackageManager.MATCH_DEFAULT_ONLY
+            )
+            for (info in resolved) {
+                val targetPkg = info.activityInfo?.packageName ?: continue
+                appCtx.grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
             context.startActivity(intent)
         } catch (e: Exception) {
             postToast(
