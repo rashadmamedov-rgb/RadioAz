@@ -5218,4 +5218,3 @@ class MainActivity : AppCompatActivity() {
         volumeObserver = null
     }
 }
-```[cite: 7]
