@@ -111,11 +111,19 @@ object UpdateChecker {
                     userPromptOpened = false
                 }
 
-                else -> {
+                PackageInstaller.STATUS_FAILURE -> {
+                    userPromptOpened = false
                     val fallbackFile = pendingApkFile
                     if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 100_000L) {
                         launchActionViewInstaller(currentActivity ?: ctx, fallbackFile)
                     } else if (!message.isNullOrBlank()) {
+                        postToast(ctx, message)
+                    }
+                }
+
+                else -> {
+                    userPromptOpened = false
+                    if (!message.isNullOrBlank()) {
                         postToast(ctx, message)
                     }
                 }
@@ -371,7 +379,6 @@ object UpdateChecker {
         val params = PackageInstaller.SessionParams(
             PackageInstaller.SessionParams.MODE_FULL_INSTALL
         ).apply {
-            setAppPackageName(appContext.packageName)
             if (apkFile.length() > 0L) {
                 setSize(apkFile.length())
             }
