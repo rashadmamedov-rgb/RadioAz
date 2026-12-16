@@ -45,13 +45,15 @@
                     android:maxLines="1"
                     android:text="107"
                     android:textColor="#FFFFFF"
-                    android:textSize="20sp"
+                    android:textSize="19sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvStationFm"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="FM"
                     android:textColor="#E2E8F0"
                     android:textSize="10sp"
@@ -75,9 +77,11 @@
 
             <TextView
                 android:id="@+id/stationName"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
                 android:text="Real FM 107"
                 android:textColor="@color/text_primary"
