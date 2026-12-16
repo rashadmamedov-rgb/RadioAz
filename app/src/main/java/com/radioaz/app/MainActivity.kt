@@ -56,6 +56,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -678,23 +679,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun hideUpdateBadges() {
-        tvUpdateBadge?.clearAnimation()
-        tvUpdateBadge?.visibility = View.GONE
-        gridUpdateBadge?.clearAnimation()
-        gridUpdateBadge?.visibility = View.GONE
-        (tvGridHeaderWeather?.layoutParams as? ConstraintLayout.LayoutParams)?.let { wLp ->
-            wLp.endToStart = R.id.btnSettings
-            tvGridHeaderWeather?.layoutParams = wLp
-        }
-    }
-
     private fun triggerUpdateAction() {
-        UpdateChecker.attachActivity(this)
-        UpdateChecker.clearStaleUpdateIfInstalled(this)
         val info = UpdateChecker.availableUpdate
         if (info == null) {
-            hideUpdateBadges()
             Toast.makeText(
                 this,
                 tr(
@@ -707,24 +694,23 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val cachedApk = findDownloadedApkFile(info)
-        if (cachedApk != null && cachedApk.exists() && cachedApk.length() > 100_000L) {
-            UpdateChecker.installApkFile(this, cachedApk)
-            return
-        }
-
-        try {
-            UpdateChecker.startDownloadAndInstall(this, info)
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                tr(
-                    "Yeniləmə xətası: ${e.message ?: "naməlum"}",
-                    "Ошибка обновления: ${e.message ?: "неизвестно"}",
-                    "Update error: ${e.message ?: "unknown"}"
-                ),
-                Toast.LENGTH_LONG
-            ).show()
+        val apkFile = findDownloadedApkFile(info)
+        if (apkFile != null && apkFile.exists() && apkFile.length() > 100_000L) {
+            launchApkInstallerSafely(apkFile)
+        } else {
+            try {
+                UpdateChecker.startDownloadAndInstall(this, info)
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this,
+                    tr(
+                        "Yeniləmə xətası: ${e.message ?: "naməlum"}",
+                        "Ошибка обновления: ${e.message ?: "неизвестно"}",
+                        "Update error: ${e.message ?: "unknown"}"
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -740,10 +726,53 @@ class MainActivity : AppCompatActivity() {
         return candidates
             .filter {
                 it.exists() &&
-                    it.length() > 100_000L &&
+                    it.length() > 0L &&
                     it.name.contains(info.versionName, ignoreCase = true)
             }
             .maxByOrNull { it.lastModified() }
+    }
+
+    private fun launchApkInstallerSafely(apkFile: File) {
+        try {
+            val authority = "$packageName.fileprovider"
+            val apkUri: Uri = FileProvider.getUriForFile(this, authority, apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                clipData = ClipData.newRawUri("RadioAz APK", apkUri)
+            }
+
+            val resolved = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            if (resolved.isEmpty()) {
+                Toast.makeText(
+                    this,
+                    tr(
+                        "APK quraşdırıcı sistemdə tapılmadı",
+                        "Системный установщик APK не найден на устройстве",
+                        "System APK installer not found"
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            for (info in resolved) {
+                val targetPkg = info.activityInfo?.packageName ?: continue
+                grantUriPermission(targetPkg, apkUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                tr(
+                    "Quraşdırıcı işə düşmədi: ${e.javaClass.simpleName}: ${e.message ?: ""}",
+                    "Сбой запуска установщика: ${e.javaClass.simpleName}: ${e.message ?: ""}",
+                    "Installer launch failed: ${e.javaClass.simpleName}: ${e.message ?: ""}"
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun showTrafficResetToast(isMonthly: Boolean) {
@@ -1218,7 +1247,6 @@ class MainActivity : AppCompatActivity() {
             val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
             val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
 
-            tvTrackTitle.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
                 startDelay = 900L
@@ -2338,7 +2366,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             (volumeRow?.layoutParams as? ConstraintLayout.LayoutParams)?.let { vLp ->
-                vLp.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 vLp.bottomToTop = R.id.stationsHeader
                 vLp.bottomMargin = (8 * d).toInt()
                 volumeRow?.layoutParams = vLp
@@ -2468,7 +2495,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         super.onCreate(savedInstanceState)
-        UpdateChecker.attachActivity(this)
 
         try {
             setContentView(R.layout.activity_main)
@@ -2520,12 +2546,7 @@ class MainActivity : AppCompatActivity() {
         registerVolumeListeners()
         syncVolumeSeekBarFromSystem()
         UpdateChecker.resumePendingInstallIfNeeded(this)
-        val pendingInfo = UpdateChecker.availableUpdate
-        if (pendingInfo != null) {
-            applyUpdateBadge(pendingInfo)
-        } else {
-            hideUpdateBadges()
-        }
+        UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
         startGpsSpeedUpdates()
@@ -2823,6 +2844,7 @@ class MainActivity : AppCompatActivity() {
             configureCoverMarkSingleLine(19f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
+            // 1. Погода на самом верху на всю ширину с крупными жирными шрифтами
             weatherLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -2863,6 +2885,7 @@ class MainActivity : AppCompatActivity() {
             tvWeatherDetails.maxLines = 2
             tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
 
+            // 2. Флаг/волна и название RadioAz смещаем вниз под блок погоды слева
             (topLogoWave.layoutParams as? ConstraintLayout.LayoutParams)?.let { waveLp ->
                 waveLp.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                 waveLp.topToTop = ConstraintLayout.LayoutParams.UNSET
@@ -2871,6 +2894,7 @@ class MainActivity : AppCompatActivity() {
                 topLogoWave.layoutParams = waveLp
             }
 
+            // 3. Кнопки шестерёнки, эквалайзера и оба "+" смещаем вниз под блок погоды справа
             (btnSettings.layoutParams as? ConstraintLayout.LayoutParams)?.let { sLp ->
                 sLp.width = (38 * d).toInt()
                 sLp.height = (38 * d).toInt()
@@ -2911,6 +2935,7 @@ class MainActivity : AppCompatActivity() {
                 btnSlot2.layoutParams = it
             }
 
+            // 4. Название активной станции и строка трека — между логотипом слева и колонкой кнопок справа
             titleLp?.let {
                 it.width = 0
                 it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -3084,7 +3109,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         titleLp?.let {
-            it.width = 0
             it.startToEnd = R.id.coverBox
             it.startToStart = ConstraintLayout.LayoutParams.UNSET
             it.endToStart = R.id.btnSlot1
@@ -3098,79 +3122,39 @@ class MainActivity : AppCompatActivity() {
             tvStationTitle.layoutParams = it
         }
         tvStationTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        tvStationTitle.textSize = 17.5f
+        tvStationTitle.textSize = 18f
 
         trackLp?.let {
-            it.width = 0
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvStationTitle
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = (2 * d).toInt()
+            it.topMargin = (1 * d).toInt()
             tvTrackTitle.layoutParams = it
         }
         tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         tvTrackTitle.textSize = 12f
 
-        btnPrev.layoutParams = btnPrev.layoutParams.apply {
-            width = (40 * d).toInt()
-            height = (40 * d).toInt()
-        }
-        btnPlayPause.layoutParams = btnPlayPause.layoutParams.apply {
-            width = (48 * d).toInt()
-            height = (48 * d).toInt()
-        }
-        btnNext.layoutParams = btnNext.layoutParams.apply {
-            width = (40 * d).toInt()
-            height = (40 * d).toInt()
-        }
-
         ctrlLp?.let {
-            it.width = 0
-            it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
             it.startToStart = R.id.tvStationTitle
             it.endToEnd = R.id.tvStationTitle
             it.topToBottom = R.id.tvTrackTitle
-            it.topToTop = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.topMargin = (4 * d).toInt()
-            it.bottomMargin = 0
             controlsRow?.layoutParams = it
         }
 
-        val controlsBottomAnchor = maxOf(
-            (coverBox.top + coverBox.height),
-            ((controlsRow?.top ?: 0) + (controlsRow?.height ?: 0))
-        )
-        val extraTopForVol = if (controlsBottomAnchor > 0 && (volumeRow?.top ?: 0) < controlsBottomAnchor + (10 * d).toInt()) {
-            (12 * d).toInt()
-        } else {
-            (10 * d).toInt()
-        }
-
         volLp?.let {
-            it.width = 0
-            it.height = ConstraintLayout.LayoutParams.WRAP_CONTENT
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            it.startToEnd = ConstraintLayout.LayoutParams.UNSET
-            it.endToStart = ConstraintLayout.LayoutParams.UNSET
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToBottom = R.id.controlsRow
-            it.topToTop = ConstraintLayout.LayoutParams.UNSET
+            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
             it.bottomToTop = R.id.stationsHeader
             it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = (16 * d).toInt()
-            it.marginEnd = (16 * d).toInt()
-            it.topMargin = extraTopForVol
-            it.bottomMargin = (6 * d).toInt()
+            it.marginStart = (12 * d).toInt()
+            it.marginEnd = (12 * d).toInt()
+            it.topMargin = 0
+            it.bottomMargin = (4 * d).toInt()
             volumeRow?.layoutParams = it
-        }
-
-        (seekVolume.layoutParams as? LinearLayout.LayoutParams)?.let { sbLp ->
-            sbLp.marginStart = (8 * d).toInt()
-            sbLp.marginEnd = (8 * d).toInt()
-            seekVolume.layoutParams = sbLp
         }
 
         headerLp?.let {
@@ -3181,10 +3165,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         rvStations.layoutParams = rvStations.layoutParams.apply {
-            height = (90 * d).toInt()
+            height = (92 * d).toInt()
         }
-        tvCoverOnline.visibility = View.GONE
-        configureCoverMarkSingleLine(18f)
+        configureCoverMarkSingleLine(16f)
         tvCoverFm.textSize = 10f
     }
 
@@ -3317,13 +3300,6 @@ class MainActivity : AppCompatActivity() {
             if (isPhoneLandscape) {
                 applyPhoneLandscapeClassicLayout(d)
             } else {
-                tvCoverOnline.visibility = View.VISIBLE
-                tvCoverOnline.maxLines = 1
-                (seekVolume.layoutParams as? LinearLayout.LayoutParams)?.let { sbLp ->
-                    sbLp.marginStart = 0
-                    sbLp.marginEnd = 0
-                    seekVolume.layoutParams = sbLp
-                }
                 coverBox.layoutParams = coverBox.layoutParams.apply {
                     width = (124 * d).toInt()
                     height = (124 * d).toInt()
@@ -3943,7 +3919,7 @@ class MainActivity : AppCompatActivity() {
         stationsHeaderSpacer = spacer
 
         if (row1 != null && row2 != null) {
-            if (!isPhone || isPhoneLandscape) {
+            if (!isPhone) {
                 if (btnAddCurrentFav.parent !== row1) {
                     (btnAddCurrentFav.parent as? ViewGroup)?.removeView(btnAddCurrentFav)
                     row1.addView(btnAddCurrentFav)
@@ -4017,7 +3993,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnAddCurrentFav.textSize = headerTextSize
         (btnAddCurrentFav.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.marginStart = if (!isPhone || isPhoneLandscape) (6 * d).toInt() else 0
+            lp.marginStart = if (!isPhone) (6 * d).toInt() else 0
             btnAddCurrentFav.layoutParams = lp
         }
 
@@ -4192,30 +4168,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun computePhoneGridCenterSlot(cols: Int, perPage: Int): Int {
-        val safeCols = cols.coerceAtLeast(1)
-        val safePerPage = perPage.coerceAtLeast(1)
-        val rows = max(1, (safePerPage + safeCols - 1) / safeCols)
-        val centerRow = (rows - 1) / 2
-        val centerCol = safeCols / 2
-        return (centerRow * safeCols + centerCol).coerceIn(0, safePerPage - 1)
-    }
-
     private fun buildCenteredGridPages(
         allStations: List<Station>,
         perPage: Int,
-        centerGlobalIndex: Int,
-        phoneCols: Int = 3
+        centerGlobalIndex: Int
     ): List<MutableList<Station>> {
         if (allStations.isEmpty()) return emptyList()
         val safePerPage = perPage.coerceAtLeast(1)
         val n = allStations.size
-        val isPhoneGrid = prefs.deviceProfile == "phone"
-        val centerOffset = if (isPhoneGrid) {
-            computePhoneGridCenterSlot(phoneCols, safePerPage)
-        } else {
-            (safePerPage / 2).coerceIn(0, safePerPage - 1)
-        }
+        val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
         val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
 
         val centerPage = MutableList(safePerPage) { slot ->
@@ -4294,8 +4255,7 @@ class MainActivity : AppCompatActivity() {
             val pages = buildCenteredGridPages(
                 allStations = stations,
                 perPage = perPage,
-                centerGlobalIndex = safeIdx,
-                phoneCols = cols
+                centerGlobalIndex = safeIdx
             )
             val playing = mediaController?.isPlaying ?: RadioService.isPlayingNow
 
@@ -4832,8 +4792,7 @@ class MainActivity : AppCompatActivity() {
         gridPagerAdapter?.updatePlaybackState(station.id, playing)
 
         if (prefs.layoutStyle == 1) {
-            val isPhoneGrid = prefs.deviceProfile == "phone"
-            if (isPhoneGrid || lastCenteredGridStationId != station.id) {
+            if (lastCenteredGridStationId != station.id) {
                 rebuildTileGridPages(
                     force = true,
                     resetToFirstPage = false,
@@ -4892,9 +4851,7 @@ class MainActivity : AppCompatActivity() {
 
         val expectedTag = "${station.id}_${station.logoUrl}"
         ivCoverLogo.tag = expectedTag
-        ivCoverLogo.setImageDrawable(null)
         ivCoverLogo.visibility = View.GONE
-        (tvCoverMark.parent as? View)?.visibility = View.VISIBLE
         tvCoverMark.visibility = View.VISIBLE
         val markText = if (isCarClassic) {
             station.name.trim()
@@ -4910,9 +4867,6 @@ class MainActivity : AppCompatActivity() {
                 ivCoverLogo.visibility = View.VISIBLE
                 tvCoverMark.visibility = View.GONE
                 tvCoverFm.visibility = View.GONE
-                (tvCoverMark.parent as? View)?.visibility = View.GONE
-            } else if (ivCoverLogo.tag == expectedTag) {
-                (tvCoverMark.parent as? View)?.visibility = View.VISIBLE
             }
         }
     }
