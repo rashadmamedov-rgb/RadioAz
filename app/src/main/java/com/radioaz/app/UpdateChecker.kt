@@ -15,10 +15,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
@@ -54,13 +52,19 @@ object UpdateChecker {
     @Volatile
     private var pendingUpdateInfo: ReleaseUpdateInfo? = null
 
+    @Volatile
+    private var userPromptOpened = false
+
     private var currentActivity: Activity? = null
     private var installReceiverRegistered = false
+    private var fallbackTimerRunnable: Runnable? = null
 
     private val installResultReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val ctx = context ?: return
             if (intent?.action != ACTION_INSTALL_RESULT) return
+
+            cancelFallbackTimer()
 
             val status = intent.getIntExtra(
                 PackageInstaller.EXTRA_STATUS,
@@ -78,10 +82,19 @@ object UpdateChecker {
                     }
                     if (confirmIntent != null) {
                         try {
-                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            val target = currentActivity ?: ctx
-                            target.startActivity(confirmIntent)
+                            userPromptOpened = true
+                            val act = currentActivity
+                            if (act != null && !act.isFinishing && !act.isDestroyed) {
+                                act.startActivity(confirmIntent)
+                            } else {
+                                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                ctx.startActivity(confirmIntent)
+                            }
                         } catch (_: Exception) {
+                            val fallbackFile = pendingApkFile
+                            if (fallbackFile != null && fallbackFile.exists()) {
+                                launchActionViewInstaller(currentActivity ?: ctx, fallbackFile)
+                            }
                         }
                     }
                 }
@@ -91,20 +104,19 @@ object UpdateChecker {
                     availableUpdate = null
                     pendingApkFile = null
                     pendingUpdateInfo = null
+                    userPromptOpened = false
                 }
 
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                    // Пользователь отменил установку — файл оставляем для повторной попытки
+                    userPromptOpened = false
                 }
 
                 else -> {
                     val fallbackFile = pendingApkFile
                     if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 100_000L) {
-                        launchActionViewInstaller(ctx, fallbackFile)
+                        launchActionViewInstaller(currentActivity ?: ctx, fallbackFile)
                     } else if (!message.isNullOrBlank()) {
-                        mainHandler.post {
-                            Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
-                        }
+                        postToast(ctx, message)
                     }
                 }
             }
@@ -134,6 +146,13 @@ object UpdateChecker {
             installReceiverRegistered = true
         } catch (_: Exception) {
         }
+    }
+
+    private fun normalizeVersionString(raw: String): String {
+        var v = raw.trim()
+        v = v.replace(Regex("^[vV]\\d+[-_]"), "")
+        v = v.removePrefix("v").removePrefix("V").trim()
+        return v
     }
 
     fun clearStaleUpdateIfInstalled(context: Context) {
@@ -226,12 +245,12 @@ object UpdateChecker {
         pendingUpdateInfo = info
 
         if (isDownloading) {
-            postToast(appContext, "Обновление уже загружается...")
+            postToast(appContext, "Загрузка уже идёт, подождите...")
             return
         }
 
         isDownloading = true
-        postToast(appContext, "Загрузка ${info.versionName}...")
+        postToast(appContext, "Скачивание ${info.versionName}...")
 
         executor.execute {
             try {
@@ -281,7 +300,7 @@ object UpdateChecker {
 
                 isDownloading = false
                 mainHandler.post {
-                    installApkFile(context, targetFile)
+                    installApkFile(currentActivity ?: context, targetFile)
                 }
             } catch (e: Exception) {
                 isDownloading = false
@@ -304,6 +323,7 @@ object UpdateChecker {
             !appContext.packageManager.canRequestPackageInstalls()
         ) {
             pendingApkFile = apkFile
+            postToast(appContext, "Разрешите установку из этого источника")
             try {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -322,10 +342,28 @@ object UpdateChecker {
         }
 
         try {
+            userPromptOpened = false
             installViaPackageInstallerSession(appContext, apkFile)
+            scheduleFallbackTimer(targetContext, apkFile)
         } catch (_: Exception) {
             launchActionViewInstaller(targetContext, apkFile)
         }
+    }
+
+    private fun scheduleFallbackTimer(context: Context, apkFile: File) {
+        cancelFallbackTimer()
+        val r = Runnable {
+            if (!userPromptOpened && apkFile.exists()) {
+                launchActionViewInstaller(currentActivity ?: context, apkFile)
+            }
+        }
+        fallbackTimerRunnable = r
+        mainHandler.postDelayed(r, 1800L)
+    }
+
+    private fun cancelFallbackTimer() {
+        fallbackTimerRunnable?.let { mainHandler.removeCallbacks(it) }
+        fallbackTimerRunnable = null
     }
 
     private fun installViaPackageInstallerSession(appContext: Context, apkFile: File) {
@@ -336,9 +374,6 @@ object UpdateChecker {
             setAppPackageName(appContext.packageName)
             if (apkFile.length() > 0L) {
                 setSize(apkFile.length())
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
             }
         }
 
@@ -389,9 +424,11 @@ object UpdateChecker {
     }
 
     private fun launchActionViewInstaller(context: Context, apkFile: File) {
+        cancelFallbackTimer()
         try {
-            val authority = "${context.applicationContext.packageName}.fileprovider"
-            val apkUri = FileProvider.getUriForFile(context.applicationContext, authority, apkFile)
+            val appCtx = context.applicationContext
+            val authority = "${appCtx.packageName}.fileprovider"
+            val apkUri = FileProvider.getUriForFile(appCtx, authority, apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -435,7 +472,7 @@ object UpdateChecker {
             val tagName = obj.optString("tag_name", "").trim()
             val name = obj.optString("name", "").trim()
             val rawVersion = if (tagName.isNotEmpty()) tagName else name
-            val versionName = rawVersion.removePrefix("v").removePrefix("V").trim()
+            val versionName = normalizeVersionString(rawVersion)
             if (versionName.isEmpty()) continue
 
             val assets = obj.optJSONArray("assets") ?: continue
@@ -468,15 +505,17 @@ object UpdateChecker {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            pInfo.versionName ?: "0.0.0"
+            normalizeVersionString(pInfo.versionName ?: "0.0.0")
         } catch (_: Exception) {
             "0.0.0"
         }
     }
 
     private fun compareVersions(a: String, b: String): Int {
-        val partsA = a.split(".", "-", "_").mapNotNull { it.toIntOrNull() }
-        val partsB = b.split(".", "-", "_").mapNotNull { it.toIntOrNull() }
+        val cleanA = normalizeVersionString(a)
+        val cleanB = normalizeVersionString(b)
+        val partsA = cleanA.split(".", "-", "_").mapNotNull { it.toIntOrNull() }
+        val partsB = cleanB.split(".", "-", "_").mapNotNull { it.toIntOrNull() }
         val maxLen = maxOf(partsA.size, partsB.size)
         for (i in 0 until maxLen) {
             val va = partsA.getOrElse(i) { 0 }
@@ -488,11 +527,7 @@ object UpdateChecker {
 
     private fun postToast(context: Context, text: String) {
         mainHandler.post {
-            Toast.makeText(
-                ContextCompat.getMainExecutor(context) as? Context ?: context,
-                text,
-                Toast.LENGTH_SHORT
-            ).show()
+            Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show()
         }
     }
 }
