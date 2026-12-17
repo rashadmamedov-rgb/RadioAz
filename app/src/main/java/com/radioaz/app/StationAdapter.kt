@@ -79,8 +79,8 @@ class StationAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_station, parent, false)
+        val d = parent.resources.displayMetrics.density
         if (isGridMode) {
-            val d = parent.resources.displayMetrics.density
             val padH = (6 * d).roundToInt()
             val padV = (5 * d).roundToInt()
             v.layoutParams = RecyclerView.LayoutParams(
@@ -92,6 +92,18 @@ class StationAdapter(
             (v as? ViewGroup)?.apply {
                 clipChildren = false
                 clipToPadding = false
+            }
+        } else {
+            val isTabletOrCar = parent.resources.configuration.screenWidthDp >= 600
+            val tileSize = if (isTabletOrCar) (68 * d).roundToInt() else (74 * d).roundToInt()
+            v.findViewById<View>(R.id.stationTileBg)?.layoutParams?.let { bgLp ->
+                bgLp.width = tileSize
+                bgLp.height = tileSize
+                v.findViewById<View>(R.id.stationTileBg)?.layoutParams = bgLp
+            }
+            v.findViewById<TextView>(R.id.stationName)?.apply {
+                textSize = if (isTabletOrCar) 11.5f else 12f
+                includeFontPadding = true
             }
         }
         return VH(v)
