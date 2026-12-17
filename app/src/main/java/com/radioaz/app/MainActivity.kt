@@ -4263,7 +4263,7 @@ class MainActivity : AppCompatActivity() {
 
             val safeIdx = preferredStationIndex.coerceIn(0, stations.lastIndex)
             val activeId = stations.getOrNull(safeIdx)?.id
-            val anchorId = gridAnchorStationId ?: activeId
+            val anchorId = activeId ?: gridAnchorStationId
             gridAnchorStationId = anchorId
             val anchorIdx = stations.indexOfFirst { it.id == anchorId }.takeIf { it >= 0 } ?: safeIdx
             val centerStationChanged = anchorId != lastCenteredGridStationId
@@ -4401,6 +4401,7 @@ class MainActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 overScrollMode = View.OVER_SCROLL_NEVER
+                clipChildren = false
                 clipToPadding = false
             }
             return PageVH(rv)
