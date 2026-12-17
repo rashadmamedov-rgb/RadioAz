@@ -335,6 +335,7 @@ class MainActivity : AppCompatActivity() {
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
     private var trackScrollAnimator: ValueAnimator? = null
+    private var coverMarkScrollAnimator: ValueAnimator? = null
     private var lastAppliedTrackText: String? = null
     private var lastAppliedTrackCarMode: Boolean? = null
 
@@ -855,6 +856,52 @@ class MainActivity : AppCompatActivity() {
         tvCoverStreamBitrate = bitrateTv
     }
 
+    private fun stopCoverMarkScrollAnimator() {
+        coverMarkScrollAnimator?.cancel()
+        coverMarkScrollAnimator = null
+        tvCoverMark.setLayerType(View.LAYER_TYPE_NONE, null)
+        tvCoverMark.scrollTo(0, 0)
+    }
+
+    private fun startSmoothCoverMarkScrollIfNeeded(text: String) {
+        stopCoverMarkScrollAnimator()
+        tvCoverMark.maxLines = 1
+        tvCoverMark.isSingleLine = true
+        tvCoverMark.setHorizontallyScrolling(true)
+        tvCoverMark.ellipsize = null
+        tvCoverMark.isSelected = false
+        tvCoverMark.text = text
+
+        tvCoverMark.post {
+            if (isFinishing || isDestroyed) return@post
+            if (tvCoverMark.text?.toString() != text) return@post
+            val availW = (tvCoverMark.width - tvCoverMark.paddingLeft - tvCoverMark.paddingRight).coerceAtLeast(1)
+            val textW = tvCoverMark.paint.measureText(text).roundToInt()
+            val overflowPx = textW - availW
+            if (overflowPx <= 6) {
+                tvCoverMark.scrollTo(0, 0)
+                return@post
+            }
+
+            val distance = overflowPx + (16 * resources.displayMetrics.density).roundToInt()
+            val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
+
+            tvCoverMark.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            coverMarkScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
+                duration = durationMs
+                startDelay = 800L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val x = anim.animatedValue as Int
+                    tvCoverMark.scrollTo(x, 0)
+                }
+                start()
+            }
+        }
+    }
+
     private fun configureCoverMarkSingleLine(maxSp: Float) {
         val d = resources.displayMetrics.density
         val padH = (6 * d).toInt()
@@ -867,17 +914,20 @@ class MainActivity : AppCompatActivity() {
             isSingleLine = true
             setPadding(padH, 0, padH, 0)
             if (isSplitCar) {
-                setHorizontallyScrolling(false)
-                ellipsize = TextUtils.TruncateAt.END
+                setHorizontallyScrolling(true)
+                ellipsize = null
                 isSelected = false
                 textSize = maxSp.coerceIn(13f, 16f)
             } else {
                 setHorizontallyScrolling(true)
-                ellipsize = TextUtils.TruncateAt.MARQUEE
-                marqueeRepeatLimit = -1
-                isSelected = true
+                ellipsize = null
+                isSelected = false
                 textSize = maxSp.coerceIn(14f, 22f)
             }
+        }
+        val current = tvCoverMark.text?.toString().orEmpty()
+        if (current.isNotEmpty()) {
+            startSmoothCoverMarkScrollIfNeeded(current)
         }
     }
 
@@ -887,53 +937,34 @@ class MainActivity : AppCompatActivity() {
             resources.configuration.screenWidthDp < 720
 
         if (isSplitCar) {
-            tvCoverMark.maxLines = 1
-            tvCoverMark.isSingleLine = true
-            tvCoverMark.setHorizontallyScrolling(false)
-            tvCoverMark.ellipsize = TextUtils.TruncateAt.END
-            tvCoverMark.isSelected = false
             tvCoverMark.textSize = when {
-                text.length >= 14 -> 13f
-                text.length >= 10 -> 14.5f
+                text.length >= 16 -> 13f
+                text.length >= 12 -> 14.5f
                 else -> 16f
             }
-            tvCoverMark.text = text
-            return
         }
-
-        tvCoverMark.text = text
-        tvCoverMark.isSelected = false
-        tvCoverMark.ellipsize = TextUtils.TruncateAt.MARQUEE
-        tvCoverMark.marqueeRepeatLimit = -1
-        tvCoverMark.setHorizontallyScrolling(true)
-
-        tvCoverMark.post {
-            val availableW = (tvCoverMark.width - tvCoverMark.paddingLeft - tvCoverMark.paddingRight).coerceAtLeast(1)
-            val textW = tvCoverMark.paint.measureText(text)
-            val overflows = textW > availableW.toFloat()
-            tvCoverMark.isSelected = overflows
-            tvCoverMark.requestLayout()
-        }
+        startSmoothCoverMarkScrollIfNeeded(text)
     }
 
     private fun stopTrackScrollAnimator() {
         trackScrollAnimator?.cancel()
         trackScrollAnimator = null
-        tvTrackTitle.scrollX = 0
+        tvTrackTitle.setLayerType(View.LAYER_TYPE_NONE, null)
+        tvTrackTitle.scrollTo(0, 0)
     }
 
     private fun stopGridTrackScrollAnimator() {
         gridTrackScrollAnimator?.cancel()
         gridTrackScrollAnimator = null
         tvGridNowTrack?.setLayerType(View.LAYER_TYPE_NONE, null)
-        tvGridNowTrack?.scrollX = 0
+        tvGridNowTrack?.scrollTo(0, 0)
     }
 
     private fun stopGridStationScrollAnimator() {
         gridStationScrollAnimator?.cancel()
         gridStationScrollAnimator = null
         tvGridNowStation?.setLayerType(View.LAYER_TYPE_NONE, null)
-        tvGridNowStation?.scrollX = 0
+        tvGridNowStation?.scrollTo(0, 0)
     }
 
     private fun startSmoothGridStationScrollIfNeeded(tv: TextView, text: String) {
@@ -952,7 +983,7 @@ class MainActivity : AppCompatActivity() {
             val textW = tv.paint.measureText(text).roundToInt()
             val overflowPx = textW - availW
             if (overflowPx <= 6) {
-                tv.scrollX = 0
+                tv.scrollTo(0, 0)
                 return@post
             }
 
@@ -991,7 +1022,7 @@ class MainActivity : AppCompatActivity() {
             val textW = tv.paint.measureText(text).roundToInt()
             val overflowPx = textW - availW
             if (overflowPx <= 6) {
-                tv.scrollX = 0
+                tv.scrollTo(0, 0)
                 return@post
             }
 
@@ -1242,17 +1273,17 @@ class MainActivity : AppCompatActivity() {
             val textW = tvTrackTitle.paint.measureText(currentText).roundToInt()
             val overflowPx = textW - availW
             if (overflowPx <= 6) {
-                tvTrackTitle.scrollX = 0
+                tvTrackTitle.scrollTo(0, 0)
                 return@post
             }
 
-            val distance = overflowPx + (14 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
+            val distance = overflowPx + (18 * resources.displayMetrics.density).roundToInt()
+            val durationMs = (distance * 38L).coerceIn(2_400L, 13_000L)
 
             tvTrackTitle.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
-                startDelay = 900L
+                startDelay = 800L
                 repeatCount = ValueAnimator.INFINITE
                 repeatMode = ValueAnimator.RESTART
                 interpolator = LinearInterpolator()
@@ -1267,31 +1298,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyTrackMarqueeIfNeeded(text: String) {
         val isCarMode = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
+        val cleanText = text.trim()
 
         if (!isCarMode) {
-            if (lastAppliedTrackText != text || lastAppliedTrackCarMode != false) {
+            if (lastAppliedTrackText != cleanText || lastAppliedTrackCarMode != false) {
                 stopTrackScrollAnimator()
                 tvTrackTitle.maxLines = 1
                 tvTrackTitle.isSingleLine = true
                 tvTrackTitle.setHorizontallyScrolling(false)
                 tvTrackTitle.isSelected = false
                 tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
-                tvTrackTitle.text = text
-                lastAppliedTrackText = text
+                tvTrackTitle.text = cleanText
+                lastAppliedTrackText = cleanText
                 lastAppliedTrackCarMode = false
             }
             return
         }
 
-        stopTrackScrollAnimator()
-        tvTrackTitle.maxLines = 1
-        tvTrackTitle.isSingleLine = true
-        tvTrackTitle.setHorizontallyScrolling(false)
-        tvTrackTitle.isSelected = false
-        tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
-        tvTrackTitle.text = text
-        lastAppliedTrackText = text
-        lastAppliedTrackCarMode = true
+        if (lastAppliedTrackText != cleanText || lastAppliedTrackCarMode != true) {
+            lastAppliedTrackText = cleanText
+            lastAppliedTrackCarMode = true
+            startSmoothTrackScrollIfNeeded(cleanText)
+        }
     }
 
     private fun ensureCarTunerDeckAttached(isWideFullCar: Boolean, isSplitCar: Boolean) {
@@ -2742,7 +2770,7 @@ class MainActivity : AppCompatActivity() {
                 tvStationTitle.layoutParams = it
             }
             tvStationTitle.gravity = Gravity.CENTER
-            tvStationTitle.textSize = 31f
+            tvStationTitle.textSize = 32f
 
             trackLp?.let {
                 it.width = 0
@@ -2757,8 +2785,9 @@ class MainActivity : AppCompatActivity() {
                 it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
-            tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.textSize = 17f
+            tvTrackTitle.gravity = Gravity.CENTER_VERTICAL
+            tvTrackTitle.textSize = 20f
+            lastAppliedTrackText = null
             applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val tileW = (156 * d).toInt()
@@ -2847,7 +2876,7 @@ class MainActivity : AppCompatActivity() {
             tvCoverOnline.visibility = View.GONE
             tvCoverStreamBitrate?.visibility = View.GONE
             updateCoverBitrateBlink(false)
-            configureCoverMarkSingleLine(19f)
+            configureCoverMarkSingleLine(20f)
             tvCoverFm.textSize = 14f
         } else if (isSplitCar) {
             weatherLp?.let {
@@ -2973,8 +3002,8 @@ class MainActivity : AppCompatActivity() {
                 it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
-            tvTrackTitle.gravity = Gravity.CENTER
-            tvTrackTitle.textSize = 13.5f
+            tvTrackTitle.gravity = Gravity.CENTER_VERTICAL
+            tvTrackTitle.textSize = 16.5f
             tvTrackTitle.visibility = View.VISIBLE
             lastAppliedTrackText = null
             applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
@@ -3069,7 +3098,7 @@ class MainActivity : AppCompatActivity() {
             tvCoverStreamBitrate?.textSize = 15f
             tvCoverStreamBitrate?.setTextColor(Color.parseColor(ELECTRIC_BLUE_BITRATE))
             updateCoverBitrateBlink(mediaController?.isPlaying ?: RadioService.isPlayingNow)
-            configureCoverMarkSingleLine(15f)
+            configureCoverMarkSingleLine(15.5f)
             tvCoverFm.textSize = 12f
         }
     }
@@ -3138,7 +3167,7 @@ class MainActivity : AppCompatActivity() {
             tvTrackTitle.layoutParams = it
         }
         tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        tvTrackTitle.textSize = 12f
+        tvTrackTitle.textSize = 12.5f
 
         ctrlLp?.let {
             it.width = ConstraintLayout.LayoutParams.WRAP_CONTENT
@@ -3189,7 +3218,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         rvStations.layoutParams = rvStations.layoutParams.apply {
-            height = (86 * d).toInt()
+            height = (102 * d).toInt()
         }
         configureCoverMarkSingleLine(16f)
         tvCoverFm.textSize = 10f
@@ -3210,6 +3239,7 @@ class MainActivity : AppCompatActivity() {
 
         if (isGridTheme) {
             stopTrackScrollAnimator()
+            stopCoverMarkScrollAnimator()
             resetNonSplitTopRightConstraints()
             bgWaveView?.setAnimating(false)
             bgWaveView?.visibility = View.GONE
@@ -3341,9 +3371,10 @@ class MainActivity : AppCompatActivity() {
                     height = (124 * d).toInt()
                 }
                 tvStationTitle.textSize = 22f
-                tvTrackTitle.textSize = 14f
+                tvTrackTitle.textSize = 14.5f
+                rvStations.setPadding(0, 0, 0, (4 * d).toInt())
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (122 * d).toInt()
+                    height = (138 * d).toInt()
                 }
                 configureCoverMarkSingleLine(18f)
                 tvCoverFm.textSize = 14f
@@ -3366,8 +3397,9 @@ class MainActivity : AppCompatActivity() {
                 tvWeatherLocationDate.textSize = 13f
                 tvWeatherDetails.textSize = 18.5f
                 tvWeatherDetails.maxLines = 2
+                rvStations.setPadding(0, 0, 0, (6 * d).toInt())
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (124 * d).toInt()
+                    height = (142 * d).toInt()
                 }
             } else {
                 tvCoverOnline.visibility = View.GONE
@@ -3378,7 +3410,7 @@ class MainActivity : AppCompatActivity() {
                 tvWeatherDetails.maxLines = 2
                 rvStations.setPadding(0, 0, 0, (6 * d).toInt())
                 rvStations.layoutParams = rvStations.layoutParams.apply {
-                    height = (126 * d).toInt()
+                    height = (142 * d).toInt()
                 }
             }
             weatherWidgetBox.requestLayout()
@@ -4931,6 +4963,7 @@ class MainActivity : AppCompatActivity() {
 
         LogoLoader.load(this, station) { bmp ->
             if (ivCoverLogo.tag == expectedTag && bmp != null) {
+                stopCoverMarkScrollAnimator()
                 ivCoverLogo.setImageBitmap(bmp)
                 ivCoverLogo.visibility = View.VISIBLE
                 tvCoverMark.visibility = View.GONE
@@ -5005,6 +5038,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         stopTrackScrollAnimator()
+        stopCoverMarkScrollAnimator()
         stopGridTrackScrollAnimator()
         stopGridStationScrollAnimator()
         persistTripSessionState()
