@@ -80,10 +80,19 @@ class StationAdapter(
         val v = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_station, parent, false)
         if (isGridMode) {
+            val d = parent.resources.displayMetrics.density
+            val padH = (6 * d).roundToInt()
+            val padV = (5 * d).roundToInt()
             v.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                setMargins(padH, padV, padH, padV)
+            }
+            (v as? ViewGroup)?.apply {
+                clipChildren = false
+                clipToPadding = false
+            }
         }
         return VH(v)
     }
@@ -102,8 +111,8 @@ class StationAdapter(
         holder.nameText.text = station.name
         holder.card.strokeColor = if (isSelected) highlightBorderColor else Color.TRANSPARENT
         holder.card.strokeWidth = if (isSelected) (3.5f * d).roundToInt().coerceAtLeast(3) else 0
-        holder.card.scaleX = if (isSelected && isGridMode) 1.04f else 1.0f
-        holder.card.scaleY = if (isSelected && isGridMode) 1.04f else 1.0f
+        holder.card.scaleX = if (isSelected && isGridMode) 1.03f else 1.0f
+        holder.card.scaleY = if (isSelected && isGridMode) 1.03f else 1.0f
 
         holder.miniWave.visibility = if (isSelected) View.VISIBLE else View.GONE
         holder.miniWave.setAnimating(isSelected && isPlaying)
@@ -117,7 +126,7 @@ class StationAdapter(
         }
         holder.tileBg.background = bg
 
-        val tagKey = "\${station.id}_${station.logoUrl}_${station.name}"
+        val tagKey = "${station.id}_${station.logoUrl}_${station.name}"
         holder.ivLogo.tag = tagKey
         holder.ivLogo.visibility = View.GONE
         holder.tvMark.visibility = View.VISIBLE
