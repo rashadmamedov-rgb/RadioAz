@@ -35,6 +35,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.InputType
 import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
@@ -44,6 +45,7 @@ import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import android.view.animation.LinearInterpolator
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -298,6 +300,7 @@ class MainActivity : AppCompatActivity() {
     private var tvUpdateBadge: TextView? = null
     private var gridUpdateBadge: TextView? = null
     private var tvBottomTelemetry: TextView? = null
+    private var btnRoadNavigator: TextView? = null
 
     private var gridThemeContainer: View? = null
     private var tvGridHeaderWeather: TextView? = null
@@ -3289,6 +3292,7 @@ class MainActivity : AppCompatActivity() {
             ensureGridTelemetryCardAttached()
             updateGridHeaderWeatherText()
             UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
+            updateRoadNavigatorButton()
             refreshGroupButtonsUi()
             rebuildTileGridPages(force = true)
             updateRightDashboardClockAndTelemetry()
@@ -3420,6 +3424,7 @@ class MainActivity : AppCompatActivity() {
 
         refreshGroupButtonsUi()
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
+        updateRoadNavigatorButton()
         updateRightDashboardClockAndTelemetry()
     }
 
@@ -5060,9 +5065,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentReleaseNotes(): String {
         return when (prefs.languageCode) {
-            "az" -> "• Avto «Plitə» rejimində idarəetmə düymələri tam mərkəzə düzüldü, solda aktiv kanal adı və seçilmişlər düymələri yerləşdirildi.\n• Günlük və aylıq trafik göstəricilərinin yanında bir toxunuşla sıfırlama nişanı (↺) əlavə edildi.\n• Tənzimləmələr menyusuna ətraflı İstifadəçi Təlimatı əlavə edildi."
-            "en" -> "• In car Tile mode, centered the playback buttons under the page indicator with active station name and favorites on the left.\n• Added one-tap reset icon (↺) next to Daily and Monthly traffic counters.\n• Added a detailed User Guide inside Settings."
-            else -> "• В авторежиме «Плитка» кнопки управления выровнены строго по центру под индикатором страниц, а слева компактно размещены активный канал и избранное.\n• Добавлен значок быстрого сброса (↺) рядом с показателями трафика за день и за месяц.\n• В меню настроек добавлена подробная Инструкция пользователя."
+            "az" -> "• Avtomobil və planşet rejimi üçün Yol bələdçisi əlavə edildi: funksiya ayarlarda aktivləşdirildikdə 🧭 düyməsi görünür.\n• Bildiriş icazəsi vasitəsilə Waze canlı statusunun göstərilməsi.\n• Sürətli marşrut düymələri (Ev, İş, Bağ, Tras) — GPS koordinatlarının yadda saxlanması və bir toxunuşla Waze-də naviqasiyanın başladılması."
+            "en" -> "• Added Road Navigator for car/tablet mode: tap 🧭 once enabled in Settings.\n• Live Waze status preview via notification listener permission.\n• Quick route presets (Home, Work, Dacha, Highway) with coordinate saving (including current GPS) and one-tap Waze navigation."
+            else -> "• Добавлен Дорожный штурман для автомобильного и планшетного режима: кнопка 🧭 появляется после включения функции в настройках.\n• Отображение живого статуса Waze через доступ к уведомлениям.\n• Быстрые кнопки маршрутов (Дом, Работа, Дача, Трасса) с сохранением координат (в т.ч. по текущему GPS) и быстрым запуском навигации в Waze."
         }
     }
 
@@ -5206,6 +5211,345 @@ class MainActivity : AppCompatActivity() {
             tvGridHeaderWeather?.layoutParams = wLp
         }
         return badge
+    }
+
+    private fun ensureRoadNavigatorButtonAttached(): TextView? {
+        val root = mainRoot as? ConstraintLayout ?: return null
+        val existing = btnRoadNavigator
+        if (existing != null) return existing
+
+        val d = resources.displayMetrics.density
+        val sizePx = (40 * d).toInt()
+        val btn = TextView(this).apply {
+            id = View.generateViewId()
+            text = "🧭"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#3310B981"))
+                setStroke((1.5f * d).toInt().coerceAtLeast(1), Color.parseColor("#9934D399"))
+            }
+            visibility = View.GONE
+            setOnClickListener { showRoadNavigatorDialog() }
+            layoutParams = ConstraintLayout.LayoutParams(sizePx, sizePx).apply {
+                topToBottom = R.id.btnSettings
+                endToEnd = R.id.btnSettings
+                topMargin = (6 * d).toInt()
+            }
+        }
+        root.addView(btn)
+        btnRoadNavigator = btn
+        return btn
+    }
+
+    private fun updateRoadNavigatorButton() {
+        val shouldShow = prefs.deviceProfile != "phone" && prefs.roadNavigatorEnabled
+        if (!shouldShow) {
+            btnRoadNavigator?.visibility = View.GONE
+            return
+        }
+        val btn = ensureRoadNavigatorButtonAttached() ?: return
+        val d = resources.displayMetrics.density
+        val isWide = resources.configuration.screenWidthDp >= 720
+        val lp = btn.layoutParams as? ConstraintLayout.LayoutParams ?: return
+
+        if (prefs.layoutStyle == 1) {
+            lp.topToTop = ConstraintLayout.LayoutParams.UNSET
+            lp.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            lp.endToStart = ConstraintLayout.LayoutParams.UNSET
+            lp.topToBottom = R.id.btnSettings
+            lp.endToEnd = R.id.btnSettings
+            lp.topMargin = (6 * d).toInt()
+            lp.marginEnd = 0
+        } else if (isWide) {
+            lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            lp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+            lp.topToTop = R.id.btnSettings
+            lp.bottomToBottom = R.id.btnSettings
+            lp.endToStart = R.id.btnEq
+            lp.topMargin = 0
+            lp.marginEnd = (8 * d).toInt()
+        } else {
+            lp.topToTop = R.id.btnSettings
+            lp.bottomToBottom = R.id.btnSettings
+            lp.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            lp.endToEnd = ConstraintLayout.LayoutParams.UNSET
+            lp.endToStart = R.id.btnSettings
+            lp.topMargin = 0
+            lp.marginEnd = (6 * d).toInt()
+        }
+        btn.layoutParams = lp
+        btn.visibility = View.VISIBLE
+        btn.bringToFront()
+    }
+
+    private fun distanceKmFromCurrent(lat: Double, lon: Double): Double? {
+        val loc = lastTripLocation ?: return null
+        val results = FloatArray(1)
+        Location.distanceBetween(loc.latitude, loc.longitude, lat, lon, results)
+        return (results[0] / 1000.0)
+    }
+
+    private fun showRoadNavigatorDialog() {
+        val d = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((18 * d).toInt(), (12 * d).toInt(), (18 * d).toInt(), (12 * d).toInt())
+        }
+
+        val wazeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 12 * d
+                setColor(Color.parseColor("#240F172A"))
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#6660A5FA"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (12 * d).toInt()
+            }
+        }
+
+        val wazePermOk = WazeNotificationListener.isPermissionEnabled(this)
+        val wazeLive = WazeNotificationListener.currentActiveInfo()
+        val wazeTitleTv = TextView(this).apply {
+            text = tr("🧭 Waze (canlı status)", "🧭 Waze (живой статус)", "🧭 Waze (live status)")
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#60A5FA"))
+        }
+        val wazeBodyTv = TextView(this).apply {
+            textSize = 13.5f
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (4 * d).toInt()
+            }
+            text = when {
+                !wazePermOk -> tr(
+                    "Waze bildirişlərinə icazə verilməyib. Ayarlarda aktiv edin.",
+                    "Нет доступа к уведомлениям Waze. Нажмите ниже, чтобы включить.",
+                    "Waze notification access is off. Tap below to enable."
+                )
+                wazeLive != null -> wazeLive.summaryLine()
+                else -> tr(
+                    "Hazırda aktiv Waze marşrutu yoxdur.",
+                    "Активный маршрут в Waze сейчас не найден.",
+                    "No active Waze route right now."
+                )
+            }
+        }
+        wazeCard.addView(wazeTitleTv)
+        wazeCard.addView(wazeBodyTv)
+
+        if (!wazePermOk) {
+            val openPermBtn = Button(this).apply {
+                text = tr("İcazəni aç", "Открыть доступ к уведомлениям", "Open Notification Access")
+                isAllCaps = false
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            wazeCard.addView(openPermBtn)
+        }
+        container.addView(wazeCard)
+
+        val presetsTitle = TextView(this).apply {
+            text = tr(
+                "Sürətli marşrutlar (uzun bas — redaktə)",
+                "Быстрые маршруты (долгое нажатие — изменить)",
+                "Quick routes (long-press to edit)"
+            )
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (6 * d).toInt()
+            }
+        }
+        container.addView(presetsTitle)
+
+        val presets = RoutePresetRepository.loadPresets(this)
+        val activeRouteId = RoutePresetRepository.getActivePresetId(this)
+
+        for (preset in presets) {
+            val isActive = preset.id == activeRouteId
+            val distKm = if (preset.hasCoords()) distanceKmFromCurrent(preset.lat, preset.lon) else null
+            val subtitle = when {
+                !preset.hasCoords() -> tr("Koordinat təyin edilməyib", "Координаты не заданы", "No coordinates saved")
+                distKm != null -> String.format(Locale.US, "~%.1f km", distKm)
+                else -> String.format(Locale.US, "%.4f, %.4f", preset.lat, preset.lon)
+            }
+
+            val rowBtn = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = 11 * d
+                    setColor(if (isActive) Color.parseColor("#3310B981") else Color.parseColor("#241E293B"))
+                    setStroke(
+                        (1.2f * d).toInt().coerceAtLeast(1),
+                        if (isActive) Color.parseColor("#9934D399") else Color.parseColor("#475569")
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = (6 * d).toInt()
+                }
+                setOnClickListener {
+                    RoutePresetRepository.setActivePresetId(this@MainActivity, preset.id)
+                    if (preset.hasCoords()) {
+                        val launched = RoutePresetRepository.launchWazeNavigation(this@MainActivity, preset)
+                        if (!launched) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                tr("Waze tapılmadı", "Waze не найден", "Waze not found"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    } else {
+                        showEditRoutePresetDialog(preset, presets)
+                    }
+                }
+                setOnLongClickListener {
+                    showEditRoutePresetDialog(preset, presets)
+                    true
+                }
+            }
+
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            textCol.addView(TextView(this).apply {
+                text = if (isActive) "✓ ${preset.title}" else preset.title
+                textSize = 15.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+            })
+            textCol.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(Color.parseColor("#94A3B8"))
+            })
+
+            val editIcon = TextView(this).apply {
+                text = "✎"
+                textSize = 17f
+                setTextColor(Color.parseColor("#93C5FD"))
+                setPadding((10 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
+                setOnClickListener { showEditRoutePresetDialog(preset, presets) }
+            }
+
+            rowBtn.addView(textCol)
+            rowBtn.addView(editIcon)
+            container.addView(rowBtn)
+        }
+
+        val courseInfo = formatCourseDir(currentBearingDeg, prefs.languageCode)
+        val weatherLine = latestWeather?.detailedLine(prefs.languageCode).orEmpty()
+        val footerTv = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (6 * d).toInt()
+            }
+            text = listOf(
+                if (courseInfo != "—") "${tr("İstiqamət", "Курс", "Course")}: $courseInfo" else "",
+                if (weatherLine.isNotBlank()) weatherLine else ""
+            ).filter { it.isNotBlank() }.joinToString("\n")
+        }
+        if (footerTv.text.isNotBlank()) {
+            container.addView(footerTv)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(tr("Yol bələdçisi", "Дорожный штурман", "Road Navigator"))
+            .setView(container)
+            .setPositiveButton(tr("Bağla", "Закрыть", "Close"), null)
+            .show()
+    }
+
+    private fun showEditRoutePresetDialog(preset: RoutePreset, allPresets: MutableList<RoutePreset>) {
+        val d = resources.displayMetrics.density
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((18 * d).toInt(), (10 * d).toInt(), (18 * d).toInt(), (10 * d).toInt())
+        }
+        val titleInput = EditText(this).apply {
+            hint = tr("Ad (məs. Ev, Bağ)", "Название (например, Дача)", "Title")
+            setText(preset.title)
+        }
+        val latInput = EditText(this).apply {
+            hint = "Latitude (40.5175)"
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                InputType.TYPE_NUMBER_FLAG_SIGNED
+            if (preset.hasCoords()) setText(preset.lat.toString())
+        }
+        val lonInput = EditText(this).apply {
+            hint = "Longitude (50.1142)"
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                InputType.TYPE_NUMBER_FLAG_SIGNED
+            if (preset.hasCoords()) setText(preset.lon.toString())
+        }
+
+        val useGpsBtn = Button(this).apply {
+            text = tr("Cari GPS koordinatlarını götür", "Взять текущие координаты GPS", "Use current GPS coordinates")
+            isAllCaps = false
+            setOnClickListener {
+                val loc = lastTripLocation
+                if (loc != null) {
+                    latInput.setText(String.format(Locale.US, "%.6f", loc.latitude))
+                    lonInput.setText(String.format(Locale.US, "%.6f", loc.longitude))
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        tr("GPS siqnalı hələ yoxdur", "Сигнал GPS пока не получен", "No GPS fix yet"),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
+        box.addView(titleInput)
+        box.addView(latInput)
+        box.addView(lonInput)
+        box.addView(useGpsBtn)
+
+        AlertDialog.Builder(this)
+            .setTitle(tr("Marşrutu redaktə et", "Редактировать маршрут", "Edit route"))
+            .setView(box)
+            .setPositiveButton(tr("Yadda saxla", "Сохранить", "Save")) { _, _ ->
+                preset.title = titleInput.text.toString().trim().ifEmpty { preset.title }
+                preset.lat = latInput.text.toString().trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                preset.lon = lonInput.text.toString().trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                RoutePresetRepository.savePresets(this, allPresets)
+                showRoadNavigatorDialog()
+            }
+            .setNegativeButton(tr("Ləğv et", "Отмена", "Cancel"), null)
+            .show()
     }
 
     private fun startBlinkAnimation(view: View) {
