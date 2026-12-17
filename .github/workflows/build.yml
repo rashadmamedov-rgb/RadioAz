@@ -2,7 +2,7 @@ name: Build RadioAz APK
 
 on:
   push:
-    branches: [ "base-153" ]
+    branches: [ "V3-Main" ]
     paths-ignore:
       - "app/build.gradle.kts"
   workflow_dispatch:
@@ -17,31 +17,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: base-153
+          ref: V3-Main
 
       - name: Bump versionCode and versionName
         id: ver
         run: |
           CUR_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -n1)
-          CUR_CODE=${CUR_CODE:-205}
-          if [ "$CUR_CODE" -lt 206 ]; then
-            NEW_CODE=206
+          CUR_CODE=${CUR_CODE:-299}
+          if [ "$CUR_CODE" -lt 300 ]; then
+            NEW_CODE=300
           else
             NEW_CODE=$((CUR_CODE + 1))
           fi
 
           CUR_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | sed -E 's/versionName\s*=\s*"([^"]+)"/\1/' | head -n1)
-          CUR_NAME=${CUR_NAME:-2.1.58}
+          CUR_NAME=${CUR_NAME:-3.0.0}
 
-          MAJOR_MINOR=$(echo "$CUR_NAME" | grep -oE '^[0-9]+\.[0-9]+' || echo "2.1")
-          CUR_PATCH=$(echo "$CUR_NAME" | sed -E 's/^[0-9]+\.[0-9]+\.?([0-9]*).*/\1/')
-          if [ -z "$CUR_PATCH" ] || [ "$CUR_PATCH" -lt 58 ]; then
-            NEW_PATCH=59
+          if [[ "$CUR_NAME" != 3.* ]]; then
+            NEW_NAME="3.0.0"
+            MAJOR_MINOR="3.0"
           else
-            NEW_PATCH=$((CUR_PATCH + 1))
+            MAJOR_MINOR=$(echo "$CUR_NAME" | grep -oE '^[0-9]+\.[0-9]+' || echo "3.0")
+            CUR_PATCH=$(echo "$CUR_NAME" | sed -E 's/^[0-9]+\.[0-9]+\.?([0-9]*).*/\1/')
+            if [ -z "$CUR_PATCH" ]; then
+              NEW_PATCH=1
+            else
+              NEW_PATCH=$((CUR_PATCH + 1))
+            fi
+            NEW_NAME="${MAJOR_MINOR}.${NEW_PATCH}"
           fi
-
-          NEW_NAME="${MAJOR_MINOR}.${NEW_PATCH}"
 
           sed -i "s/versionCode\s*=\s*[0-9]*/versionCode = ${NEW_CODE}/" app/build.gradle.kts
           sed -i "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" app/build.gradle.kts
@@ -59,8 +63,8 @@ jobs:
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git add app/build.gradle.kts
           if ! git diff --staged --quiet; then
-            git commit -m "chore(release): bump version to v2-${{ steps.ver.outputs.v }} (${{ steps.ver.outputs.code }})"
-            git push origin HEAD:base-153
+            git commit -m "chore(release): bump version to v3-${{ steps.ver.outputs.v }} (${{ steps.ver.outputs.code }})"
+            git push origin HEAD:V3-Main
           fi
 
       - name: Set up JDK 17
@@ -85,18 +89,18 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Copy APK
-        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v3-${{ steps.ver.outputs.v }}.apk
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RadioAz-APK
-          path: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
+          name: RadioAz-APK-V3
+          path: RadioAz-v3-${{ steps.ver.outputs.v }}.apk
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2-${{ steps.ver.outputs.v }}
+          tag_name: v3-${{ steps.ver.outputs.v }}
           name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }})
-          files: RadioAz-v2-${{ steps.ver.outputs.v }}.apk
-          make_latest: true
+          files: RadioAz-v3-${{ steps.ver.outputs.v }}.apk
+          make_latest: false
