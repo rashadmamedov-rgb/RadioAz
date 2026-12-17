@@ -116,6 +116,56 @@ object StationRepository {
                 accent = "#9333EA",
                 audioKbps = 128,
                 isExtra = false
+            ),
+            Station(
+                id = "zaycevpop256",
+                name = "Zaycev.FM Pop",
+                streamUrl = "https://abs.zaycev.fm/pop256k",
+                subtitle = "Zaycev.FM • Pop 256k",
+                mark = "POP",
+                accent = "#EC4899",
+                audioKbps = 256,
+                isExtra = false
+            ),
+            Station(
+                id = "zaycevlove256",
+                name = "Zaycev.FM Love",
+                streamUrl = "https://abs.zaycev.fm/love256k",
+                subtitle = "Zaycev.FM • Love 256k",
+                mark = "LOVE",
+                accent = "#F43F5E",
+                audioKbps = 256,
+                isExtra = false
+            ),
+            Station(
+                id = "zaycevdisco256",
+                name = "Zaycev.FM Disco",
+                streamUrl = "https://abs.zaycev.fm/disco256k",
+                subtitle = "Zaycev.FM • Disco 256k",
+                mark = "DISCO",
+                accent = "#8B5CF6",
+                audioKbps = 256,
+                isExtra = false
+            ),
+            Station(
+                id = "laut1000hits",
+                name = "1000 Hits",
+                streamUrl = "https://1000hits.stream.laut.fm/1000hits",
+                subtitle = "Laut.fm • Hits",
+                mark = "1000",
+                accent = "#06B6D4",
+                audioKbps = 128,
+                isExtra = false
+            ),
+            Station(
+                id = "lautkapparadio",
+                name = "Kappa Radio",
+                streamUrl = "https://kapparadio.stream.laut.fm/kapparadio",
+                subtitle = "Laut.fm • Radio",
+                mark = "KAPPA",
+                accent = "#6366F1",
+                audioKbps = 128,
+                isExtra = false
             )
         )
     }
