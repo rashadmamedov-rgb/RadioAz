@@ -84,7 +84,6 @@ class MainActivity : AppCompatActivity() {
         const val TRIP_PAUSE_PROMPT_THRESHOLD_MS = 10L * 60L * 1000L // 10 минут
         const val TOTAL_CHANNELS_COUNT = 48
         const val ELECTRIC_BLUE_BITRATE = "#00E5FF"
-        const val TEST_EXPIRY_TIMESTAMP_MS = 1813176000000L // 17 июня 2027 00:00:00 (+04)
     }
 
     private enum class TelemetryIconType {
@@ -409,44 +408,6 @@ class MainActivity : AppCompatActivity() {
             }
             clockHandler.postDelayed(this, 80L)
         }
-    }
-
-    private fun isTestPeriodExpired(): Boolean {
-        return System.currentTimeMillis() >= TEST_EXPIRY_TIMESTAMP_MS
-    }
-
-    private fun checkAndHandleTestExpiration(): Boolean {
-        if (!isTestPeriodExpired()) return false
-
-        try {
-            mediaController?.pause()
-        } catch (_: Exception) {
-        }
-
-        val title = tr(
-            "Test müddəti başa çatdı",
-            "Период тестирования завершён",
-            "Test period has ended"
-        )
-        val message = tr(
-            "RadioAz tətbiqinin 6 aylıq test müddəti başa çatmışdır. İştirakınız üçün təşəkkür edirik.",
-            "6-месячный период тестирования приложения RadioAz подошёл к концу. Спасибо за участие!",
-            "The 6-month testing period for RadioAz has ended. Thank you for participating!"
-        )
-        val exitBtn = tr("Bağla", "Закрыть", "Exit")
-
-        try {
-            AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMessage(message)
-                .setCancelable(false)
-                .setPositiveButton(exitBtn) { _, _ ->
-                    finishAffinity()
-                }
-                .show()
-        } catch (_: Exception) {
-        }
-        return true
     }
 
     private fun updateChannelCounterDisplay() {
@@ -2545,8 +2506,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (checkAndHandleTestExpiration()) return
-
         try {
             initOrRestoreTripSession()
             audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -2559,6 +2518,11 @@ class MainActivity : AppCompatActivity() {
             updateResponsiveDashboardVisibility()
             refreshWeather(force = false)
             maybeShowWhatsNewOrFirstLaunch()
+
+            UpdateChecker.clearStaleUpdateIfInstalled(this)
+            UpdateChecker.checkForUpdates(this, silentIfUpToDate = true) { info ->
+                applyUpdateBadge(info)
+            }
         } catch (e: Throwable) {
             showFatalErrorDialog("Ошибка запуска MainActivity", e)
         }
@@ -2566,7 +2530,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (checkAndHandleTestExpiration()) return
         updateResponsiveDashboardVisibility()
         if (prefs.layoutStyle == 1) {
             lastGridViewportW = -1
@@ -2580,8 +2543,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (checkAndHandleTestExpiration()) return
-
         val nowMs = System.currentTimeMillis()
         initOrRestoreTripSession(nowMs)
         lastTripTickMs = nowMs
@@ -2589,6 +2550,8 @@ class MainActivity : AppCompatActivity() {
         prefs.applyLanguage()
         registerVolumeListeners()
         syncVolumeSeekBarFromSystem()
+        UpdateChecker.clearStaleUpdateIfInstalled(this)
+        UpdateChecker.resumePendingInstallIfNeeded(this)
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
         updateResponsiveDashboardVisibility()
         refreshWeather(force = false)
@@ -4230,7 +4193,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectStationByIndex(index: Int) {
-        if (checkAndHandleTestExpiration()) return
         if (index !in stations.indices) return
         gridAnchorStationId = stations[index].id
         updateUiForStation(index)
@@ -4978,8 +4940,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (checkAndHandleTestExpiration()) return
-
         val nowMs = System.currentTimeMillis()
         initOrRestoreTripSession(nowMs)
         lastAirTickMs = nowMs
