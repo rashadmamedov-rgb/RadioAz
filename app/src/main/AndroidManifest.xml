@@ -21,6 +21,7 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="application/vnd.android.package-archive" />
         </intent>
+        <package android:name="com.waze" />
     </queries>
 
     <application
@@ -65,6 +66,15 @@
         <service
             android:name=".FloatingPanelService"
             android:exported="false" />
+
+        <service
+            android:name=".WazeNotificationListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".BootReceiver"
