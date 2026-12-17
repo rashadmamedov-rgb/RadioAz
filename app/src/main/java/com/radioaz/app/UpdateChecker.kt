@@ -38,7 +38,7 @@ object UpdateChecker {
     private const val RELEASES_LIST_API =
         "https://api.github.com/repos/rashadmamedov-rgb/RadioAz/releases"
 
-    private const val V2_TAG_PREFIX = "v2-"
+    private const val V3_TAG_PREFIX = "v3-"
     private const val UPDATES_SUBDIR = "updates"
 
     @Volatile
@@ -156,12 +156,12 @@ object UpdateChecker {
         }
     }
 
-    private fun extractV2VersionName(tagName: String): String? {
+    private fun extractV3VersionName(tagName: String): String? {
         val trimmed = tagName.trim()
         return when {
-            trimmed.startsWith(V2_TAG_PREFIX, ignoreCase = true) ->
-                trimmed.substring(V2_TAG_PREFIX.length).removePrefix("v").removePrefix("V").trim()
-            trimmed.startsWith("v2.", ignoreCase = true) || trimmed.startsWith("2.") ->
+            trimmed.startsWith(V3_TAG_PREFIX, ignoreCase = true) ->
+                trimmed.substring(V3_TAG_PREFIX.length).removePrefix("v").removePrefix("V").trim()
+            trimmed.startsWith("v3.", ignoreCase = true) || trimmed.startsWith("3.") ->
                 trimmed.removePrefix("v").removePrefix("V").trim()
             else -> null
         }
@@ -205,7 +205,7 @@ object UpdateChecker {
                     readTimeout = 8000
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("Cache-Control", "no-cache")
-                    setRequestProperty("User-Agent", "RadioAz-Updater-V2")
+                    setRequestProperty("User-Agent", "RadioAz-Updater-V3")
                 }
 
                 if (conn.responseCode !in 200..299) {
@@ -238,7 +238,7 @@ object UpdateChecker {
                     if (isDraft || isPrerelease) continue
 
                     val tagName = json.optString("tag_name", "").trim()
-                    val remoteVer = extractV2VersionName(tagName) ?: continue
+                    val remoteVer = extractV3VersionName(tagName) ?: continue
                     val notes = json.optString("body", "").trim()
                     val assets = json.optJSONArray("assets") ?: continue
 
@@ -418,7 +418,7 @@ object UpdateChecker {
         }
 
         val appContext = activity.applicationContext
-        val fileName = "RadioAz-v2-${info.versionName}.apk"
+        val fileName = "RadioAz-v3-${info.versionName}.apk"
         val targetFile = File(getUpdatesDir(appContext), fileName)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !appContext.packageManager.canRequestPackageInstalls()) {
@@ -457,7 +457,7 @@ object UpdateChecker {
                     connectTimeout = 15_000
                     readTimeout = 20_000
                     setRequestProperty("Accept", "application/octet-stream")
-                    setRequestProperty("User-Agent", "RadioAz-Updater-V2")
+                    setRequestProperty("User-Agent", "RadioAz-Updater-V3")
                 }
 
                 if (conn.responseCode !in 200..299) {
@@ -619,9 +619,9 @@ object UpdateChecker {
     private fun getCurrentVersionName(context: Context): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "2.0.0"
+            pInfo.versionName ?: "3.0.0"
         } catch (_: Exception) {
-            "2.0.0"
+            "3.0.0"
         }
     }
 
