@@ -4235,6 +4235,7 @@ class MainActivity : AppCompatActivity() {
     private fun selectStationByIndex(index: Int) {
         if (index !in stations.indices) return
         gridAnchorStationId = stations[index].id
+        lastCenteredGridStationId = null
         updateUiForStation(index)
         val c = mediaController
         if (c != null && index < c.mediaItemCount) {
@@ -4257,6 +4258,7 @@ class MainActivity : AppCompatActivity() {
         val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
         val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
 
+        // Страница 0: активная станция строго по центру (для 15 плиток -> индекс 7, место 106 FM)
         val centerPage = MutableList(safePerPage) { slot ->
             val rel = slot - centerOffset
             val idx = (((safeCenter + rel) % n) + n) % n
@@ -4268,22 +4270,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         val pages = mutableListOf<MutableList<Station>>()
+        pages.add(centerPage)
+
         var cursor = 0
-        var insertedCenterPage = false
         while (cursor < n) {
             val end = minOf(cursor + safePerPage, n)
             val slice = allStations.subList(cursor, end).toMutableList()
-            val containsActive = slice.any { it.id == allStations[safeCenter].id }
-            if (containsActive) {
-                pages.add(centerPage)
-                insertedCenterPage = true
-            } else {
+            if (slice.none { it.id == allStations[safeCenter].id }) {
                 pages.add(slice)
             }
             cursor = end
-        }
-        if (!insertedCenterPage) {
-            pages.add(centerPage)
         }
         return pages
     }
@@ -4358,9 +4354,7 @@ class MainActivity : AppCompatActivity() {
             vp.adapter = null
             vp.adapter = newAdapter
 
-            val centeredPageIdx = pages.indexOfFirst { page ->
-                page.any { it.id == anchorId }
-            }.coerceAtLeast(0)
+            val centeredPageIdx = 0
             vp.setCurrentItem(centeredPageIdx, false)
             isUpdatingGridPageProgrammatically = false
             tvGridPageIndicator?.text = "${centeredPageIdx + 1} / ${pages.size}"
@@ -4374,6 +4368,23 @@ class MainActivity : AppCompatActivity() {
         override fun onPageSelected(position: Int) {
             val total = gridPagerAdapter?.itemCount ?: 1
             tvGridPageIndicator?.text = "${position + 1} / $total"
+            if (isUpdatingGridPageProgrammatically || stations.isEmpty()) return
+
+            val pageItems = gridPagerAdapter?.pageItemsAt(position) ?: return
+            if (position == 0 || pageItems.isEmpty()) return
+
+            val centerSlotIdx = (pageItems.size / 2).coerceIn(0, pageItems.lastIndex)
+            val candidate = pageItems[centerSlotIdx]
+            val globalIdx = stations.indexOfFirst { it.id == candidate.id }
+            if (globalIdx >= 0 && candidate.id != gridAnchorStationId) {
+                gridAnchorStationId = candidate.id
+                lastCenteredGridStationId = null
+                rebuildTileGridPages(
+                    force = true,
+                    resetToFirstPage = false,
+                    preferredStationIndex = globalIdx
+                )
+            }
         }
     }
 
