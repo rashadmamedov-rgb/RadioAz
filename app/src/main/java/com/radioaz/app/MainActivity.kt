@@ -859,17 +859,21 @@ class MainActivity : AppCompatActivity() {
     private fun stopCoverMarkScrollAnimator() {
         coverMarkScrollAnimator?.cancel()
         coverMarkScrollAnimator = null
+        tvCoverMark.animate().cancel()
+        tvCoverMark.alpha = 1f
         tvCoverMark.setLayerType(View.LAYER_TYPE_NONE, null)
         tvCoverMark.scrollTo(0, 0)
     }
 
     private fun startSmoothCoverMarkScrollIfNeeded(text: String) {
         stopCoverMarkScrollAnimator()
+        val d = resources.displayMetrics.density
         tvCoverMark.maxLines = 1
         tvCoverMark.isSingleLine = true
         tvCoverMark.setHorizontallyScrolling(true)
         tvCoverMark.ellipsize = null
         tvCoverMark.isSelected = false
+        tvCoverMark.alpha = 1f
         tvCoverMark.text = text
 
         tvCoverMark.post {
@@ -883,19 +887,28 @@ class MainActivity : AppCompatActivity() {
                 return@post
             }
 
-            val distance = overflowPx + (16 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 42L).coerceIn(2_400L, 12_000L)
+            val distance = overflowPx + (28 * d).roundToInt()
+            val durationMs = (distance * 48L).coerceIn(3_000L, 14_000L)
 
             tvCoverMark.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             coverMarkScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
                 duration = durationMs
-                startDelay = 800L
+                startDelay = 900L
                 repeatCount = ValueAnimator.INFINITE
                 repeatMode = ValueAnimator.RESTART
                 interpolator = LinearInterpolator()
+                var lastX = 0
                 addUpdateListener { anim ->
                     val x = anim.animatedValue as Int
-                    tvCoverMark.scrollTo(x, 0)
+                    if (x < lastX) {
+                        tvCoverMark.animate().cancel()
+                        tvCoverMark.alpha = 0.15f
+                        tvCoverMark.scrollTo(0, 0)
+                        tvCoverMark.animate().alpha(1f).setDuration(240L).start()
+                    } else {
+                        tvCoverMark.scrollTo(x, 0)
+                    }
+                    lastX = x
                 }
                 start()
             }
@@ -949,7 +962,10 @@ class MainActivity : AppCompatActivity() {
     private fun stopTrackScrollAnimator() {
         trackScrollAnimator?.cancel()
         trackScrollAnimator = null
+        tvTrackTitle.animate().cancel()
+        tvTrackTitle.alpha = 1f
         tvTrackTitle.setLayerType(View.LAYER_TYPE_NONE, null)
+        tvTrackTitle.gravity = Gravity.CENTER
         tvTrackTitle.scrollTo(0, 0)
     }
 
@@ -1042,6 +1058,85 @@ class MainActivity : AppCompatActivity() {
                 }
                 start()
             }
+        }
+    }
+
+    private fun startSmoothTrackScrollIfNeeded(text: String) {
+        stopTrackScrollAnimator()
+        val d = resources.displayMetrics.density
+        tvTrackTitle.maxLines = 1
+        tvTrackTitle.isSingleLine = true
+        tvTrackTitle.setHorizontallyScrolling(true)
+        tvTrackTitle.ellipsize = null
+        tvTrackTitle.isSelected = false
+        tvTrackTitle.alpha = 1f
+        tvTrackTitle.text = text
+
+        tvTrackTitle.post {
+            if (isFinishing || isDestroyed) return@post
+            if (tvTrackTitle.text?.toString() != text) return@post
+            val availW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
+            val textW = tvTrackTitle.paint.measureText(text).roundToInt()
+            val overflowPx = textW - availW
+            if (overflowPx <= 6) {
+                tvTrackTitle.gravity = Gravity.CENTER
+                tvTrackTitle.scrollTo(0, 0)
+                return@post
+            }
+
+            tvTrackTitle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            val distance = overflowPx + (24 * d).roundToInt()
+            val durationMs = (distance * 45L).coerceIn(3_200L, 15_000L)
+
+            tvTrackTitle.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
+                duration = durationMs
+                startDelay = 900L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
+                var lastX = 0
+                addUpdateListener { anim ->
+                    val x = anim.animatedValue as Int
+                    if (x < lastX) {
+                        tvTrackTitle.animate().cancel()
+                        tvTrackTitle.alpha = 0.15f
+                        tvTrackTitle.scrollTo(0, 0)
+                        tvTrackTitle.animate().alpha(1f).setDuration(220L).start()
+                    } else {
+                        tvTrackTitle.scrollTo(x, 0)
+                    }
+                    lastX = x
+                }
+                start()
+            }
+        }
+    }
+
+    private fun applyTrackMarqueeIfNeeded(text: String) {
+        val isCarMode = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
+        val cleanText = text.trim()
+
+        if (!isCarMode) {
+            if (lastAppliedTrackText != cleanText || lastAppliedTrackCarMode != false) {
+                stopTrackScrollAnimator()
+                tvTrackTitle.maxLines = 1
+                tvTrackTitle.isSingleLine = true
+                tvTrackTitle.setHorizontallyScrolling(false)
+                tvTrackTitle.isSelected = false
+                tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
+                tvTrackTitle.gravity = Gravity.CENTER
+                tvTrackTitle.text = cleanText
+                lastAppliedTrackText = cleanText
+                lastAppliedTrackCarMode = false
+            }
+            return
+        }
+
+        if (lastAppliedTrackText != cleanText || lastAppliedTrackCarMode != true) {
+            lastAppliedTrackText = cleanText
+            lastAppliedTrackCarMode = true
+            startSmoothTrackScrollIfNeeded(cleanText)
         }
     }
 
@@ -1254,71 +1349,6 @@ class MainActivity : AppCompatActivity() {
         if (lastAppliedGridTrackText != displayTrack) {
             lastAppliedGridTrackText = displayTrack
             startSmoothGridTrackScrollIfNeeded(trackTv, displayTrack)
-        }
-    }
-
-    private fun startSmoothTrackScrollIfNeeded(text: String) {
-        stopTrackScrollAnimator()
-        tvTrackTitle.maxLines = 1
-        tvTrackTitle.isSingleLine = true
-        tvTrackTitle.setHorizontallyScrolling(true)
-        tvTrackTitle.ellipsize = null
-        tvTrackTitle.isSelected = false
-        tvTrackTitle.text = text
-
-        tvTrackTitle.post {
-            if (isFinishing || isDestroyed) return@post
-            val currentText = tvTrackTitle.text?.toString() ?: return@post
-            val availW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
-            val textW = tvTrackTitle.paint.measureText(currentText).roundToInt()
-            val overflowPx = textW - availW
-            if (overflowPx <= 6) {
-                tvTrackTitle.scrollTo(0, 0)
-                return@post
-            }
-
-            val distance = overflowPx + (18 * resources.displayMetrics.density).roundToInt()
-            val durationMs = (distance * 38L).coerceIn(2_400L, 13_000L)
-
-            tvTrackTitle.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            trackScrollAnimator = ValueAnimator.ofInt(0, distance).apply {
-                duration = durationMs
-                startDelay = 800L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.RESTART
-                interpolator = LinearInterpolator()
-                addUpdateListener { anim ->
-                    val x = anim.animatedValue as Int
-                    tvTrackTitle.scrollTo(x, 0)
-                }
-                start()
-            }
-        }
-    }
-
-    private fun applyTrackMarqueeIfNeeded(text: String) {
-        val isCarMode = prefs.deviceProfile != "phone" && prefs.layoutStyle == 0
-        val cleanText = text.trim()
-
-        if (!isCarMode) {
-            if (lastAppliedTrackText != cleanText || lastAppliedTrackCarMode != false) {
-                stopTrackScrollAnimator()
-                tvTrackTitle.maxLines = 1
-                tvTrackTitle.isSingleLine = true
-                tvTrackTitle.setHorizontallyScrolling(false)
-                tvTrackTitle.isSelected = false
-                tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
-                tvTrackTitle.text = cleanText
-                lastAppliedTrackText = cleanText
-                lastAppliedTrackCarMode = false
-            }
-            return
-        }
-
-        if (lastAppliedTrackText != cleanText || lastAppliedTrackCarMode != true) {
-            lastAppliedTrackText = cleanText
-            lastAppliedTrackCarMode = true
-            startSmoothTrackScrollIfNeeded(cleanText)
         }
     }
 
@@ -2785,7 +2815,7 @@ class MainActivity : AppCompatActivity() {
                 it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
-            tvTrackTitle.gravity = Gravity.CENTER_VERTICAL
+            tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 20f
             lastAppliedTrackText = null
             applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
@@ -3002,7 +3032,7 @@ class MainActivity : AppCompatActivity() {
                 it.topMargin = (2 * d).toInt()
                 tvTrackTitle.layoutParams = it
             }
-            tvTrackTitle.gravity = Gravity.CENTER_VERTICAL
+            tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 16.5f
             tvTrackTitle.visibility = View.VISIBLE
             lastAppliedTrackText = null
@@ -4258,7 +4288,6 @@ class MainActivity : AppCompatActivity() {
         val centerOffset = (safePerPage / 2).coerceIn(0, safePerPage - 1)
         val safeCenter = centerGlobalIndex.coerceIn(0, n - 1)
 
-        // Страница 0: активная станция строго по центру (для 15 плиток -> индекс 7, место 106 FM)
         val centerPage = MutableList(safePerPage) { slot ->
             val rel = slot - centerOffset
             val idx = (((safeCenter + rel) % n) + n) % n
@@ -5016,7 +5045,10 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         st?.subtitle ?: ""
                     }
-                    applyTrackMarqueeIfNeeded(if (!combined.isNullOrBlank()) combined else fallback)
+                    val targetTrack = if (!combined.isNullOrBlank()) combined else fallback
+                    if (targetTrack.trim() != lastAppliedTrackText) {
+                        applyTrackMarqueeIfNeeded(targetTrack)
+                    }
                     updateRightDashboardClockAndTelemetry()
                 }
             })
