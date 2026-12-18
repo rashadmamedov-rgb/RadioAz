@@ -10,7 +10,6 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -28,7 +27,6 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: Prefs
     private lateinit var tvOverlayStatus: TextView
-    private var tvWazeListenerStatus: TextView? = null
 
     private fun tr(az: String, ru: String, en: String): String {
         return when (prefs.languageCode) {
@@ -138,153 +136,6 @@ class SettingsActivity : AppCompatActivity() {
                 "NO ADS, NO TRACKING, FREE."
             )
         )
-    }
-
-    private fun refreshWazeListenerStatusLabel() {
-        val tv = tvWazeListenerStatus ?: return
-        val enabled = WazeNotificationListener.isPermissionEnabled(this)
-        tv.text = if (enabled) {
-            tr("Waze bildirişləri: aktiv", "Уведомления Waze: доступ открыт", "Waze notifications: enabled")
-        } else {
-            tr("Waze bildirişləri: icazə tələb olunur", "Уведомления Waze: настроить доступ", "Waze notifications: grant access")
-        }
-        tv.setTextColor(if (enabled) Color.parseColor("#86EFAC") else Color.parseColor("#93C5FD"))
-    }
-
-    private fun ensureRoadNavigatorCardAttached() {
-        val anchor = findViewById<View>(R.id.tvCarHint) ?: findViewById<View>(R.id.swOpenOnBoot) ?: return
-        val parent = anchor.parent as? ViewGroup ?: return
-        val existing = parent.findViewWithTag<View>("radioaz_road_navigator_card")
-        if (prefs.deviceProfile == "phone") {
-            existing?.visibility = View.GONE
-            return
-        }
-        if (existing != null) {
-            existing.visibility = View.VISIBLE
-            refreshWazeListenerStatusLabel()
-            return
-        }
-
-        val d = resources.displayMetrics.density
-        val card = LinearLayout(this).apply {
-            tag = "radioaz_road_navigator_card"
-            orientation = LinearLayout.VERTICAL
-            val padH = (14 * d).toInt()
-            val padV = (12 * d).toInt()
-            setPadding(padH, padV, padH, padV)
-            background = GradientDrawable().apply {
-                cornerRadius = 14 * d
-                setColor(Color.parseColor("#1A10B981"))
-                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.parseColor("#6634D399"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (10 * d).toInt()
-                bottomMargin = (6 * d).toInt()
-            }
-        }
-
-        val swNav = MaterialSwitch(this).apply {
-            text = tr(
-                "Yol bələdçisi (Waze + sürətli marşrutlar)",
-                "Дорожный штурман (Waze + быстрые маршруты)",
-                "Road Navigator (Waze + quick routes)"
-            )
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.text_primary))
-            isChecked = prefs.roadNavigatorEnabled
-            setOnCheckedChangeListener { _, isChecked ->
-                prefs.roadNavigatorEnabled = isChecked
-                Toast.makeText(
-                    this@SettingsActivity,
-                    if (isChecked) {
-                        tr("Şтурman düyməsi əsas ekranda görünəcək", "Кнопка штурмана появится на главном экране", "Navigator button will appear on main screen")
-                    } else {
-                        tr("Şтурman söndürüldü", "Штурман отключён", "Navigator disabled")
-                    },
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-
-        val descTv = TextView(this).apply {
-            text = tr(
-                "Aktiv olduqda əsas ekranda bələdçi düyməsi yaranır: Waze məlumatını və ev/iş/bağ/trassa kimi sürətli marşrutları göstərir.",
-                "При включении на главном экране появляется кнопка штурмана: показывает данные из Waze и быстрые кнопки маршрутов (Дом, Работа, Дача, Трасса).",
-                "When enabled, adds a navigator button on the main screen with Waze status and quick route buttons."
-            )
-            textSize = 12.5f
-            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.text_primary))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (4 * d).toInt()
-            }
-        }
-
-        val wazeAccessRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (8 * d).toInt()
-            }
-            setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = 10 * d
-                setColor(Color.parseColor("#240F172A"))
-                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#5560A5FA"))
-            }
-            setOnClickListener {
-                try {
-                    startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                } catch (_: Exception) {
-                    Toast.makeText(
-                        this@SettingsActivity,
-                        tr(
-                            "Sistem ayarlarında Bildiriş girişinə keçin",
-                            "Откройте «Доступ к уведомлениям» в настройках Android",
-                            "Open Notification Access in Android settings"
-                        ),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-
-        val statusTv = TextView(this).apply {
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        tvWazeListenerStatus = statusTv
-
-        val openPermTv = TextView(this).apply {
-            text = tr("Aç →", "Открыть →", "Open →")
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#60A5FA"))
-        }
-
-        wazeAccessRow.addView(statusTv)
-        wazeAccessRow.addView(openPermTv)
-
-        card.addView(swNav)
-        card.addView(descTv)
-        card.addView(wazeAccessRow)
-
-        refreshWazeListenerStatusLabel()
-
-        val insertIdx = (parent.indexOfChild(anchor) + 1).coerceIn(0, parent.childCount)
-        parent.addView(card, insertIdx)
     }
 
     private fun buildUserGuideText(): String {
@@ -441,7 +292,6 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
 
         applyXmlLabelsByLanguage()
-        ensureRoadNavigatorCardAttached()
         ensureUserGuideCardAttached()
 
         val btnClose = findViewById<TextView>(R.id.btnCloseSettings)
@@ -546,7 +396,6 @@ class SettingsActivity : AppCompatActivity() {
         }
         rgDeviceProfile.setOnCheckedChangeListener { _, checkedId ->
             prefs.deviceProfile = if (checkedId == R.id.rbProfilePhone) "phone" else "car"
-            ensureRoadNavigatorCardAttached()
             val msg = if (prefs.deviceProfile == "phone") {
                 tr("Rejim: Telefon", "Режим: Телефон", "Mode: Phone")
             } else {
@@ -792,8 +641,6 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        ensureRoadNavigatorCardAttached()
-        refreshWazeListenerStatusLabel()
         val l = prefs.languageCode
         tvOverlayStatus.text = if (Settings.canDrawOverlays(this)) {
             when (l) {
