@@ -59,11 +59,6 @@ class Prefs(context: Context) {
         get() = sp.getString("device_profile", "car") ?: "car"
         set(value) = sp.edit().putString("device_profile", value).apply()
 
-    // Road Navigator (Waze + quick routes) — active only when deviceProfile != "phone"
-    var roadNavigatorEnabled: Boolean
-        get() = sp.getBoolean("road_navigator_enabled", false)
-        set(value) = sp.edit().putBoolean("road_navigator_enabled", value).apply()
-
     // 0 = Full quality, 1 = Save on mobile data
     var mobileDataMode: Int
         get() = sp.getInt("mobile_data_mode", 0)
