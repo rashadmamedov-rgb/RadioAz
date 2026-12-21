@@ -39,6 +39,18 @@ data class Station(
 
 object StationRepository {
 
+    private const val ICTIMAI_RADIO_URL = "https://stream.itv.az/rtmp:/radio/playlist.m3u8"
+
+    private fun isIctimaiRadio(id: String, name: String): Boolean {
+        val cleanId = id.trim().lowercase()
+        val cleanName = name.trim().lowercase()
+        return cleanId.contains("ictimai") ||
+            cleanId.contains("itv") ||
+            cleanName.contains("ictimai") ||
+            cleanName.contains("içtimai") ||
+            cleanName.contains("i̇ctimai")
+    }
+
     private fun naxcivanRadioStation(): Station {
         return Station(
             id = "naxcivan1041fm",
@@ -209,6 +221,10 @@ object StationRepository {
                         item.streamUrl = "https://yayin5.radyohizmeti.com/8140/stream"
                         migrated = true
                     }
+                    if (isIctimaiRadio(item.id, item.name) && item.streamUrl != ICTIMAI_RADIO_URL) {
+                        item.streamUrl = ICTIMAI_RADIO_URL
+                        migrated = true
+                    }
                     val defMatch = defaultsById[item.id]
                     if (defMatch != null) {
                         if (item.logoUrl.isNullOrBlank() && !defMatch.logoUrl.isNullOrBlank()) {
@@ -325,8 +341,11 @@ object StationRepository {
             val o = arr.getJSONObject(i)
             val id = o.optString("id", "st_$i")
             val name = o.optString("name", "Radio $i")
-            val url = o.optString("audioURL", "")
+            var url = o.optString("audioURL", "")
             if (url.isBlank() || isRemovedStation(id, name)) continue
+            if (isIctimaiRadio(id, name)) {
+                url = ICTIMAI_RADIO_URL
+            }
             list.add(
                 Station(
                     id = id,
