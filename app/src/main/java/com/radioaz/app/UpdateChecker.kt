@@ -53,6 +53,8 @@ object UpdateChecker {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    fun isCustomUpdateEnabled(): Boolean = BuildConfig.ENABLE_CUSTOM_UPDATE_CHECK
+
     private fun getUpdatesDir(context: Context): File {
         val dir = File(context.cacheDir, UPDATES_SUBDIR)
         if (!dir.exists()) {
@@ -62,6 +64,11 @@ object UpdateChecker {
     }
 
     fun clearStaleUpdateIfInstalled(context: Context) {
+        if (!isCustomUpdateEnabled()) {
+            availableUpdate = null
+            pendingInstallApkPath = null
+            return
+        }
         val curInfo = availableUpdate ?: return
         val currentVer = getCurrentVersionName(context)
         if (compareVersions(curInfo.versionName, currentVer) <= 0) {
@@ -70,6 +77,10 @@ object UpdateChecker {
     }
 
     fun resumePendingInstallIfNeeded(activity: Activity) {
+        if (!isCustomUpdateEnabled()) {
+            pendingInstallApkPath = null
+            return
+        }
         activeActivityRef = WeakReference(activity)
         val path = pendingInstallApkPath ?: return
         val file = File(path)
@@ -103,6 +114,7 @@ object UpdateChecker {
     }
 
     private fun promptUnknownSourcesPermission(context: Context, apkFile: File): Boolean {
+        if (!isCustomUpdateEnabled()) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
         if (context.packageManager.canRequestPackageInstalls()) return true
 
@@ -192,6 +204,11 @@ object UpdateChecker {
         silentIfUpToDate: Boolean = true,
         onUpdateAvailable: ((ReleaseUpdateInfo) -> Unit)? = null
     ) {
+        if (!isCustomUpdateEnabled()) {
+            availableUpdate = null
+            pendingInstallApkPath = null
+            return
+        }
         activeActivityRef = WeakReference(activity)
         clearStaleUpdateIfInstalled(activity)
         Thread {
@@ -314,6 +331,7 @@ object UpdateChecker {
     }
 
     fun showUpdateDialog(activity: Activity, info: ReleaseUpdateInfo) {
+        if (!isCustomUpdateEnabled()) return
         if (activity.isFinishing) return
         activeActivityRef = WeakReference(activity)
         val currentVer = getCurrentVersionName(activity)
@@ -409,6 +427,7 @@ object UpdateChecker {
     }
 
     fun startDownloadAndInstall(activity: Activity, info: ReleaseUpdateInfo) {
+        if (!isCustomUpdateEnabled()) return
         if (activity.isFinishing) return
         activeActivityRef = WeakReference(activity)
         val currentVer = getCurrentVersionName(activity)
@@ -569,6 +588,7 @@ object UpdateChecker {
     }
 
     fun installApkFile(context: Context, apkFile: File) {
+        if (!isCustomUpdateEnabled()) return
         try {
             if (!promptUnknownSourcesPermission(context, apkFile)) {
                 return
