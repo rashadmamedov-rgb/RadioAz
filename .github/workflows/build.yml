@@ -1,4 +1,4 @@
-name: Build RadioAz APK
+name: Build RadioAz AAB & APK
 
 on:
   push:
@@ -85,22 +85,60 @@ jobs:
           fi
           chmod +x gradlew
 
-      - name: Build APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/radioaz-release.keystore"
+            echo "ready=true" >> $GITHUB_OUTPUT
+          else
+            echo "::warning::KEYSTORE_BASE64 not set; release signing will fall back to debug keystore."
+            echo "ready=false" >> $GITHUB_OUTPUT
+          fi
 
-      - name: Copy APK
-        run: cp app/build/outputs/apk/debug/*.apk RadioAz-v3-${{ steps.ver.outputs.v }}.apk
+      - name: Build signed AAB (playRelease) and APK (directRelease)
+        env:
+          RELEASE_STORE_FILE: ${{ runner.temp }}/radioaz-release.keystore
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew bundlePlayRelease assembleDirectRelease --stacktrace
 
-      - name: Upload Artifact
+      - name: Verify AAB signature
+        if: steps.keystore.outputs.ready == 'true'
+        run: |
+          AAB_PATH=$(find app/build/outputs/bundle/playRelease -name "*.aab" | head -n1)
+          test -n "$AAB_PATH"
+          jarsigner -verify -verbose -certs "$AAB_PATH" | head -n 20
+
+      - name: Package artifacts
+        run: |
+          AAB_SRC=$(find app/build/outputs/bundle/playRelease -name "*.aab" | head -n1)
+          APK_SRC=$(find app/build/outputs/apk/directRelease -name "*.apk" | head -n1)
+          cp "$AAB_SRC" "RadioAz-play-v3-${{ steps.ver.outputs.v }}.aab"
+          cp "$APK_SRC" "RadioAz-direct-v3-${{ steps.ver.outputs.v }}.apk"
+
+      - name: Cleanup release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/radioaz-release.keystore"
+
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RadioAz-APK-V3
-          path: RadioAz-v3-${{ steps.ver.outputs.v }}.apk
+          name: RadioAz-V3-${{ steps.ver.outputs.v }}
+          path: |
+            RadioAz-play-v3-${{ steps.ver.outputs.v }}.aab
+            RadioAz-direct-v3-${{ steps.ver.outputs.v }}.apk
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v3-${{ steps.ver.outputs.v }}
           name: RadioAz ${{ steps.ver.outputs.mm }} (${{ steps.ver.outputs.v }})
-          files: RadioAz-v3-${{ steps.ver.outputs.v }}.apk
+          files: |
+            RadioAz-play-v3-${{ steps.ver.outputs.v }}.aab
+            RadioAz-direct-v3-${{ steps.ver.outputs.v }}.apk
           make_latest: false
