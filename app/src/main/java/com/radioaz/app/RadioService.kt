@@ -342,13 +342,6 @@ class RadioService : MediaSessionService() {
             if (bmp != null) {
                 val jpeg = bitmapToJpegBytes(bmp)
                 artworkBytesCache["logo_${station.id}"] = jpeg
-                if (currentStationIndex == index) {
-                    reconnectHandler.postDelayed({
-                        if (currentStationIndex == index) {
-                            pushStationMetadata(index, jpeg, lastLiveTrackTitle)
-                        }
-                    }, 350L)
-                }
             }
         }
     }
@@ -467,16 +460,6 @@ class RadioService : MediaSessionService() {
                 }
 
                 if (combined == null) {
-                    if (activeMetadata != MediaMetadata.EMPTY) {
-                        Handler(Looper.getMainLooper()).post {
-                            sessionPlayerListeners.forEach { l ->
-                                try {
-                                    l.onMediaMetadataChanged(activeMetadata)
-                                } catch (_: Exception) {
-                                }
-                            }
-                        }
-                    }
                     return
                 }
                 applyLiveTrackCandidate(combined)
