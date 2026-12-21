@@ -31,16 +31,22 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.CopyOnWriteArrayList
@@ -50,7 +56,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -116,6 +121,17 @@ class RadioService : MediaSessionService() {
             instance?.applyCurrentStationVolume()
         }
 
+        private fun switchToIndex(svc: RadioService, targetIndex: Int) {
+            if (svc.player.mediaItemCount == 0) return
+            val clamped = targetIndex.coerceIn(0, svc.player.mediaItemCount - 1)
+            svc.reconnectHandler.removeCallbacksAndMessages(null)
+            svc.triedFallbackIndices.clear()
+            svc.player.stop()
+            svc.player.seekTo(clamped, C.TIME_UNSET)
+            svc.player.prepare()
+            svc.player.play()
+        }
+
         fun playPause() {
             val svc = instance ?: return
             if (svc.player.isPlaying) {
@@ -124,6 +140,7 @@ class RadioService : MediaSessionService() {
                 svc.reconnectHandler.removeCallbacksAndMessages(null)
                 svc.triedFallbackIndices.clear()
                 if (svc.player.playerError != null) {
+                    svc.player.stop()
                     svc.player.seekTo(svc.player.currentMediaItemIndex, C.TIME_UNSET)
                 }
                 svc.player.prepare()
@@ -133,30 +150,24 @@ class RadioService : MediaSessionService() {
 
         fun nextStation() {
             val svc = instance ?: return
-            svc.reconnectHandler.removeCallbacksAndMessages(null)
-            svc.triedFallbackIndices.clear()
-            svc.player.seekToNextMediaItem()
-            svc.player.prepare()
-            svc.player.play()
+            val count = svc.player.mediaItemCount
+            if (count <= 0) return
+            val nextIdx = (svc.player.currentMediaItemIndex + 1) % count
+            switchToIndex(svc, nextIdx)
         }
 
         fun prevStation() {
             val svc = instance ?: return
-            svc.reconnectHandler.removeCallbacksAndMessages(null)
-            svc.triedFallbackIndices.clear()
-            svc.player.seekToPreviousMediaItem()
-            svc.player.prepare()
-            svc.player.play()
+            val count = svc.player.mediaItemCount
+            if (count <= 0) return
+            val prevIdx = (svc.player.currentMediaItemIndex - 1 + count) % count
+            switchToIndex(svc, prevIdx)
         }
 
         fun selectStation(index: Int) {
             val svc = instance ?: return
             if (index in currentStations.indices) {
-                svc.reconnectHandler.removeCallbacksAndMessages(null)
-                svc.triedFallbackIndices.clear()
-                svc.player.seekTo(index, C.TIME_UNSET)
-                svc.player.prepare()
-                svc.player.play()
+                switchToIndex(svc, index)
             }
         }
     }
@@ -170,6 +181,13 @@ class RadioService : MediaSessionService() {
             name.contains("içtimai") ||
             name.contains("i̇ctimai") ||
             station.streamUrl.contains(ITV_HOST, ignoreCase = true)
+    }
+
+    private fun isIctimaiMediaItem(mediaItem: MediaItem): Boolean {
+        val uriStr = mediaItem.localConfiguration?.uri?.toString().orEmpty()
+        return mediaItem.mediaId.contains("ictimai", ignoreCase = true) ||
+            mediaItem.mediaId.contains("itv", ignoreCase = true) ||
+            uriStr.contains(ITV_HOST, ignoreCase = true)
     }
 
     private fun fallbackStreamUrlFor(station: Station): String? {
@@ -230,9 +248,9 @@ class RadioService : MediaSessionService() {
                 private var response: Response? = null
                 private var uri: Uri? = null
 
-                override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) = Unit
+                override fun addTransferListener(transferListener: TransferListener) = Unit
 
-                override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+                override fun open(dataSpec: DataSpec): Long {
                     uri = dataSpec.uri
                     val reqBuilder = Request.Builder()
                         .url(dataSpec.uri.toString())
@@ -246,7 +264,7 @@ class RadioService : MediaSessionService() {
                     val resp = callInstance.execute()
                     if (!resp.isSuccessful) {
                         resp.close()
-                        throw java.io.IOException("HTTP ${resp.code} for ${dataSpec.uri}")
+                        throw IOException("HTTP ${resp.code} for ${dataSpec.uri}")
                     }
                     response = resp
                     return resp.body?.contentLength() ?: C.LENGTH_UNSET.toLong()
@@ -270,50 +288,6 @@ class RadioService : MediaSessionService() {
                 }
             }
         }
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun playItvViaDirectInsecureHls(station: Station, index: Int) {
-        if (!BuildConfig.ALLOW_INSECURE_STREAM_SSL) return
-        val client = getOrCreateInsecureItvClient()
-        val request = Request.Builder()
-            .url(ITV_PLAYLIST_URL)
-            .header("User-Agent", USER_AGENT)
-            .build()
-
-        client.newCall(request).enqueue(object : Callback {
-            override fun onFailure(call: Call, e: java.io.IOException) = Unit
-
-            override fun onResponse(call: Call, response: Response) {
-                response.use { resp ->
-                    if (!resp.isSuccessful) return
-                    val body = resp.body?.string().orEmpty()
-                    if (!body.contains("#EXTM3U")) return
-
-                    val hlsDataSource = createItvInsecureDataSourceFactory()
-                    val meta = buildMetadataForStation(
-                        station = station,
-                        artworkBytes = artworkBytesCache["logo_${station.id}"],
-                        liveTitle = null
-                    )
-                    val mediaItem = buildMediaItem(station, ITV_PLAYLIST_URL, meta)
-                    val hlsSource = HlsMediaSource.Factory(hlsDataSource)
-                        .setAllowChunklessPreparation(true)
-                        .createMediaSource(mediaItem)
-
-                    Handler(Looper.getMainLooper()).post {
-                        if (!::player.isInitialized) return@post
-                        reconnectHandler.removeCallbacksAndMessages(null)
-                        player.setMediaSource(hlsSource)
-                        player.prepare()
-                        player.play()
-                        currentStationIndex = index
-                        currentStationName = station.name
-                        notifyListeners()
-                    }
-                }
-            }
-        })
     }
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
@@ -567,7 +541,35 @@ class RadioService : MediaSessionService() {
             .setReadTimeoutMs(15_000)
 
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val baseMediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val hlsInsecureFactory = HlsMediaSource.Factory(createItvInsecureDataSourceFactory())
+            .setAllowChunklessPreparation(true)
+
+        val mediaSourceFactory = object : MediaSource.Factory {
+            override fun setDrmSessionManagerProvider(
+                drmSessionManagerProvider: DrmSessionManagerProvider
+            ): MediaSource.Factory {
+                baseMediaSourceFactory.setDrmSessionManagerProvider(drmSessionManagerProvider)
+                return this
+            }
+
+            override fun setLoadErrorHandlingPolicy(
+                loadErrorHandlingPolicy: LoadErrorHandlingPolicy
+            ): MediaSource.Factory {
+                baseMediaSourceFactory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                return this
+            }
+
+            override fun getSupportedTypes(): IntArray = baseMediaSourceFactory.supportedTypes
+
+            override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+                return if (BuildConfig.ALLOW_INSECURE_STREAM_SSL && isIctimaiMediaItem(mediaItem)) {
+                    hlsInsecureFactory.createMediaSource(mediaItem)
+                } else {
+                    baseMediaSourceFactory.createMediaSource(mediaItem)
+                }
+            }
+        }
 
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -669,17 +671,8 @@ class RadioService : MediaSessionService() {
                 flushTrafficUsage()
                 val idx = player.currentMediaItemIndex
                 val station = currentStations.getOrNull(idx)
-
-                if (station != null &&
-                    isIctimaiStation(station) &&
-                    BuildConfig.ALLOW_INSECURE_STREAM_SSL &&
-                    triedFallbackIndices.add(idx)
-                ) {
-                    playItvViaDirectInsecureHls(station, idx)
-                    return
-                }
-
                 val fallbackUrl = station?.let(::fallbackStreamUrlFor)
+
                 if (station != null &&
                     fallbackUrl != null &&
                     fallbackUrl != station.streamUrl &&
@@ -693,12 +686,10 @@ class RadioService : MediaSessionService() {
                     if (currentStationItemCount == currentStations.size && idx < player.mediaItemCount) {
                         player.replaceMediaItem(idx, buildMediaItem(station, fallbackUrl, meta))
                         player.seekTo(idx, C.TIME_UNSET)
-                    } else {
-                        player.setMediaItem(buildMediaItem(station, fallbackUrl, meta))
+                        player.prepare()
+                        player.play()
+                        return
                     }
-                    player.prepare()
-                    player.play()
-                    return
                 }
 
                 reconnectHandler.removeCallbacksAndMessages(null)
