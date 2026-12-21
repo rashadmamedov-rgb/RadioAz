@@ -36,10 +36,12 @@ android {
         create("play") {
             dimension = "channel"
             buildConfigField("boolean", "ENABLE_CUSTOM_UPDATE_CHECK", "false")
+            buildConfigField("boolean", "ALLOW_INSECURE_STREAM_SSL", "false")
         }
         create("direct") {
             dimension = "channel"
             buildConfigField("boolean", "ENABLE_CUSTOM_UPDATE_CHECK", "true")
+            buildConfigField("boolean", "ALLOW_INSECURE_STREAM_SSL", "true")
         }
     }
 
@@ -106,4 +108,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
