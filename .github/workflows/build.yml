@@ -110,14 +110,21 @@ jobs:
       - name: Verify AAB signature
         if: steps.keystore.outputs.ready == 'true'
         run: |
-          AAB_PATH=$(find app/build/outputs/bundle/playRelease -name "*.aab" | head -n1)
+          AAB_PATH=$(find app/build/outputs/bundle -path "*play*release*" -name "*.aab" | head -n1)
           test -n "$AAB_PATH"
           jarsigner -verify -verbose -certs "$AAB_PATH" | head -n 20
 
       - name: Package artifacts
         run: |
-          AAB_SRC=$(find app/build/outputs/bundle/playRelease -name "*.aab" | head -n1)
-          APK_SRC=$(find app/build/outputs/apk/directRelease -name "*.apk" | head -n1)
+          AAB_SRC=$(find app/build/outputs/bundle -path "*play*release*" -name "*.aab" | head -n1)
+          APK_SRC=$(find app/build/outputs/apk -path "*direct*release*" -name "*.apk" | head -n1)
+
+          echo "AAB_SRC=$AAB_SRC"
+          echo "APK_SRC=$APK_SRC"
+
+          test -n "$AAB_SRC" && test -f "$AAB_SRC"
+          test -n "$APK_SRC" && test -f "$APK_SRC"
+
           cp "$AAB_SRC" "RadioAz-play-v3-${{ steps.ver.outputs.v }}.aab"
           cp "$APK_SRC" "RadioAz-direct-v3-${{ steps.ver.outputs.v }}.apk"
 
