@@ -1,7 +1,23 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val releaseStoreFilePath = System.getenv("RELEASE_STORE_FILE")
+    ?: project.findProperty("releaseStoreFile") as String?
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+    ?: project.findProperty("releaseStorePassword") as String?
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+    ?: project.findProperty("releaseKeyAlias") as String?
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+    ?: project.findProperty("releaseKeyPassword") as String?
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    File(releaseStoreFilePath).exists()
 
 android {
     namespace = "com.radioaz.app"
@@ -11,8 +27,20 @@ android {
         applicationId = "com.radioaz.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 327
-        versionName = "3.0.27"
+        versionCode = 325
+        versionName = "3.0.25"
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("play") {
+            dimension = "channel"
+            buildConfigField("boolean", "ENABLE_CUSTOM_UPDATE_CHECK", "false")
+        }
+        create("direct") {
+            dimension = "channel"
+            buildConfigField("boolean", "ENABLE_CUSTOM_UPDATE_CHECK", "true")
+        }
     }
 
     signingConfigs {
@@ -22,6 +50,19 @@ android {
             keyAlias = "radioaz"
             keyPassword = "radioaz2026"
         }
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            } else {
+                storeFile = file("radioaz.keystore")
+                storePassword = "radioaz2026"
+                keyAlias = "radioaz"
+                keyPassword = "radioaz2026"
+            }
+        }
     }
 
     buildTypes {
@@ -30,7 +71,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
