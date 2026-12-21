@@ -25,6 +25,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -53,6 +54,7 @@ class RadioService : MediaSessionService() {
     private var lastLiveTrackTitle: String? = null
     private var lastTrafficTickMs: Long = 0L
     private val artworkBytesCache = mutableMapOf<String, ByteArray>()
+    private val triedFallbackIndices = mutableSetOf<Int>()
 
     @Volatile
     private var activeMetadata: MediaMetadata = MediaMetadata.EMPTY
@@ -99,6 +101,7 @@ class RadioService : MediaSessionService() {
                 svc.player.pause()
             } else {
                 svc.reconnectHandler.removeCallbacksAndMessages(null)
+                svc.triedFallbackIndices.clear()
                 if (svc.player.playerError != null) {
                     svc.player.seekTo(svc.player.currentMediaItemIndex, C.TIME_UNSET)
                 }
@@ -110,6 +113,7 @@ class RadioService : MediaSessionService() {
         fun nextStation() {
             val svc = instance ?: return
             svc.reconnectHandler.removeCallbacksAndMessages(null)
+            svc.triedFallbackIndices.clear()
             svc.player.seekToNextMediaItem()
             svc.player.prepare()
             svc.player.play()
@@ -118,6 +122,7 @@ class RadioService : MediaSessionService() {
         fun prevStation() {
             val svc = instance ?: return
             svc.reconnectHandler.removeCallbacksAndMessages(null)
+            svc.triedFallbackIndices.clear()
             svc.player.seekToPreviousMediaItem()
             svc.player.prepare()
             svc.player.play()
@@ -127,11 +132,31 @@ class RadioService : MediaSessionService() {
             val svc = instance ?: return
             if (index in currentStations.indices) {
                 svc.reconnectHandler.removeCallbacksAndMessages(null)
+                svc.triedFallbackIndices.clear()
                 svc.player.seekTo(index, C.TIME_UNSET)
                 svc.player.prepare()
                 svc.player.play()
             }
         }
+    }
+
+    private fun fallbackStreamUrlFor(station: Station): String? {
+        if (!station.lowUrl.isNullOrBlank()) return station.lowUrl
+        if (station.id == "ictimai90" || station.name.contains("İctimai", ignoreCase = true)) {
+            return "https://stream.itv.az/rtmp:/radio/playlist.m3u8"
+        }
+        return null
+    }
+
+    private fun buildMediaItem(station: Station, url: String, metadata: MediaMetadata): MediaItem {
+        val builder = MediaItem.Builder()
+            .setMediaId(station.id)
+            .setUri(url)
+            .setMediaMetadata(metadata)
+        if (url.contains(".m3u8", ignoreCase = true)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        return builder.build()
     }
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
@@ -398,6 +423,9 @@ class RadioService : MediaSessionService() {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBufferingNow = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    triedFallbackIndices.remove(player.currentMediaItemIndex)
+                }
                 notifyListeners()
             }
 
@@ -478,6 +506,27 @@ class RadioService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 flushTrafficUsage()
+                val idx = player.currentMediaItemIndex
+                val station = currentStations.getOrNull(idx)
+                val fallbackUrl = station?.let(::fallbackStreamUrlFor)
+
+                if (station != null &&
+                    fallbackUrl != null &&
+                    fallbackUrl != station.streamUrl &&
+                    triedFallbackIndices.add(idx)
+                ) {
+                    val meta = buildMetadataForStation(
+                        station = station,
+                        artworkBytes = artworkBytesCache["logo_${station.id}"],
+                        liveTitle = null
+                    )
+                    player.replaceMediaItem(idx, buildMediaItem(station, fallbackUrl, meta))
+                    player.seekTo(idx, C.TIME_UNSET)
+                    player.prepare()
+                    player.play()
+                    return
+                }
+
                 reconnectHandler.removeCallbacksAndMessages(null)
                 reconnectHandler.postDelayed({
                     if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
@@ -578,6 +627,7 @@ class RadioService : MediaSessionService() {
         val currentId = if (keepCurrent) player.currentMediaItem?.mediaId else null
 
         currentStations = StationRepository.loadStations(this)
+        triedFallbackIndices.clear()
         val saveData = prefs.mobileDataMode == 1 && isOnMobileData()
 
         val mediaItems = currentStations.map { station ->
@@ -591,11 +641,7 @@ class RadioService : MediaSessionService() {
                 artworkBytes = artworkBytesCache["logo_${station.id}"],
                 liveTitle = null
             )
-            MediaItem.Builder()
-                .setMediaId(station.id)
-                .setUri(targetUrl)
-                .setMediaMetadata(initialMeta)
-                .build()
+            buildMediaItem(station, targetUrl, initialMeta)
         }
 
         player.setMediaItems(mediaItems)
