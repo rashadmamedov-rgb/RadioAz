@@ -1060,9 +1060,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSmoothTrackScrollIfNeeded(text: String) {
+        val clean = text.trim()
         val animator = trackScrollAnimator
-        val isSameText = tvTrackTitle.text?.toString() == text
-        if (isSameText && animator?.isRunning == true) {
+        if (tvTrackTitle.text?.toString() == clean && animator?.isRunning == true) {
             return
         }
 
@@ -1074,17 +1074,19 @@ class MainActivity : AppCompatActivity() {
         tvTrackTitle.ellipsize = null
         tvTrackTitle.isSelected = false
         tvTrackTitle.alpha = 1f
-        tvTrackTitle.text = text
+        tvTrackTitle.text = clean
 
         tvTrackTitle.post {
             if (isFinishing || isDestroyed) return@post
-            if (tvTrackTitle.text?.toString() != text) return@post
+            if (tvTrackTitle.text?.toString() != clean) return@post
 
             val availW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
-            val textW = tvTrackTitle.paint.measureText(text).roundToInt()
+            val textW = tvTrackTitle.paint.measureText(clean).roundToInt()
             val overflowPx = textW - availW
 
             if (overflowPx <= 6) {
+                tvTrackTitle.setHorizontallyScrolling(false)
+                tvTrackTitle.ellipsize = TextUtils.TruncateAt.END
                 tvTrackTitle.gravity = Gravity.CENTER
                 tvTrackTitle.scrollTo(0, 0)
                 return@post
@@ -5039,8 +5041,8 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         st?.subtitle ?: ""
                     }
-                    val targetTrack = if (!combined.isNullOrBlank()) combined else fallback
-                    if (targetTrack.trim() != lastAppliedTrackText) {
+                    val targetTrack = (if (!combined.isNullOrBlank()) combined else fallback).trim()
+                    if (targetTrack.isNotEmpty() && targetTrack != lastAppliedTrackText && targetTrack != st?.name) {
                         applyTrackMarqueeIfNeeded(targetTrack)
                     }
                     updateRightDashboardClockAndTelemetry()
