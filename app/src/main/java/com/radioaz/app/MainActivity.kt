@@ -962,8 +962,6 @@ class MainActivity : AppCompatActivity() {
     private fun stopTrackScrollAnimator() {
         trackScrollAnimator?.cancel()
         trackScrollAnimator = null
-        tvTrackTitle.animate().cancel()
-        tvTrackTitle.alpha = 1f
         tvTrackTitle.setLayerType(View.LAYER_TYPE_NONE, null)
         tvTrackTitle.gravity = Gravity.CENTER
         tvTrackTitle.scrollTo(0, 0)
@@ -1062,6 +1060,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSmoothTrackScrollIfNeeded(text: String) {
+        val animator = trackScrollAnimator
+        val isSameText = tvTrackTitle.text?.toString() == text
+        if (isSameText && animator?.isRunning == true) {
+            return
+        }
+
         stopTrackScrollAnimator()
         val d = resources.displayMetrics.density
         tvTrackTitle.maxLines = 1
@@ -1075,9 +1079,11 @@ class MainActivity : AppCompatActivity() {
         tvTrackTitle.post {
             if (isFinishing || isDestroyed) return@post
             if (tvTrackTitle.text?.toString() != text) return@post
+
             val availW = (tvTrackTitle.width - tvTrackTitle.paddingLeft - tvTrackTitle.paddingRight).coerceAtLeast(1)
             val textW = tvTrackTitle.paint.measureText(text).roundToInt()
             val overflowPx = textW - availW
+
             if (overflowPx <= 6) {
                 tvTrackTitle.gravity = Gravity.CENTER
                 tvTrackTitle.scrollTo(0, 0)
@@ -1095,18 +1101,9 @@ class MainActivity : AppCompatActivity() {
                 repeatCount = ValueAnimator.INFINITE
                 repeatMode = ValueAnimator.RESTART
                 interpolator = LinearInterpolator()
-                var lastX = 0
                 addUpdateListener { anim ->
                     val x = anim.animatedValue as Int
-                    if (x < lastX) {
-                        tvTrackTitle.animate().cancel()
-                        tvTrackTitle.alpha = 0.15f
-                        tvTrackTitle.scrollTo(0, 0)
-                        tvTrackTitle.animate().alpha(1f).setDuration(220L).start()
-                    } else {
-                        tvTrackTitle.scrollTo(x, 0)
-                    }
-                    lastX = x
+                    tvTrackTitle.scrollTo(x, 0)
                 }
                 start()
             }
@@ -2817,7 +2814,6 @@ class MainActivity : AppCompatActivity() {
             }
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 20f
-            lastAppliedTrackText = null
             applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val tileW = (156 * d).toInt()
@@ -3035,8 +3031,6 @@ class MainActivity : AppCompatActivity() {
             tvTrackTitle.gravity = Gravity.CENTER
             tvTrackTitle.textSize = 16.5f
             tvTrackTitle.visibility = View.VISIBLE
-            lastAppliedTrackText = null
-            applyTrackMarqueeIfNeeded(tvTrackTitle.text?.toString() ?: "")
 
             val bottomAnchorId = classicBottomTelemetryCard?.card?.id ?: R.id.stationsHeader
             val splitTileW = (132 * d).toInt()
