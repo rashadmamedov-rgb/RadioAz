@@ -334,6 +334,12 @@ class MainActivity : AppCompatActivity() {
     private var classicBottomTripBar: CompactTripBarUi? = null
     private var wideRightTelemetryUi: WideRightTelemetryUi? = null
 
+    private var retroClipContainer: LinearLayout? = null
+    private var retroRecBtn: Button? = null
+    private var retroClipsBtn: Button? = null
+    private var retroTimerTv: TextView? = null
+    private var retroClipController: RetroClipViewController? = null
+
     private var trackScrollAnimator: ValueAnimator? = null
     private var coverMarkScrollAnimator: ValueAnimator? = null
     private var lastAppliedTrackText: String? = null
@@ -409,6 +415,144 @@ class MainActivity : AppCompatActivity() {
             }
             clockHandler.postDelayed(this, 80L)
         }
+    }
+
+    private fun ensureRetroClipBarCreated() {
+        if (retroClipContainer != null) return
+        val d = resources.displayMetrics.density
+
+        val container = LinearLayout(this).apply {
+            tag = "retroClipBarContainer"
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding((2 * d).toInt(), (1 * d).toInt(), (2 * d).toInt(), (1 * d).toInt())
+        }
+
+        val recBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = (6 * d).toInt()
+            }
+        }
+
+        val recBtn = Button(this).apply {
+            text = "REC"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * d
+                setColor(Color.parseColor("#B91C1C"))
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#EF4444"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val timerTv = TextView(this).apply {
+            text = "-30s / 05:00"
+            textSize = 8.5f
+            setTextColor(Color.parseColor("#FECACA"))
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            includeFontPadding = false
+            setPadding(0, (1 * d).toInt(), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        recBox.addView(recBtn)
+        recBox.addView(timerTv)
+
+        val clipsBtn = Button(this).apply {
+            text = "KLİPLƏR (0)"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding((9 * d).toInt(), (4 * d).toInt(), (9 * d).toInt(), (4 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * d
+                setColor(Color.parseColor("#241E293B"))
+                setStroke((1 * d).toInt().coerceAtLeast(1), Color.parseColor("#88F59E0B"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        container.addView(recBox)
+        container.addView(clipsBtn)
+
+        retroClipContainer = container
+        retroRecBtn = recBtn
+        retroClipsBtn = clipsBtn
+        retroTimerTv = timerTv
+
+        retroClipController = RetroClipViewController(
+            context = this,
+            recButton = recBtn,
+            clipsButton = clipsBtn,
+            timerText = timerTv
+        )
+    }
+
+    private fun attachRetroClipBarForCurrentMode() {
+        ensureRetroClipBarCreated()
+        val bar = retroClipContainer ?: return
+        val d = resources.displayMetrics.density
+        (bar.parent as? ViewGroup)?.removeView(bar)
+
+        val isGridTheme = prefs.layoutStyle == 1
+        val isCarMode = prefs.deviceProfile != "phone"
+
+        if (isGridTheme) {
+            val gridBottomBar = findViewById<LinearLayout>(R.id.gridBottomBar) ?: return
+            val targetGroup = if (isCarMode) {
+                gridBottomBar.findViewWithTag<LinearLayout>("gridCarRightSideGroup") ?: gridBottomBar
+            } else {
+                gridBottomBar
+            }
+            bar.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (6 * d).toInt()
+            }
+            targetGroup.addView(bar)
+        } else {
+            val ctrl = controlsRow as? LinearLayout ?: return
+            bar.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (8 * d).toInt()
+            }
+            ctrl.addView(bar)
+        }
+
+        bar.visibility = View.VISIBLE
+        retroClipController?.render()
     }
 
     private fun updateChannelCounterDisplay() {
@@ -2632,6 +2776,7 @@ class MainActivity : AppCompatActivity() {
             updateUiForStation(idx, instantScroll = true)
         }
         refreshGroupButtonsUi()
+        retroClipController?.render()
     }
 
     override fun onPause() {
@@ -3317,6 +3462,7 @@ class MainActivity : AppCompatActivity() {
             UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
             refreshGroupButtonsUi()
             rebuildTileGridPages(force = true)
+            attachRetroClipBarForCurrentMode()
             updateRightDashboardClockAndTelemetry()
             return
         }
@@ -3446,6 +3592,7 @@ class MainActivity : AppCompatActivity() {
 
         refreshGroupButtonsUi()
         UpdateChecker.availableUpdate?.let { applyUpdateBadge(it) }
+        attachRetroClipBarForCurrentMode()
         updateRightDashboardClockAndTelemetry()
     }
 
@@ -3955,6 +4102,8 @@ class MainActivity : AppCompatActivity() {
         }
         btnEditStations.setOnClickListener { openEditAction() }
         btnGridEdit?.setOnClickListener { openEditAction() }
+
+        ensureRetroClipBarCreated()
     }
 
     private fun reloadStationListAndService(resetToFirstPage: Boolean = false) {
@@ -4999,6 +5148,7 @@ class MainActivity : AppCompatActivity() {
         lastAirTickMs = nowMs
         lastTripTickMs = nowMs
         clockHandler.post(clockRunnable)
+        retroClipController?.attach()
         val sessionToken = SessionToken(this, ComponentName(this, RadioService::class.java))
         val future = MediaController.Builder(this, sessionToken).buildAsync()
         controllerFuture = future
@@ -5060,6 +5210,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        retroClipController?.detach()
         stopTrackScrollAnimator()
         stopCoverMarkScrollAnimator()
         stopGridTrackScrollAnimator()
