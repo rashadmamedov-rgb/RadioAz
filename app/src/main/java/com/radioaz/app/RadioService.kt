@@ -49,8 +49,11 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
@@ -93,6 +96,17 @@ class RadioService : MediaSessionService() {
     private val recorderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recorderCollectJob: Job? = null
     private var lastMediaItemId: String? = null
+
+    private data class CaptureTask(
+        val data: ByteArray,
+        val isHlsSegment: Boolean
+    )
+
+    private val captureQueue = ArrayBlockingQueue<CaptureTask>(512)
+    private val captureExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "RadioAz-CaptureWorker").apply { isDaemon = true }
+    }
+    private val captureWorkerRunning = AtomicBoolean(false)
 
     @Volatile
     private var activeMetadata: MediaMetadata = MediaMetadata.EMPTY
@@ -198,7 +212,7 @@ class RadioService : MediaSessionService() {
             val clamped = targetIndex.coerceIn(0, svc.player.mediaItemCount - 1)
             svc.reconnectHandler.removeCallbacksAndMessages(null)
             svc.triedFallbackIndices.clear()
-            svc.ringBuffer.clear()
+            svc.clearCaptureBuffer()
             if (svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
                 svc.retroRecorder.stopRecording()
             }
@@ -248,6 +262,34 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private fun startCaptureWorkerIfNeeded() {
+        if (!captureWorkerRunning.compareAndSet(false, true)) return
+        captureExecutor.execute {
+            try {
+                while (captureWorkerRunning.get()) {
+                    val task = captureQueue.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                    ringBuffer.write(task.data, 0, task.data.size)
+                    if (::retroRecorder.isInitialized &&
+                        retroRecorder.uiState.value.state == RecorderState.RECORDING
+                    ) {
+                        if (task.isHlsSegment) {
+                            retroRecorder.onHlsSegment(task.data)
+                        } else {
+                            retroRecorder.onStreamChunk(task.data, 0, task.data.size)
+                        }
+                    }
+                }
+            } finally {
+                captureWorkerRunning.set(false)
+            }
+        }
+    }
+
+    private fun clearCaptureBuffer() {
+        captureQueue.clear()
+        ringBuffer.clear()
+    }
+
     private fun isIctimaiStationNameOrUri(name: String, uri: String): Boolean {
         val n = name.lowercase()
         return n.contains("ictimai") ||
@@ -293,15 +335,16 @@ class RadioService : MediaSessionService() {
 
     private fun captureStreamChunk(data: ByteArray, offset: Int, length: Int, isHlsSegment: Boolean) {
         if (length <= 0 || offset < 0 || offset + length > data.size) return
-        val safeCopy = data.copyOfRange(offset, offset + length)
-        ringBuffer.write(safeCopy, 0, safeCopy.size)
-        if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
-            if (isHlsSegment) {
-                retroRecorder.onHlsSegment(safeCopy)
-            } else {
-                retroRecorder.onStreamChunk(safeCopy, 0, safeCopy.size)
-            }
+        val isRecording = ::retroRecorder.isInitialized &&
+            retroRecorder.uiState.value.state == RecorderState.RECORDING
+        if (!isPlayingNow && !isRecording) return
+
+        val copy = data.copyOfRange(offset, offset + length)
+        if (captureQueue.remainingCapacity() == 0) {
+            captureQueue.poll()
         }
+        captureQueue.offer(CaptureTask(copy, isHlsSegment))
+        startCaptureWorkerIfNeeded()
     }
 
     @OptIn(UnstableApi::class)
@@ -767,7 +810,7 @@ class RadioService : MediaSessionService() {
                 val idx = player.currentMediaItemIndex
                 val newId = mediaItem?.mediaId
                 if (lastMediaItemId != null && lastMediaItemId != newId) {
-                    ringBuffer.clear()
+                    clearCaptureBuffer()
                     if (retroRecorder.uiState.value.state == RecorderState.RECORDING) {
                         retroRecorder.stopRecording()
                     }
@@ -913,7 +956,11 @@ class RadioService : MediaSessionService() {
 
     fun flushTrafficUsage() {
         val now = System.currentTimeMillis()
-        if (lastTrafficTickMs > 0L && ::player.isInitialized && player.isPlaying) {
+        val canCount = ::player.isInitialized &&
+            player.isPlaying &&
+            player.playbackState == Player.STATE_READY &&
+            player.playerError == null
+        if (lastTrafficTickMs > 0L && canCount) {
             val elapsedMs = (now - lastTrafficTickMs).coerceIn(0L, 10_000L)
             val kbps = currentBitrateKbps.takeIf { it > 0 } ?: 128
             val bytes = (kbps.toLong() * 1000L * elapsedMs) / 8000L
@@ -1033,6 +1080,9 @@ class RadioService : MediaSessionService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        captureWorkerRunning.set(false)
+        captureQueue.clear()
+        captureExecutor.shutdownNow()
         reconnectHandler.removeCallbacksAndMessages(null)
         recorderCollectJob?.cancel()
         if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
