@@ -401,7 +401,7 @@ class RadioService : MediaSessionService() {
                     val resp = callInstance.execute()
                     if (!resp.isSuccessful) {
                         resp.close()
-                        throw IOException("HTTP ${resp.code} for${dataSpec.uri}")
+                        throw IOException("HTTP ${resp.code} for ${dataSpec.uri}")
                     }
                     response = resp
                     return resp.body?.contentLength() ?: C.LENGTH_UNSET.toLong()
@@ -530,7 +530,7 @@ class RadioService : MediaSessionService() {
     }
 
     private fun generateFallbackArtworkBytes(station: Station): ByteArray {
-        val cacheKey = "fallback_\${station.id}_${station.accent}_${station.displayMark()}"
+        val cacheKey = "fallback_${station.id}_${station.accent}_${station.displayMark()}"
         artworkBytesCache[cacheKey]?.let { return it }
 
         val size = 360
@@ -574,7 +574,7 @@ class RadioService : MediaSessionService() {
     ): MediaMetadata {
         val cleanedLive = liveTitle?.trim()?.takeIf { it.isNotBlank() }
         val displayTitle = if (cleanedLive != null) {
-            "${station.name} •$cleanedLive"
+            "${station.name} • $cleanedLive"
         } else {
             station.name
         }
@@ -594,7 +594,7 @@ class RadioService : MediaSessionService() {
     private fun pushStationMetadata(index: Int, artworkBytes: ByteArray? = null, liveTitle: String? = null) {
         if (index !in currentStations.indices) return
         val station = currentStations[index]
-        val existingArt = artworkBytes ?: artworkBytesCache["logo_\${station.id}"]
+        val existingArt = artworkBytes ?: artworkBytesCache["logo_${station.id}"]
         val meta = buildMetadataForStation(station, existingArt, liveTitle)
 
         if (index == currentStationIndex) {
@@ -638,13 +638,13 @@ class RadioService : MediaSessionService() {
     private fun fetchArtworkAndPush(index: Int) {
         if (index !in currentStations.indices) return
         val station = currentStations[index]
-        val cached = artworkBytesCache["logo_\${station.id}"]
+        val cached = artworkBytesCache["logo_${station.id}"]
         pushStationMetadata(index, cached, lastLiveTrackTitle)
 
         LogoLoader.load(this, station) { bmp ->
             if (bmp != null) {
                 val jpeg = bitmapToJpegBytes(bmp)
-                artworkBytesCache["logo_\${station.id}"] = jpeg
+                artworkBytesCache["logo_${station.id}"] = jpeg
             }
         }
     }
@@ -654,7 +654,7 @@ class RadioService : MediaSessionService() {
         val curStation = currentStations.getOrNull(currentStationIndex) ?: return
         if (candidate.equals(curStation.name, ignoreCase = true) ||
             candidate.equals(curStation.subtitle, ignoreCase = true) ||
-            candidate.startsWith("\${curStation.name} •")
+            candidate.startsWith("${curStation.name} •")
         ) {
             return
         }
@@ -779,4 +779,276 @@ class RadioService : MediaSessionService() {
                 lastLiveTrackTitle = null
                 if (idx in currentStations.indices) {
                     currentStationName = currentStations[idx].name
-                    currentBitrateKbps =
+                    currentBitrateKbps = currentStations[idx].audioKbps
+                    applyCurrentStationVolume()
+                    fetchArtworkAndPush(idx)
+                }
+                notifyListeners()
+            }
+
+            override fun onMetadata(metadata: Metadata) {
+                for (i in 0 until metadata.length()) {
+                    val entry = metadata.get(i)
+                    when (entry) {
+                        is IcyInfo -> {
+                            val title = entry.title?.trim()
+                            if (!title.isNullOrBlank()) {
+                                applyLiveTrackCandidate(title)
+                            }
+                        }
+                        is IcyHeaders -> {
+                            if (entry.bitrate > 0) {
+                                currentBitrateKbps = entry.bitrate / 1000
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                val incomingTitle = mediaMetadata.title?.toString()?.trim()
+                val incomingArtist = mediaMetadata.artist?.toString()?.trim()
+                val combined = when {
+                    !incomingArtist.isNullOrBlank() && !incomingTitle.isNullOrBlank() &&
+                        !incomingTitle.contains(incomingArtist, ignoreCase = true) ->
+                        "$incomingArtist — $incomingTitle"
+                    !incomingTitle.isNullOrBlank() -> incomingTitle
+                    !incomingArtist.isNullOrBlank() -> incomingArtist
+                    else -> null
+                }
+
+                if (combined == null) {
+                    return
+                }
+                applyLiveTrackCandidate(combined)
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                for (group in tracks.groups) {
+                    if (group.isSelected && group.length > 0) {
+                        val br = group.getTrackFormat(0).bitrate
+                        if (br > 0) {
+                            currentBitrateKbps = br / 1000
+                        }
+                    }
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                flushTrafficUsage()
+                val idx = player.currentMediaItemIndex
+                val station = currentStations.getOrNull(idx)
+                val fallbackUrl = station?.let(::fallbackStreamUrlFor)
+
+                if (station != null &&
+                    fallbackUrl != null &&
+                    fallbackUrl != station.streamUrl &&
+                    triedFallbackIndices.add(idx)
+                ) {
+                    val meta = buildMetadataForStation(
+                        station = station,
+                        artworkBytes = artworkBytesCache["logo_${station.id}"],
+                        liveTitle = null
+                    )
+                    if (currentStationItemCount == currentStations.size && idx < player.mediaItemCount) {
+                        player.replaceMediaItem(idx, buildMediaItem(station, fallbackUrl, meta))
+                        player.seekTo(idx, C.TIME_UNSET)
+                        player.prepare()
+                        player.play()
+                        return
+                    }
+                }
+
+                reconnectHandler.removeCallbacksAndMessages(null)
+                reconnectHandler.postDelayed({
+                    if (player.playbackState == Player.STATE_IDLE || player.playerError != null) {
+                        player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
+                        player.prepare()
+                        player.play()
+                    }
+                }, 2500)
+            }
+        })
+
+        initAudioEffects(player.audioSessionId)
+
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun addListener(listener: Player.Listener) {
+                sessionPlayerListeners.addIfAbsent(listener)
+                super.addListener(listener)
+            }
+
+            override fun removeListener(listener: Player.Listener) {
+                sessionPlayerListeners.remove(listener)
+                super.removeListener(listener)
+            }
+
+            override fun getMediaMetadata(): MediaMetadata {
+                return if (activeMetadata != MediaMetadata.EMPTY) activeMetadata else super.getMediaMetadata()
+            }
+
+            override fun play() {
+                reconnectHandler.removeCallbacksAndMessages(null)
+                if (player.playerError != null || player.playbackState == Player.STATE_IDLE) {
+                    player.seekTo(player.currentMediaItemIndex, C.TIME_UNSET)
+                    player.prepare()
+                }
+                super.play()
+            }
+        }
+
+        mediaSession = MediaSession.Builder(this, sessionPlayer).build()
+        lastTrafficTickMs = System.currentTimeMillis()
+        val trafficTick = object : Runnable {
+            override fun run() {
+                flushTrafficUsage()
+                reconnectHandler.postDelayed(this, 1000L)
+            }
+        }
+        reconnectHandler.postDelayed(trafficTick, 1000L)
+        if (currentStations.isNotEmpty()) {
+            fetchArtworkAndPush(currentStationIndex)
+        }
+    }
+
+    fun flushTrafficUsage() {
+        val now = System.currentTimeMillis()
+        if (lastTrafficTickMs > 0L && ::player.isInitialized && player.isPlaying) {
+            val elapsedMs = (now - lastTrafficTickMs).coerceIn(0L, 10_000L)
+            val kbps = currentBitrateKbps.takeIf { it > 0 } ?: 128
+            val bytes = (kbps.toLong() * 1000L * elapsedMs) / 8000L
+            if (bytes > 0L) {
+                prefs.addTrafficBytes(bytes)
+            }
+        }
+        lastTrafficTickMs = now
+    }
+
+    fun applyCurrentStationVolume() {
+        if (!::player.isInitialized) return
+        val activeIdx = if (player.mediaItemCount > 0) {
+            player.currentMediaItemIndex.coerceIn(0, currentStations.lastIndex.coerceAtLeast(0))
+        } else {
+            currentStationIndex.coerceIn(0, currentStations.lastIndex.coerceAtLeast(0))
+        }
+        currentStationIndex = activeIdx
+        val st = currentStations.getOrNull(activeIdx)
+        val pct = (st?.volumePercent ?: 100).coerceIn(50, 150)
+        val duckMult = if (isDucked) 0.2f else 1.0f
+
+        val baseVol = if (pct <= 100) (pct / 100f) else 1.0f
+        player.volume = (baseVol * duckMult).coerceIn(0f, 1f)
+
+        val extraGainMb = if (pct > 100) (pct - 100) * 14 else 0
+        val levelingGainMb = if (prefs.autoVolumeLeveling) prefs.autoVolumeLevelPercent * 6 else 0
+        val totalGainMb = (extraGainMb + levelingGainMb).coerceIn(0, 2000)
+
+        try {
+            loudnessEnhancer?.let { le ->
+                le.enabled = totalGainMb > 0
+                if (totalGainMb > 0) {
+                    le.setTargetGain(totalGainMb)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun loadStationsIntoPlayer(keepCurrent: Boolean) {
+        val wasPlaying = if (keepCurrent) player.isPlaying else false
+        val currentId = if (keepCurrent) player.currentMediaItem?.mediaId else null
+
+        currentStations = StationRepository.loadStations(this)
+        triedFallbackIndices.clear()
+        val saveData = prefs.mobileDataMode == 1 && isOnMobileData()
+
+        val mediaItems = currentStations.map { station ->
+            val targetUrl = if (saveData && !station.lowUrl.isNullOrBlank()) {
+                station.lowUrl
+            } else {
+                station.streamUrl
+            }
+            val initialMeta = buildMetadataForStation(
+                station = station,
+                artworkBytes = artworkBytesCache["logo_${station.id}"],
+                liveTitle = null
+            )
+            buildMediaItem(station, targetUrl, initialMeta)
+        }
+
+        player.setMediaItems(mediaItems)
+        currentStationItemCount = mediaItems.size
+        player.repeatMode = Player.REPEAT_MODE_ALL
+
+        val newIndex = if (currentId != null) {
+            currentStations.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
+        } else {
+            prefs.lastStationIndex.coerceIn(0, mediaItems.lastIndex.coerceAtLeast(0))
+        }
+
+        currentStationIndex = newIndex
+        lastMediaItemId = mediaItems.getOrNull(newIndex)?.mediaId
+        lastLiveTrackTitle = null
+        if (mediaItems.isNotEmpty()) {
+            player.seekTo(newIndex, C.TIME_UNSET)
+            currentStationName = currentStations[newIndex].name
+            currentBitrateKbps = currentStations[newIndex].audioKbps
+            applyCurrentStationVolume()
+            fetchArtworkAndPush(newIndex)
+        }
+        if (wasPlaying) {
+            player.prepare()
+            player.play()
+        }
+        notifyListeners()
+    }
+
+    private fun initAudioEffects(sessionId: Int) {
+        if (sessionId == 0) return
+        currentAudioSessionId = sessionId
+        try {
+            currentEqualizer?.release()
+            val eq = Equalizer(0, sessionId)
+            eq.enabled = true
+            val bands = eq.numberOfBands.toInt()
+            for (i in 0 until bands) {
+                val saved = prefs.getEqBand(i, 0)
+                eq.setBandLevel(i.toShort(), saved.toShort())
+            }
+            currentEqualizer = eq
+        } catch (_: Exception) {
+        }
+
+        try {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = LoudnessEnhancer(sessionId)
+            applyCurrentStationVolume()
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        return mediaSession
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        reconnectHandler.removeCallbacksAndMessages(null)
+        recorderCollectJob?.cancel()
+        if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+            retroRecorder.stopRecording()
+        }
+        recorderScope.cancel()
+        abandonAudioFocus()
+        currentEqualizer?.release()
+        currentEqualizer = null
+        loudnessEnhancer?.release()
+        loudnessEnhancer = null
+        mediaSession?.run {
+            player.release()
+            release()
+            mediaSession = null
+        }
+        super.onDestroy()
+    }
+}
