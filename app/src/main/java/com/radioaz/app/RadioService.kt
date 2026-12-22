@@ -697,8 +697,8 @@ class RadioService : MediaSessionService() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
 
-        val capturedHttpFactory = wrapDataSourceFactoryWithCapture(httpFactory)
-        val dataSourceFactory = DefaultDataSource.Factory(this, capturedHttpFactory)
+        // Временно отключён wrapDataSourceFactoryWithCapture для диагностики артефакта на MP3/AAC.
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val baseMediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val hlsInsecureFactory = HlsMediaSource.Factory(createItvInsecureDataSourceFactory())
             .setAllowChunklessPreparation(true)
