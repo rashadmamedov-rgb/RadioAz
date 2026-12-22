@@ -293,13 +293,13 @@ class RadioService : MediaSessionService() {
 
     private fun captureStreamChunk(data: ByteArray, offset: Int, length: Int, isHlsSegment: Boolean) {
         if (length <= 0 || offset < 0 || offset + length > data.size) return
-        ringBuffer.write(data, offset, length)
+        val safeCopy = data.copyOfRange(offset, offset + length)
+        ringBuffer.write(safeCopy, 0, safeCopy.size)
         if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
             if (isHlsSegment) {
-                val copy = data.copyOfRange(offset, offset + length)
-                retroRecorder.onHlsSegment(copy)
+                retroRecorder.onHlsSegment(safeCopy)
             } else {
-                retroRecorder.onStreamChunk(data, offset, length)
+                retroRecorder.onStreamChunk(safeCopy, 0, safeCopy.size)
             }
         }
     }
@@ -697,8 +697,8 @@ class RadioService : MediaSessionService() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
 
-        // Временно отключён wrapDataSourceFactoryWithCapture для диагностики артефакта на MP3/AAC.
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val capturedHttpFactory = wrapDataSourceFactoryWithCapture(httpFactory)
+        val dataSourceFactory = DefaultDataSource.Factory(this, capturedHttpFactory)
         val baseMediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val hlsInsecureFactory = HlsMediaSource.Factory(createItvInsecureDataSourceFactory())
             .setAllowChunklessPreparation(true)
