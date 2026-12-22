@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,11 +26,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 private fun formatClipTimer(elapsedMs: Long, maxMs: Long): String {
     val curSec = (elapsedMs / 1000L).coerceAtLeast(0L)
     val maxSec = (maxMs / 1000L).coerceAtLeast(1L)
-    return String.format("%02d:%02d / %02d:%02d", curSec / 60, curSec % 60, maxSec / 60, maxSec % 60)
+    return String.format(
+        Locale.US,
+        "%02d:%02d / %02d:%02d",
+        curSec / 60,
+        curSec % 60,
+        maxSec / 60,
+        maxSec % 60
+    )
 }
 
 @Composable
@@ -100,7 +109,7 @@ fun RetroClipBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                imageVector = if (isRecording) Icons.Rounded.FiberManualRecord else Icons.Rounded.PlayArrow,
                 contentDescription = null,
                 tint = Color(0xFFF59E0B),
                 modifier = Modifier.size(if (compact) 15.dp else 17.dp)
