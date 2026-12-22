@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,14 +19,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +97,11 @@ fun ClipsSheetDialog(
                         stopClipPlayback()
                         onDismiss()
                     }) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White)
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            tint = Color.White
+                        )
                     }
                 }
 
@@ -121,7 +123,11 @@ fun ClipsSheetDialog(
                             val isPlayingThis = playingId == clip.id
                             val dateStr = SimpleDateFormat("dd.MM HH:mm", Locale.US)
                                 .format(Date(clip.createdAt))
-                            val sizeMb = String.format(Locale.US, "%.1f MB", clip.sizeBytes / (1024f * 1024f))
+                            val sizeMb = String.format(
+                                Locale.US,
+                                "%.1f MB",
+                                clip.sizeBytes / (1024f * 1024f)
+                            )
 
                             Row(
                                 modifier = Modifier
@@ -130,27 +136,31 @@ fun ClipsSheetDialog(
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = {
-                                    if (isPlayingThis) {
-                                        stopClipPlayback()
-                                    } else {
-                                        RadioService.pauseRadioForClipPlayback()
-                                        stopClipPlayback()
-                                        try {
-                                            mediaPlayer.setDataSource(context, Uri.parse(clip.uriString))
-                                            mediaPlayer.setOnCompletionListener { playingId = null }
-                                            mediaPlayer.prepare()
-                                            mediaPlayer.start()
-                                            playingId = clip.id
-                                        } catch (_: Exception) {
-                                            playingId = null
+                                TextButton(
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    onClick = {
+                                        if (isPlayingThis) {
+                                            stopClipPlayback()
+                                        } else {
+                                            RadioService.pauseRadioForClipPlayback()
+                                            stopClipPlayback()
+                                            try {
+                                                mediaPlayer.setDataSource(context, Uri.parse(clip.uriString))
+                                                mediaPlayer.setOnCompletionListener { playingId = null }
+                                                mediaPlayer.prepare()
+                                                mediaPlayer.start()
+                                                playingId = clip.id
+                                            } catch (_: Exception) {
+                                                playingId = null
+                                            }
                                         }
                                     }
-                                }) {
-                                    Icon(
-                                        imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = null,
-                                        tint = Color(0xFF22C55E)
+                                ) {
+                                    Text(
+                                        text = if (isPlayingThis) "❚❚" else "▶",
+                                        color = Color(0xFF22C55E),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
 
@@ -170,34 +180,42 @@ fun ClipsSheetDialog(
                                     )
                                 }
 
-                                IconButton(onClick = {
-                                    stopClipPlayback()
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(clip.uriString), clip.mimeType)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                TextButton(
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    onClick = {
+                                        stopClipPlayback()
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(clip.uriString), clip.mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        runCatching { context.startActivity(intent) }
                                     }
-                                    runCatching { context.startActivity(intent) }
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.OpenInNew,
-                                        contentDescription = null,
-                                        tint = Color(0xFF93C5FD)
+                                ) {
+                                    Text(
+                                        text = "AÇ",
+                                        color = Color(0xFF93C5FD),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
 
                                 Spacer(modifier = Modifier.width(2.dp))
 
-                                IconButton(onClick = {
-                                    if (isPlayingThis) stopClipPlayback()
-                                    if (RadioService.deleteClip(clip.id)) {
-                                        clips = RadioService.listClips()
-                                        onClipsChanged()
+                                TextButton(
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    onClick = {
+                                        if (isPlayingThis) stopClipPlayback()
+                                        if (RadioService.deleteClip(clip.id)) {
+                                            clips = RadioService.listClips()
+                                            onClipsChanged()
+                                        }
                                     }
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = Color(0xFFF87171)
+                                ) {
+                                    Text(
+                                        text = "SİL",
+                                        color = Color(0xFFF87171),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
