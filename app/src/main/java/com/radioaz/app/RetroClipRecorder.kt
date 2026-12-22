@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.BufferedOutputStream
 import java.io.IOException
 
 enum class RecorderState {
@@ -35,12 +37,18 @@ class RetroClipRecorder(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ioMutex = Mutex()
+    private val chunkChannel = Channel<ByteArray>(capacity = 256)
 
     private var currentOutput: PendingClipOutput? = null
+    private var bufferedOut: BufferedOutputStream? = null
     private var recordingJob: Job? = null
+    private var writerJob: Job? = null
     private var startTimeMs: Long = 0L
     private var writtenBytes: Long = 0L
     private var isHlsMode: Boolean = false
+
+    @Volatile
+    private var isRecordingActive: Boolean = false
 
     private val _uiState = MutableStateFlow(
         RecorderUiState(
@@ -65,7 +73,7 @@ class RetroClipRecorder(
     ) {
         scope.launch {
             ioMutex.withLock {
-                if (_uiState.value.state == RecorderState.RECORDING) return@withLock
+                if (isRecordingActive) return@withLock
 
                 val (ext, mime) = resolveFormat(isHls = isHls, mimeTypeHint = mimeTypeHint)
                 val snapshot = preBuffer.snapshot()
@@ -84,16 +92,17 @@ class RetroClipRecorder(
                     return@withLock
                 }
 
+                val bos = BufferedOutputStream(output.outputStream, 64 * 1024)
                 try {
                     if (snapshot.isNotEmpty()) {
-                        output.outputStream.write(snapshot)
-                        output.outputStream.flush()
+                        bos.write(snapshot)
+                        bos.flush()
                         writtenBytes = snapshot.size.toLong()
                     } else {
                         writtenBytes = 0L
                     }
                 } catch (e: IOException) {
-                    runCatching { output.outputStream.close() }
+                    runCatching { bos.close() }
                     runCatching { output.cancelClip() }
                     _uiState.value = _uiState.value.copy(
                         state = RecorderState.IDLE,
@@ -103,8 +112,10 @@ class RetroClipRecorder(
                 }
 
                 currentOutput = output
+                bufferedOut = bos
                 isHlsMode = isHls
                 startTimeMs = System.currentTimeMillis()
+                isRecordingActive = true
 
                 _uiState.value = RecorderUiState(
                     state = RecorderState.RECORDING,
@@ -116,12 +127,32 @@ class RetroClipRecorder(
                     lastError = null
                 )
 
+                writerJob?.cancel()
+                writerJob = scope.launch {
+                    for (chunk in chunkChannel) {
+                        ioMutex.withLock {
+                            val stream = bufferedOut ?: return@withLock
+                            if (!isRecordingActive) return@withLock
+                            if (System.currentTimeMillis() - startTimeMs >= maxDurationMs) {
+                                stopRecordingInternal()
+                                return@withLock
+                            }
+                            try {
+                                stream.write(chunk)
+                                writtenBytes += chunk.size.toLong()
+                            } catch (e: IOException) {
+                                stopRecordingInternal(errorMessage = e.message ?: "Write error")
+                            }
+                        }
+                    }
+                }
+
                 recordingJob?.cancel()
                 recordingJob = scope.launch {
-                    while (isActive && _uiState.value.state == RecorderState.RECORDING) {
+                    while (isActive && isRecordingActive) {
                         val elapsed = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(0L)
                         if (elapsed >= maxDurationMs) {
-                            stopRecordingInternal()
+                            ioMutex.withLock { stopRecordingInternal() }
                             break
                         }
                         _uiState.value = _uiState.value.copy(elapsedMs = elapsed)
@@ -133,30 +164,15 @@ class RetroClipRecorder(
     }
 
     fun onStreamChunk(data: ByteArray, offset: Int = 0, length: Int = data.size) {
-        if (_uiState.value.state != RecorderState.RECORDING) return
+        if (!isRecordingActive) return
         if (length <= 0 || offset < 0 || offset + length > data.size) return
-
-        scope.launch {
-            ioMutex.withLock {
-                val out = currentOutput ?: return@withLock
-                val elapsed = System.currentTimeMillis() - startTimeMs
-                if (elapsed >= maxDurationMs) {
-                    stopRecordingInternal()
-                    return@withLock
-                }
-                try {
-                    out.outputStream.write(data, offset, length)
-                    writtenBytes += length.toLong()
-                } catch (e: IOException) {
-                    stopRecordingInternal(errorMessage = e.message ?: "Write error")
-                }
-            }
-        }
+        val copy = data.copyOfRange(offset, offset + length)
+        chunkChannel.trySend(copy)
     }
 
     fun onHlsSegment(segmentBytes: ByteArray) {
-        if (!isHlsMode) return
-        onStreamChunk(segmentBytes, 0, segmentBytes.size)
+        if (!isHlsMode || !isRecordingActive) return
+        chunkChannel.trySend(segmentBytes)
     }
 
     fun stopRecording() {
@@ -170,15 +186,22 @@ class RetroClipRecorder(
     fun cancelRecording() {
         scope.launch {
             ioMutex.withLock {
+                isRecordingActive = false
                 recordingJob?.cancel()
                 recordingJob = null
+                writerJob?.cancel()
+                writerJob = null
+                drainChannel()
+
+                val bos = bufferedOut
+                bufferedOut = null
                 val out = currentOutput
                 currentOutput = null
                 writtenBytes = 0L
-                if (out != null) {
-                    runCatching { out.outputStream.close() }
-                    runCatching { out.cancelClip() }
-                }
+
+                if (bos != null) runCatching { bos.close() }
+                if (out != null) runCatching { out.cancelClip() }
+
                 val count = runCatching { repository.listClips().size }.getOrDefault(_uiState.value.clipsCount)
                 _uiState.value = RecorderUiState(
                     state = RecorderState.IDLE,
@@ -190,10 +213,22 @@ class RetroClipRecorder(
         }
     }
 
+    private fun drainChannel() {
+        while (chunkChannel.tryReceive().isSuccess) {
+            // drop pending chunks on cancel
+        }
+    }
+
     private fun stopRecordingInternal(errorMessage: String? = null) {
+        isRecordingActive = false
         recordingJob?.cancel()
         recordingJob = null
+        writerJob?.cancel()
+        writerJob = null
+        drainChannel()
 
+        val bos = bufferedOut
+        bufferedOut = null
         val out = currentOutput
         currentOutput = null
         val durationMs = (System.currentTimeMillis() - startTimeMs)
@@ -202,11 +237,13 @@ class RetroClipRecorder(
         writtenBytes = 0L
         isHlsMode = false
 
-        if (out != null) {
+        if (bos != null) {
             runCatching {
-                out.outputStream.flush()
-                out.outputStream.close()
+                bos.flush()
+                bos.close()
             }
+        }
+        if (out != null) {
             runCatching {
                 out.finalizeClip(durationMs, size)
             }
