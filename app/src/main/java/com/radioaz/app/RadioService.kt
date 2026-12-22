@@ -55,6 +55,15 @@ import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -78,6 +87,13 @@ class RadioService : MediaSessionService() {
     private var insecureItvOkHttpClient: OkHttpClient? = null
     private var currentStationItemCount: Int = 0
 
+    private val ringBuffer = StreamRingBuffer()
+    private lateinit var clipsRepository: ClipsRepository
+    private lateinit var retroRecorder: RetroClipRecorder
+    private val recorderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var recorderCollectJob: Job? = null
+    private var lastMediaItemId: String? = null
+
     @Volatile
     private var activeMetadata: MediaMetadata = MediaMetadata.EMPTY
     private val sessionPlayerListeners = CopyOnWriteArrayList<Player.Listener>()
@@ -93,9 +109,18 @@ class RadioService : MediaSessionService() {
         var isBufferingNow: Boolean = false
         var currentStations: List<Station> = emptyList()
 
+        var currentRecorderState: RecorderState = RecorderState.IDLE
+        var currentRecorderElapsedMs: Long = 0L
+        var currentRecorderMaxMs: Long = 300_000L
+        var currentClipsCount: Int = 0
+        var currentRecorderError: String? = null
+
         private const val ITV_HOST = "stream.itv.az"
         private const val ITV_PLAYLIST_URL = "https://stream.itv.az/rtmp:/radio/playlist.m3u8"
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 13; BYD) AppleWebKit/537.36 RadioAz/3.0.30"
+
+        private val _recorderUiState = MutableStateFlow(RecorderUiState())
+        val recorderUiState: StateFlow<RecorderUiState> = _recorderUiState.asStateFlow()
 
         private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -121,11 +146,62 @@ class RadioService : MediaSessionService() {
             instance?.applyCurrentStationVolume()
         }
 
+        fun toggleRetroRecording() {
+            val svc = instance ?: return
+            if (svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                svc.retroRecorder.stopRecording()
+            } else {
+                val idx = svc.player.currentMediaItemIndex
+                val station = currentStations.getOrNull(idx)
+                val stationName = station?.name ?: currentStationName
+                val item = svc.player.currentMediaItem
+                val uriStr = item?.localConfiguration?.uri?.toString().orEmpty()
+                val mimeHint = item?.localConfiguration?.mimeType
+                val isHls = mimeHint == MimeTypes.APPLICATION_M3U8 ||
+                    uriStr.contains(".m3u8", ignoreCase = true) ||
+                    svc.isIctimaiStationNameOrUri(stationName, uriStr)
+
+                svc.retroRecorder.startRecording(
+                    stationName = stationName,
+                    preBuffer = svc.ringBuffer,
+                    isHls = isHls,
+                    mimeTypeHint = mimeHint
+                )
+            }
+        }
+
+        fun stopRetroRecording() {
+            instance?.retroRecorder?.stopRecording()
+        }
+
+        fun listClips(): List<RadioClip> {
+            val svc = instance ?: return emptyList()
+            return svc.clipsRepository.listClips()
+        }
+
+        fun deleteClip(id: Long): Boolean {
+            val svc = instance ?: return false
+            val removed = svc.clipsRepository.deleteClip(id)
+            svc.retroRecorder.refreshClipsCount()
+            return removed
+        }
+
+        fun pauseRadioForClipPlayback() {
+            val svc = instance ?: return
+            if (svc.player.isPlaying) {
+                svc.player.pause()
+            }
+        }
+
         private fun switchToIndex(svc: RadioService, targetIndex: Int) {
             if (svc.player.mediaItemCount == 0) return
             val clamped = targetIndex.coerceIn(0, svc.player.mediaItemCount - 1)
             svc.reconnectHandler.removeCallbacksAndMessages(null)
             svc.triedFallbackIndices.clear()
+            svc.ringBuffer.clear()
+            if (svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                svc.retroRecorder.stopRecording()
+            }
             svc.player.stop()
             svc.player.seekTo(clamped, C.TIME_UNSET)
             svc.player.prepare()
@@ -172,6 +248,14 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    private fun isIctimaiStationNameOrUri(name: String, uri: String): Boolean {
+        val n = name.lowercase()
+        return n.contains("ictimai") ||
+            n.contains("içtimai") ||
+            n.contains("i̇ctimai") ||
+            uri.contains(ITV_HOST, ignoreCase = true)
+    }
+
     private fun isIctimaiStation(station: Station): Boolean {
         val id = station.id.lowercase()
         val name = station.name.lowercase()
@@ -205,6 +289,56 @@ class RadioService : MediaSessionService() {
             builder.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
         return builder.build()
+    }
+
+    private fun captureStreamChunk(data: ByteArray, offset: Int, length: Int, isHlsSegment: Boolean) {
+        if (length <= 0 || offset < 0 || offset + length > data.size) return
+        ringBuffer.write(data, offset, length)
+        if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+            if (isHlsSegment) {
+                val copy = data.copyOfRange(offset, offset + length)
+                retroRecorder.onHlsSegment(copy)
+            } else {
+                retroRecorder.onStreamChunk(data, offset, length)
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun wrapDataSourceFactoryWithCapture(delegate: DataSource.Factory): DataSource.Factory {
+        return DataSource.Factory {
+            val inner = delegate.createDataSource()
+            object : DataSource {
+                private var currentUri: Uri? = null
+                private var isHlsSeg: Boolean = false
+
+                override fun addTransferListener(transferListener: TransferListener) {
+                    inner.addTransferListener(transferListener)
+                }
+
+                override fun open(dataSpec: DataSpec): Long {
+                    currentUri = dataSpec.uri
+                    val u = dataSpec.uri.toString().lowercase()
+                    isHlsSeg = u.endsWith(".ts") || u.contains(".ts?") || u.contains(".m4s")
+                    return inner.open(dataSpec)
+                }
+
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val read = inner.read(buffer, offset, length)
+                    if (read > 0) {
+                        val u = currentUri?.toString().orEmpty()
+                        if (!u.endsWith(".m3u8", ignoreCase = true) && !u.contains(".m3u8?")) {
+                            captureStreamChunk(buffer, offset, read, isHlsSeg)
+                        }
+                    }
+                    return read
+                }
+
+                override fun getUri(): Uri? = inner.uri
+
+                override fun close() = inner.close()
+            }
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -247,11 +381,14 @@ class RadioService : MediaSessionService() {
                 private var call: Call? = null
                 private var response: Response? = null
                 private var uri: Uri? = null
+                private var isHlsSeg: Boolean = false
 
                 override fun addTransferListener(transferListener: TransferListener) = Unit
 
                 override fun open(dataSpec: DataSpec): Long {
                     uri = dataSpec.uri
+                    val u = dataSpec.uri.toString().lowercase()
+                    isHlsSeg = u.endsWith(".ts") || u.contains(".ts?") || u.contains(".m4s")
                     val reqBuilder = Request.Builder()
                         .url(dataSpec.uri.toString())
                         .header("User-Agent", USER_AGENT)
@@ -273,6 +410,12 @@ class RadioService : MediaSessionService() {
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                     val stream = response?.body?.byteStream() ?: return C.RESULT_END_OF_INPUT
                     val read = stream.read(buffer, offset, length)
+                    if (read > 0) {
+                        val u = uri?.toString().orEmpty()
+                        if (!u.endsWith(".m3u8", ignoreCase = true) && !u.contains(".m3u8?")) {
+                            captureStreamChunk(buffer, offset, read, isHlsSeg)
+                        }
+                    }
                     return if (read == -1) C.RESULT_END_OF_INPUT else read
                 }
 
@@ -528,6 +671,21 @@ class RadioService : MediaSessionService() {
         prefs = Prefs(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
+        clipsRepository = ClipsRepository(applicationContext, maxClips = 30)
+        retroRecorder = RetroClipRecorder(clipsRepository, maxDurationMs = 300_000L)
+        retroRecorder.refreshClipsCount()
+        recorderCollectJob = recorderScope.launch {
+            retroRecorder.uiState.collect { st ->
+                _recorderUiState.value = st
+                currentRecorderState = st.state
+                currentRecorderElapsedMs = st.elapsedMs
+                currentRecorderMaxMs = st.maxDurationMs
+                currentClipsCount = st.clipsCount
+                currentRecorderError = st.lastError
+                notifyListeners()
+            }
+        }
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.CONTENT_TYPE_MUSIC)
@@ -540,7 +698,8 @@ class RadioService : MediaSessionService() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
 
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val capturedHttpFactory = wrapDataSourceFactoryWithCapture(httpFactory)
+        val dataSourceFactory = DefaultDataSource.Factory(this, capturedHttpFactory)
         val baseMediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val hlsInsecureFactory = HlsMediaSource.Factory(createItvInsecureDataSourceFactory())
             .setAllowChunklessPreparation(true)
@@ -607,6 +766,15 @@ class RadioService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val idx = player.currentMediaItemIndex
+                val newId = mediaItem?.mediaId
+                if (lastMediaItemId != null && lastMediaItemId != newId) {
+                    ringBuffer.clear()
+                    if (retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                        retroRecorder.stopRecording()
+                    }
+                }
+                lastMediaItemId = newId
+
                 currentStationIndex = idx
                 prefs.lastStationIndex = idx
                 lastLiveTrackTitle = null
@@ -820,6 +988,7 @@ class RadioService : MediaSessionService() {
         }
 
         currentStationIndex = newIndex
+        lastMediaItemId = mediaItems.getOrNull(newIndex)?.mediaId
         lastLiveTrackTitle = null
         if (mediaItems.isNotEmpty()) {
             player.seekTo(newIndex, C.TIME_UNSET)
@@ -866,6 +1035,11 @@ class RadioService : MediaSessionService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         reconnectHandler.removeCallbacksAndMessages(null)
+        recorderCollectJob?.cancel()
+        if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+            retroRecorder.stopRecording()
+        }
+        recorderScope.cancel()
         abandonAudioFocus()
         currentEqualizer?.release()
         currentEqualizer = null
