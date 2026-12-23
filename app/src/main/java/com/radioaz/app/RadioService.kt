@@ -49,11 +49,8 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
@@ -66,6 +63,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.Call
 import okhttp3.OkHttpClient
@@ -97,16 +95,16 @@ class RadioService : MediaSessionService() {
     private var recorderCollectJob: Job? = null
     private var lastMediaItemId: String? = null
 
-    private data class CaptureTask(
-        val data: ByteArray,
-        val isHlsSegment: Boolean
-    )
-
-    private val captureQueue = ArrayBlockingQueue<CaptureTask>(512)
-    private val captureExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "RadioAz-CaptureWorker").apply { isDaemon = true }
+    private var sideCaptureCall: Call? = null
+    private var sideCaptureJob: Job? = null
+    private val sideCaptureClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
     }
-    private val captureWorkerRunning = AtomicBoolean(false)
 
     @Volatile
     private var activeMetadata: MediaMetadata = MediaMetadata.EMPTY
@@ -163,7 +161,7 @@ class RadioService : MediaSessionService() {
         fun toggleRetroRecording() {
             val svc = instance ?: return
             if (svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
-                svc.retroRecorder.stopRecording()
+                svc.finishRecordingSafely()
             } else {
                 val idx = svc.player.currentMediaItemIndex
                 val station = currentStations.getOrNull(idx)
@@ -181,11 +179,16 @@ class RadioService : MediaSessionService() {
                     isHls = isHls,
                     mimeTypeHint = mimeHint
                 )
+                if (!isHls) {
+                    val streamUrl = uriStr.ifBlank { station?.streamUrl.orEmpty() }
+                    svc.startSideStreamCapture(streamUrl)
+                }
             }
         }
 
         fun stopRetroRecording() {
-            instance?.retroRecorder?.stopRecording()
+            val svc = instance ?: return
+            svc.finishRecordingSafely()
         }
 
         fun listClips(): List<RadioClip> {
@@ -212,10 +215,8 @@ class RadioService : MediaSessionService() {
             val clamped = targetIndex.coerceIn(0, svc.player.mediaItemCount - 1)
             svc.reconnectHandler.removeCallbacksAndMessages(null)
             svc.triedFallbackIndices.clear()
-            svc.clearCaptureBuffer()
-            if (svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
-                svc.retroRecorder.stopRecording()
-            }
+            svc.finishRecordingSafely()
+            svc.ringBuffer.clear()
             svc.player.stop()
             svc.player.seekTo(clamped, C.TIME_UNSET)
             svc.player.prepare()
@@ -262,32 +263,58 @@ class RadioService : MediaSessionService() {
         }
     }
 
-    private fun startCaptureWorkerIfNeeded() {
-        if (!captureWorkerRunning.compareAndSet(false, true)) return
-        captureExecutor.execute {
+    private fun finishRecordingSafely() {
+        val wasRecording = ::retroRecorder.isInitialized &&
+            retroRecorder.uiState.value.state == RecorderState.RECORDING
+        if (wasRecording) {
+            retroRecorder.stopRecording()
+        }
+        stopSideStreamCapture()
+    }
+
+    private fun startSideStreamCapture(streamUrl: String) {
+        stopSideStreamCapture()
+        if (streamUrl.isBlank() || streamUrl.contains(".m3u8", ignoreCase = true)) return
+
+        sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(streamUrl)
+                .header("User-Agent", USER_AGENT)
+                .build()
+            val call = sideCaptureClient.newCall(req)
+            sideCaptureCall = call
             try {
-                while (captureWorkerRunning.get()) {
-                    val task = captureQueue.poll(250, TimeUnit.MILLISECONDS) ?: continue
-                    ringBuffer.write(task.data, 0, task.data.size)
-                    if (::retroRecorder.isInitialized &&
-                        retroRecorder.uiState.value.state == RecorderState.RECORDING
-                    ) {
-                        if (task.isHlsSegment) {
-                            retroRecorder.onHlsSegment(task.data)
-                        } else {
-                            retroRecorder.onStreamChunk(task.data, 0, task.data.size)
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val body = resp.body ?: return@use
+                    val buf = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            retroRecorder.onStreamChunk(buf, 0, read)
                         }
                     }
                 }
+            } catch (_: Exception) {
             } finally {
-                captureWorkerRunning.set(false)
+                if (sideCaptureCall === call) {
+                    sideCaptureCall = null
+                }
             }
         }
     }
 
-    private fun clearCaptureBuffer() {
-        captureQueue.clear()
-        ringBuffer.clear()
+    private fun stopSideStreamCapture() {
+        val job = sideCaptureJob
+        val call = sideCaptureCall
+        sideCaptureJob = null
+        sideCaptureCall = null
+        job?.cancel()
+        try {
+            call?.cancel()
+        } catch (_: Exception) {
+        }
     }
 
     private fun isIctimaiStationNameOrUri(name: String, uri: String): Boolean {
@@ -680,7 +707,6 @@ class RadioService : MediaSessionService() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
 
-        // Перехват потока отключён для проверки чистого эфира без «кряканья»
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val baseMediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val hlsInsecureFactory = HlsMediaSource.Factory(createItvInsecureDataSourceFactory())
@@ -750,10 +776,8 @@ class RadioService : MediaSessionService() {
                 val idx = player.currentMediaItemIndex
                 val newId = mediaItem?.mediaId
                 if (lastMediaItemId != null && lastMediaItemId != newId) {
-                    clearCaptureBuffer()
-                    if (retroRecorder.uiState.value.state == RecorderState.RECORDING) {
-                        retroRecorder.stopRecording()
-                    }
+                    finishRecordingSafely()
+                    ringBuffer.clear()
                 }
                 lastMediaItemId = newId
 
@@ -1020,14 +1044,9 @@ class RadioService : MediaSessionService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
-        captureWorkerRunning.set(false)
-        captureQueue.clear()
-        captureExecutor.shutdownNow()
         reconnectHandler.removeCallbacksAndMessages(null)
+        finishRecordingSafely()
         recorderCollectJob?.cancel()
-        if (::retroRecorder.isInitialized && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
-            retroRecorder.stopRecording()
-        }
         recorderScope.cancel()
         abandonAudioFocus()
         currentEqualizer?.release()
