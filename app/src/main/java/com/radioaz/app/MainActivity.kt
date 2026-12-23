@@ -326,6 +326,7 @@ class MainActivity : AppCompatActivity() {
     private var lastGridViewportH: Int = -1
     private var lastCenteredGridStationId: String? = null
     private var gridAnchorStationId: String? = null
+    private var currentGridPageIndex: Int = 0
     private var isUpdatingGridPageProgrammatically: Boolean = false
 
     private var gridTelemetryCard: TelemetryCardUi? = null
@@ -3084,10 +3085,8 @@ class MainActivity : AppCompatActivity() {
                 (9 * d).toInt()
             )
             tvWeatherLocationDate.textSize = 17.5f
-            tvWeatherLocationDate.setTypeface(tvWeatherLocationDate.typeface, Typeface.BOLD)
-            tvWeatherLocationDate.includeFontPadding = true
-            tvWeatherDetails.textSize = 18f
             tvWeatherDetails.setTypeface(tvWeatherDetails.typeface, Typeface.BOLD)
+            tvWeatherDetails.textSize = 18f
             tvWeatherDetails.includeFontPadding = true
             tvWeatherDetails.maxLines = 2
             tvWeatherDetails.ellipsize = TextUtils.TruncateAt.END
@@ -4126,6 +4125,9 @@ class MainActivity : AppCompatActivity() {
             lastGridViewportH = -1
             lastCenteredGridStationId = null
             gridAnchorStationId = null
+            if (resetToFirstPage) {
+                currentGridPageIndex = 0
+            }
             rebuildTileGridPages(
                 force = true,
                 resetToFirstPage = resetToFirstPage,
@@ -4524,41 +4526,33 @@ class MainActivity : AppCompatActivity() {
                 onPageOrderChanged = { _, _ -> }
             )
             gridPagerAdapter = newAdapter
-            isUpdatingGridPageProgrammatically = true
-            vp.adapter = null
-            vp.adapter = newAdapter
 
-            val centeredPageIdx = 0
-            vp.setCurrentItem(centeredPageIdx, false)
-            isUpdatingGridPageProgrammatically = false
-            tvGridPageIndicator?.text = "${centeredPageIdx + 1} / ${pages.size}"
+            val targetPage = when {
+                resetToFirstPage -> 0
+                activeId != null -> {
+                    val found = pages.indexOfFirst { page -> page.any { it.id == activeId } }
+                    if (found >= 0) found else currentGridPageIndex.coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+                }
+                else -> currentGridPageIndex.coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+            }
+            currentGridPageIndex = targetPage
 
             vp.unregisterOnPageChangeCallback(gridPageCallback)
+            isUpdatingGridPageProgrammatically = true
+            vp.adapter = newAdapter
+            vp.setCurrentItem(targetPage, false)
+            isUpdatingGridPageProgrammatically = false
+            tvGridPageIndicator?.text = "${targetPage + 1} / ${pages.size}"
             vp.registerOnPageChangeCallback(gridPageCallback)
         }
     }
 
     private val gridPageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
-            val total = gridPagerAdapter?.itemCount ?: 1
-            tvGridPageIndicator?.text = "${position + 1} / $total"
-            if (isUpdatingGridPageProgrammatically || stations.isEmpty()) return
-
-            val pageItems = gridPagerAdapter?.pageItemsAt(position) ?: return
-            if (position == 0 || pageItems.isEmpty()) return
-
-            val centerSlotIdx = (pageItems.size / 2).coerceIn(0, pageItems.lastIndex)
-            val candidate = pageItems[centerSlotIdx]
-            val globalIdx = stations.indexOfFirst { it.id == candidate.id }
-            if (globalIdx >= 0 && candidate.id != gridAnchorStationId) {
-                gridAnchorStationId = candidate.id
-                lastCenteredGridStationId = null
-                rebuildTileGridPages(
-                    force = true,
-                    resetToFirstPage = false,
-                    preferredStationIndex = globalIdx
-                )
-            }
+            val total = (gridPagerAdapter?.itemCount ?: 1).coerceAtLeast(1)
+            val safePos = position.coerceIn(0, total - 1)
+            currentGridPageIndex = safePos
+            tvGridPageIndicator?.text = "${safePos + 1} / $total"
         }
     }
 
@@ -5066,12 +5060,15 @@ class MainActivity : AppCompatActivity() {
                     preferredStationIndex = index
                 )
             } else {
-                val totalPages = gridPagerAdapter?.itemCount ?: 1
-                val targetPage = gridPagerAdapter?.let { adapter ->
-                    (0 until adapter.itemCount).firstOrNull { p ->
-                        p < totalPages && adapter.pageItemsAt(p)?.any { it.id == station.id } == true
+                val adapter = gridPagerAdapter
+                val totalPages = adapter?.itemCount ?: 1
+                val targetPage = adapter?.let { pAdapter ->
+                    (0 until pAdapter.itemCount).firstOrNull { p ->
+                        p < totalPages && pAdapter.pageItemsAt(p)?.any { it.id == station.id } == true
                     }
-                } ?: 0
+                } ?: currentGridPageIndex.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
+                currentGridPageIndex = targetPage
+                tvGridPageIndicator?.text = "${targetPage + 1} / $totalPages"
                 if (vpGridPages?.currentItem != targetPage) {
                     isUpdatingGridPageProgrammatically = true
                     vpGridPages?.setCurrentItem(targetPage, !instantScroll)
