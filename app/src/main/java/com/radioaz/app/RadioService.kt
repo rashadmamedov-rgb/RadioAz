@@ -49,6 +49,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.LinkedHashSet
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
@@ -60,6 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,6 +106,13 @@ class RadioService : MediaSessionService() {
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
+    }
+    private val hlsCaptureClient: OkHttpClient by lazy {
+        if (BuildConfig.ALLOW_INSECURE_STREAM_SSL) {
+            getOrCreateInsecureItvClient()
+        } else {
+            sideCaptureClient
+        }
     }
 
     @Volatile
@@ -179,7 +188,13 @@ class RadioService : MediaSessionService() {
                     isHls = isHls,
                     mimeTypeHint = mimeHint
                 )
-                if (!isHls) {
+                if (isHls) {
+                    val hlsUrl = uriStr.ifBlank {
+                        if (svc.isIctimaiStationNameOrUri(stationName, uriStr)) ITV_PLAYLIST_URL
+                        else station?.streamUrl.orEmpty()
+                    }
+                    svc.startSideHlsCapture(hlsUrl)
+                } else {
                     val streamUrl = uriStr.ifBlank { station?.streamUrl.orEmpty() }
                     svc.startSideStreamCapture(streamUrl)
                 }
@@ -270,6 +285,92 @@ class RadioService : MediaSessionService() {
             retroRecorder.stopRecording()
         }
         stopSideStreamCapture()
+    }
+
+    private fun resolveHlsUrl(baseUrl: String, line: String): String {
+        if (line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true)) {
+            return line
+        }
+        val baseUri = Uri.parse(baseUrl)
+        val basePath = baseUri.encodedPath.orEmpty().substringBeforeLast('/')
+        val combinedPath = if (line.startsWith("/")) line else "$basePath/$line"
+        return baseUri.buildUpon()
+            .encodedPath(combinedPath.replace("//", "/"))
+            .query(null)
+            .fragment(null)
+            .build()
+            .toString()
+    }
+
+    private fun startSideHlsCapture(playlistUrl: String) {
+        stopSideStreamCapture()
+        if (playlistUrl.isBlank()) return
+
+        sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
+            val seenSegments = LinkedHashSet<String>()
+            while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                try {
+                    val req = Request.Builder()
+                        .url(playlistUrl)
+                        .header("User-Agent", USER_AGENT)
+                        .build()
+                    val text = hlsCaptureClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) null else resp.body?.string()
+                    }
+                    if (!text.isNullOrBlank()) {
+                        val entries = text.lineSequence()
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() && !it.startsWith("#") }
+                            .map { resolveHlsUrl(playlistUrl, it) }
+                            .toList()
+
+                        val variantUrl = entries.firstOrNull { it.contains(".m3u8", ignoreCase = true) }
+                        val segmentUrls = if (variantUrl != null) {
+                            val subReq = Request.Builder()
+                                .url(variantUrl)
+                                .header("User-Agent", USER_AGENT)
+                                .build()
+                            val subText = hlsCaptureClient.newCall(subReq).execute().use { resp ->
+                                if (!resp.isSuccessful) null else resp.body?.string()
+                            }
+                            subText.orEmpty().lineSequence()
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                                .map { resolveHlsUrl(variantUrl, it) }
+                                .toList()
+                        } else {
+                            entries
+                        }
+
+                        for (segUrl in segmentUrls) {
+                            if (!isActive || retroRecorder.uiState.value.state != RecorderState.RECORDING) break
+                            if (!seenSegments.add(segUrl)) continue
+                            if (seenSegments.size > 256) {
+                                val iter = seenSegments.iterator()
+                                repeat(128) {
+                                    if (iter.hasNext()) {
+                                        iter.next()
+                                        iter.remove()
+                                    }
+                                }
+                            }
+                            val segReq = Request.Builder()
+                                .url(segUrl)
+                                .header("User-Agent", USER_AGENT)
+                                .build()
+                            val bytes = hlsCaptureClient.newCall(segReq).execute().use { resp ->
+                                if (!resp.isSuccessful) null else resp.body?.bytes()
+                            }
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                retroRecorder.onHlsSegment(bytes)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                delay(2_000L)
+            }
+        }
     }
 
     private fun startSideStreamCapture(streamUrl: String) {
