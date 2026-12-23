@@ -47,6 +47,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.URI
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.LinkedHashSet
@@ -292,18 +293,19 @@ class RadioService : MediaSessionService() {
         if (line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true)) {
             return line
         }
-        val baseUri = Uri.parse(baseUrl)
-        val sessionQuery = baseUri.getQueryParameter("nimblesessionid")
-        val basePath = baseUri.encodedPath.orEmpty().substringBeforeLast('/')
-        val combinedPath = if (line.startsWith("/")) line else "$basePath/$line"
-        val resolved = baseUri.buildUpon()
-            .encodedPath(combinedPath.replace("//", "/"))
-            .fragment(null)
-            .build()
-        return if (!sessionQuery.isNullOrBlank() && resolved.getQueryParameter("nimblesessionid").isNullOrBlank()) {
-            resolved.buildUpon().appendQueryParameter("nimblesessionid", sessionQuery).build().toString()
-        } else {
-            resolved.toString()
+        return runCatching {
+            val base = URI(baseUrl)
+            val resolved = base.resolve(line)
+            val session = Uri.parse(baseUrl).getQueryParameter("nimblesessionid")
+            val resolvedUri = Uri.parse(resolved.toString())
+            if (!session.isNullOrBlank() && resolvedUri.getQueryParameter("nimblesessionid").isNullOrBlank()) {
+                resolvedUri.buildUpon().appendQueryParameter("nimblesessionid", session).build().toString()
+            } else {
+                resolved.toString()
+            }
+        }.getOrElse {
+            val prefix = baseUrl.substringBefore('?').substringBeforeLast('/')
+            "$prefix/${line.trimStart('/')}"
         }
     }
 
@@ -329,9 +331,10 @@ class RadioService : MediaSessionService() {
         sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
             var activePlaylistUrl = initialPlaylistUrl
             val seenSegments = LinkedHashSet<String>()
-            var sessionRefreshAttempts = 0
+            var emptyCycles = 0
 
             while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                var capturedInCycle = 0
                 try {
                     val freshUri = currentPlayerMediaUri()
                     if (!freshUri.isNullOrBlank() && freshUri.contains(".m3u8", ignoreCase = true)) {
@@ -339,17 +342,19 @@ class RadioService : MediaSessionService() {
                     }
 
                     val (code, text) = fetchPlaylistBody(activePlaylistUrl)
-                    if ((code == 403 || code == 404 || text.isNullOrBlank()) && sessionRefreshAttempts < 3) {
-                        sessionRefreshAttempts++
-                        val refreshed = currentPlayerMediaUri()
-                        if (!refreshed.isNullOrBlank() && refreshed != activePlaylistUrl) {
-                            activePlaylistUrl = refreshed
-                            continue
+                    if ((code == 403 || code == 404 || text.isNullOrBlank()) && emptyCycles < 2) {
+                        val candidates = listOfNotNull(
+                            freshUri,
+                            ITV_PLAYLIST_URL,
+                            currentStations.getOrNull(currentStationIndex)?.streamUrl
+                        ).distinct()
+                        val nextUrl = candidates.firstOrNull { it != activePlaylistUrl }
+                        if (nextUrl != null) {
+                            activePlaylistUrl = nextUrl
                         }
                     }
 
                     if (!text.isNullOrBlank()) {
-                        sessionRefreshAttempts = 0
                         val entries = text.lineSequence()
                             .map { it.trim() }
                             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -390,10 +395,17 @@ class RadioService : MediaSessionService() {
                             }
                             if (bytes != null && bytes.isNotEmpty()) {
                                 retroRecorder.onHlsSegment(bytes)
+                                capturedInCycle++
                             }
                         }
                     }
                 } catch (_: Exception) {
+                }
+
+                if (capturedInCycle == 0) {
+                    emptyCycles++
+                } else {
+                    emptyCycles = 0
                 }
                 delay(2_000L)
             }
