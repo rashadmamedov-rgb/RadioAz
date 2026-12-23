@@ -271,8 +271,14 @@ class RetroClipRecorder(
     }
 
     private fun resolveFormat(isHls: Boolean, mimeTypeHint: String?): Pair<String, String> {
-        if (isHls) return "ts" to "video/mp2t"
         val hint = mimeTypeHint?.lowercase().orEmpty()
+        if (isHls) {
+            return if ("mp2t" in hint || "ts" in hint) {
+                "ts" to "video/mp2t"
+            } else {
+                "aac" to "audio/aac"
+            }
+        }
         return when {
             "aac" in hint || "mp4a" in hint -> "aac" to "audio/aac"
             "ogg" in hint -> "ogg" to "audio/ogg"
