@@ -21,12 +21,12 @@ val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
 
 android {
     namespace = "com.radioaz.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.radioaz.app"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 358
         versionName = "3.0.58"
     }
