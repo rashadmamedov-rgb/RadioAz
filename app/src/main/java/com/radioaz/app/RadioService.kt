@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -292,47 +293,72 @@ class RadioService : MediaSessionService() {
             return line
         }
         val baseUri = Uri.parse(baseUrl)
+        val sessionQuery = baseUri.getQueryParameter("nimblesessionid")
         val basePath = baseUri.encodedPath.orEmpty().substringBeforeLast('/')
         val combinedPath = if (line.startsWith("/")) line else "$basePath/$line"
-        return baseUri.buildUpon()
+        val resolved = baseUri.buildUpon()
             .encodedPath(combinedPath.replace("//", "/"))
-            .query(null)
             .fragment(null)
             .build()
-            .toString()
+        return if (!sessionQuery.isNullOrBlank() && resolved.getQueryParameter("nimblesessionid").isNullOrBlank()) {
+            resolved.buildUpon().appendQueryParameter("nimblesessionid", sessionQuery).build().toString()
+        } else {
+            resolved.toString()
+        }
     }
 
-    private fun startSideHlsCapture(playlistUrl: String) {
+    private suspend fun currentPlayerMediaUri(): String? = withContext(Dispatchers.Main.immediate) {
+        if (!::player.isInitialized) return@withContext null
+        player.currentMediaItem?.localConfiguration?.uri?.toString()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun fetchPlaylistBody(url: String): Pair<Int, String?> {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return hlsCaptureClient.newCall(req).execute().use { resp ->
+            resp.code to if (resp.isSuccessful) resp.body?.string() else null
+        }
+    }
+
+    private fun startSideHlsCapture(initialPlaylistUrl: String) {
         stopSideStreamCapture()
-        if (playlistUrl.isBlank()) return
+        if (initialPlaylistUrl.isBlank()) return
 
         sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
+            var activePlaylistUrl = initialPlaylistUrl
             val seenSegments = LinkedHashSet<String>()
+            var sessionRefreshAttempts = 0
+
             while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
                 try {
-                    val req = Request.Builder()
-                        .url(playlistUrl)
-                        .header("User-Agent", USER_AGENT)
-                        .build()
-                    val text = hlsCaptureClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) null else resp.body?.string()
+                    val freshUri = currentPlayerMediaUri()
+                    if (!freshUri.isNullOrBlank() && freshUri.contains(".m3u8", ignoreCase = true)) {
+                        activePlaylistUrl = freshUri
                     }
+
+                    val (code, text) = fetchPlaylistBody(activePlaylistUrl)
+                    if ((code == 403 || code == 404 || text.isNullOrBlank()) && sessionRefreshAttempts < 3) {
+                        sessionRefreshAttempts++
+                        val refreshed = currentPlayerMediaUri()
+                        if (!refreshed.isNullOrBlank() && refreshed != activePlaylistUrl) {
+                            activePlaylistUrl = refreshed
+                            continue
+                        }
+                    }
+
                     if (!text.isNullOrBlank()) {
+                        sessionRefreshAttempts = 0
                         val entries = text.lineSequence()
                             .map { it.trim() }
                             .filter { it.isNotEmpty() && !it.startsWith("#") }
-                            .map { resolveHlsUrl(playlistUrl, it) }
+                            .map { resolveHlsUrl(activePlaylistUrl, it) }
                             .toList()
 
                         val variantUrl = entries.firstOrNull { it.contains(".m3u8", ignoreCase = true) }
                         val segmentUrls = if (variantUrl != null) {
-                            val subReq = Request.Builder()
-                                .url(variantUrl)
-                                .header("User-Agent", USER_AGENT)
-                                .build()
-                            val subText = hlsCaptureClient.newCall(subReq).execute().use { resp ->
-                                if (!resp.isSuccessful) null else resp.body?.string()
-                            }
+                            val (_, subText) = fetchPlaylistBody(variantUrl)
                             subText.orEmpty().lineSequence()
                                 .map { it.trim() }
                                 .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -344,7 +370,8 @@ class RadioService : MediaSessionService() {
 
                         for (segUrl in segmentUrls) {
                             if (!isActive || retroRecorder.uiState.value.state != RecorderState.RECORDING) break
-                            if (!seenSegments.add(segUrl)) continue
+                            val segKey = segUrl.substringBefore('?')
+                            if (!seenSegments.add(segKey)) continue
                             if (seenSegments.size > 256) {
                                 val iter = seenSegments.iterator()
                                 repeat(128) {
