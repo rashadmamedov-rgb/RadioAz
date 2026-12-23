@@ -333,57 +333,6 @@ class RadioService : MediaSessionService() {
         return builder.build()
     }
 
-    private fun captureStreamChunk(data: ByteArray, offset: Int, length: Int, isHlsSegment: Boolean) {
-        if (length <= 0 || offset < 0 || offset + length > data.size) return
-        val isRecording = ::retroRecorder.isInitialized &&
-            retroRecorder.uiState.value.state == RecorderState.RECORDING
-        if (!isPlayingNow && !isRecording) return
-
-        val copy = data.copyOfRange(offset, offset + length)
-        if (captureQueue.remainingCapacity() == 0) {
-            captureQueue.poll()
-        }
-        captureQueue.offer(CaptureTask(copy, isHlsSegment))
-        startCaptureWorkerIfNeeded()
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun wrapDataSourceFactoryWithCapture(delegate: DataSource.Factory): DataSource.Factory {
-        return DataSource.Factory {
-            val inner = delegate.createDataSource()
-            object : DataSource {
-                private var currentUri: Uri? = null
-                private var isHlsSeg: Boolean = false
-
-                override fun addTransferListener(transferListener: TransferListener) {
-                    inner.addTransferListener(transferListener)
-                }
-
-                override fun open(dataSpec: DataSpec): Long {
-                    currentUri = dataSpec.uri
-                    val u = dataSpec.uri.toString().lowercase()
-                    isHlsSeg = u.endsWith(".ts") || u.contains(".ts?") || u.contains(".m4s")
-                    return inner.open(dataSpec)
-                }
-
-                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                    val read = inner.read(buffer, offset, length)
-                    if (read > 0) {
-                        val u = currentUri?.toString().orEmpty()
-                        if (!u.endsWith(".m3u8", ignoreCase = true) && !u.contains(".m3u8?")) {
-                            captureStreamChunk(buffer, offset, read, isHlsSeg)
-                        }
-                    }
-                    return read
-                }
-
-                override fun getUri(): Uri? = inner.uri
-
-                override fun close() = inner.close()
-            }
-        }
-    }
-
     @OptIn(UnstableApi::class)
     private fun getOrCreateInsecureItvClient(): OkHttpClient {
         insecureItvOkHttpClient?.let { return it }
@@ -424,14 +373,11 @@ class RadioService : MediaSessionService() {
                 private var call: Call? = null
                 private var response: Response? = null
                 private var uri: Uri? = null
-                private var isHlsSeg: Boolean = false
 
                 override fun addTransferListener(transferListener: TransferListener) = Unit
 
                 override fun open(dataSpec: DataSpec): Long {
                     uri = dataSpec.uri
-                    val u = dataSpec.uri.toString().lowercase()
-                    isHlsSeg = u.endsWith(".ts") || u.contains(".ts?") || u.contains(".m4s")
                     val reqBuilder = Request.Builder()
                         .url(dataSpec.uri.toString())
                         .header("User-Agent", USER_AGENT)
@@ -453,12 +399,6 @@ class RadioService : MediaSessionService() {
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                     val stream = response?.body?.byteStream() ?: return C.RESULT_END_OF_INPUT
                     val read = stream.read(buffer, offset, length)
-                    if (read > 0) {
-                        val u = uri?.toString().orEmpty()
-                        if (!u.endsWith(".m3u8", ignoreCase = true) && !u.contains(".m3u8?")) {
-                            captureStreamChunk(buffer, offset, read, isHlsSeg)
-                        }
-                    }
                     return if (read == -1) C.RESULT_END_OF_INPUT else read
                 }
 
@@ -740,8 +680,8 @@ class RadioService : MediaSessionService() {
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
 
-        val capturedHttpFactory = wrapDataSourceFactoryWithCapture(httpFactory)
-        val dataSourceFactory = DefaultDataSource.Factory(this, capturedHttpFactory)
+        // Перехват потока отключён для проверки чистого эфира без «кряканья»
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val baseMediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val hlsInsecureFactory = HlsMediaSource.Factory(createItvInsecureDataSourceFactory())
             .setAllowChunklessPreparation(true)
