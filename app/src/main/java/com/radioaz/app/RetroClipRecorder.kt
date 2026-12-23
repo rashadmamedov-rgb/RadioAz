@@ -243,12 +243,20 @@ class RetroClipRecorder(
                 bos.close()
             }
         }
+        var finalError = errorMessage
         if (out != null) {
-            runCatching {
-                out.finalizeClip(durationMs, size)
-            }
-            runCatching {
-                repository.enforceFifoLimit()
+            if (size <= 0L) {
+                runCatching { out.cancelClip() }
+                if (finalError == null) {
+                    finalError = "No audio stream captured"
+                }
+            } else {
+                runCatching {
+                    out.finalizeClip(durationMs, size)
+                }
+                runCatching {
+                    repository.enforceFifoLimit()
+                }
             }
         }
 
@@ -258,7 +266,7 @@ class RetroClipRecorder(
             elapsedMs = 0L,
             maxDurationMs = maxDurationMs,
             clipsCount = count,
-            lastError = errorMessage
+            lastError = finalError
         )
     }
 
