@@ -47,7 +47,6 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.URI
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.LinkedHashSet
@@ -290,22 +289,20 @@ class RadioService : MediaSessionService() {
     }
 
     private fun resolveHlsUrl(baseUrl: String, line: String): String {
-        if (line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true)) {
-            return line
+        val trimmed = line.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return trimmed
         }
-        return runCatching {
-            val base = URI(baseUrl)
-            val resolved = base.resolve(line)
-            val session = Uri.parse(baseUrl).getQueryParameter("nimblesessionid")
-            val resolvedUri = Uri.parse(resolved.toString())
-            if (!session.isNullOrBlank() && resolvedUri.getQueryParameter("nimblesessionid").isNullOrBlank()) {
-                resolvedUri.buildUpon().appendQueryParameter("nimblesessionid", session).build().toString()
-            } else {
-                resolved.toString()
-            }
-        }.getOrElse {
-            val prefix = baseUrl.substringBefore('?').substringBeforeLast('/')
-            "$prefix/${line.trimStart('/')}"
+        val baseWithoutQuery = baseUrl.substringBefore('?')
+        val query = baseUrl.substringAfter('?', "")
+        val baseDir = baseWithoutQuery.substringBeforeLast('/')
+        val combined = "$baseDir/${trimmed.trimStart('/')}"
+        return if (query.isNotBlank() && !combined.contains("?")) {
+            "$combined?$query"
+        } else {
+            combined
         }
     }
 
