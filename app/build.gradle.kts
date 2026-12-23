@@ -27,8 +27,8 @@ android {
         applicationId = "com.radioaz.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 360
-        versionName = "3.0.60"
+        versionCode = 361
+        versionName = "3.0.61"
     }
 
     flavorDimensions += "channel"
