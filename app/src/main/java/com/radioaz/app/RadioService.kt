@@ -102,6 +102,8 @@ class RadioService : MediaSessionService() {
     private var sideCaptureCall: Call? = null
     private var sideCaptureJob: Job? = null
     @Volatile
+    private var sideCaptureActive: Boolean = false
+    @Volatile
     private var lastHlsDiag: String = ""
     @Volatile
     private var lastHlsUrlUsed: String = ""
@@ -112,8 +114,8 @@ class RadioService : MediaSessionService() {
 
     private val sideCaptureClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -181,7 +183,7 @@ class RadioService : MediaSessionService() {
 
         fun toggleRetroRecording() {
             val svc = instance ?: return
-            if (svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+            if (svc.sideCaptureActive || svc.retroRecorder.uiState.value.state == RecorderState.RECORDING) {
                 svc.finishRecordingSafely(showHlsDiag = true)
             } else {
                 val idx = svc.player.currentMediaItemIndex
@@ -198,6 +200,7 @@ class RadioService : MediaSessionService() {
                 svc.lastHlsUrlUsed = ""
                 svc.lastHlsSegmentsCount = 0
                 svc.lastHlsBytesCount = 0L
+                svc.sideCaptureActive = true
 
                 svc.retroRecorder.startRecording(
                     stationName = stationName,
@@ -305,8 +308,8 @@ class RadioService : MediaSessionService() {
     }
 
     private fun finishRecordingSafely(showHlsDiag: Boolean) {
-        val wasRecording = ::retroRecorder.isInitialized &&
-            retroRecorder.uiState.value.state == RecorderState.RECORDING
+        val wasRecording = sideCaptureActive || (::retroRecorder.isInitialized &&
+            retroRecorder.uiState.value.state == RecorderState.RECORDING)
         val activeUri = if (::player.isInitialized) {
             player.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
         } else {
@@ -318,10 +321,11 @@ class RadioService : MediaSessionService() {
         val segsSnapshot = lastHlsSegmentsCount
         val bytesSnapshot = lastHlsBytesCount
 
-        if (wasRecording) {
+        sideCaptureActive = false
+        stopSideStreamCapture()
+        if (wasRecording && ::retroRecorder.isInitialized) {
             retroRecorder.stopRecording()
         }
-        stopSideStreamCapture()
 
         if (showHlsDiag && wasRecording && isIctimaiSession && (diagSnapshot.isNotBlank() || segsSnapshot == 0)) {
             val reason = diagSnapshot.ifBlank { "no segments" }
@@ -362,8 +366,16 @@ class RadioService : MediaSessionService() {
             .header("Referer", ITV_REFERER)
             .header("Accept", "*/*")
             .build()
-        return hlsCaptureClient.newCall(req).execute().use { resp ->
-            resp.code to if (resp.isSuccessful) resp.body?.string() else null
+        val call = hlsCaptureClient.newCall(req)
+        sideCaptureCall = call
+        return try {
+            call.execute().use { resp ->
+                resp.code to if (resp.isSuccessful) resp.body?.string() else null
+            }
+        } finally {
+            if (sideCaptureCall === call) {
+                sideCaptureCall = null
+            }
         }
     }
 
@@ -374,14 +386,15 @@ class RadioService : MediaSessionService() {
             return
         }
 
+        sideCaptureActive = true
         sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
             var activePlaylistUrl = initialPlaylistUrl
             lastHlsUrlUsed = activePlaylistUrl
             val seenSegments = LinkedHashSet<String>()
             var emptyCycles = 0
-            lastHlsDiag = "starting"
+            lastHlsDiag = "pl-req"
 
-            while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+            while (isActive && sideCaptureActive) {
                 var capturedInCycle = 0
                 try {
                     val freshUri = currentPlayerMediaUri()
@@ -389,6 +402,7 @@ class RadioService : MediaSessionService() {
                         activePlaylistUrl = freshUri
                     }
                     lastHlsUrlUsed = activePlaylistUrl
+                    lastHlsDiag = "pl-req"
 
                     val (code, text) = fetchPlaylistBody(activePlaylistUrl)
                     if (code !in 200..299 || text.isNullOrBlank()) {
@@ -416,6 +430,7 @@ class RadioService : MediaSessionService() {
 
                         val variantUrl = entries.firstOrNull { it.contains(".m3u8", ignoreCase = true) }
                         val segmentUrls = if (variantUrl != null) {
+                            lastHlsDiag = "sub-req"
                             val (subCode, subText) = fetchPlaylistBody(variantUrl)
                             if (subCode !in 200..299 || subText.isNullOrBlank()) {
                                 lastHlsDiag = "sub-playlist HTTP $subCode"
@@ -437,7 +452,7 @@ class RadioService : MediaSessionService() {
                         }
 
                         for (segUrl in segmentUrls) {
-                            if (!isActive || retroRecorder.uiState.value.state != RecorderState.RECORDING) break
+                            if (!isActive || !sideCaptureActive) break
                             val segKey = segUrl.substringBefore('?')
                             if (!seenSegments.add(segKey)) continue
                             if (seenSegments.size > 256) {
@@ -449,14 +464,23 @@ class RadioService : MediaSessionService() {
                                     }
                                 }
                             }
+                            lastHlsDiag = "seg-req"
                             val segReq = Request.Builder()
                                 .url(segUrl)
                                 .header("User-Agent", USER_AGENT)
                                 .header("Referer", ITV_REFERER)
                                 .header("Accept", "*/*")
                                 .build()
-                            val (segCode, bytes) = hlsCaptureClient.newCall(segReq).execute().use { resp ->
-                                resp.code to if (resp.isSuccessful) resp.body?.bytes() else null
+                            val segCall = hlsCaptureClient.newCall(segReq)
+                            sideCaptureCall = segCall
+                            val (segCode, bytes) = try {
+                                segCall.execute().use { resp ->
+                                    resp.code to if (resp.isSuccessful) resp.body?.bytes() else null
+                                }
+                            } finally {
+                                if (sideCaptureCall === segCall) {
+                                    sideCaptureCall = null
+                                }
                             }
                             if (bytes != null && bytes.isNotEmpty()) {
                                 retroRecorder.onHlsSegment(bytes)
@@ -487,6 +511,7 @@ class RadioService : MediaSessionService() {
         stopSideStreamCapture()
         if (streamUrl.isBlank() || streamUrl.contains(".m3u8", ignoreCase = true)) return
 
+        sideCaptureActive = true
         sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
             val req = Request.Builder()
                 .url(streamUrl)
@@ -502,7 +527,7 @@ class RadioService : MediaSessionService() {
                     val body = resp.body ?: return@use
                     val buf = ByteArray(16 * 1024)
                     body.byteStream().use { input ->
-                        while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
+                        while (isActive && sideCaptureActive) {
                             val read = input.read(buf)
                             if (read <= 0) break
                             retroRecorder.onStreamChunk(buf, 0, read)
@@ -597,8 +622,8 @@ class RadioService : MediaSessionService() {
         return OkHttpClient.Builder()
             .sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
             .hostnameVerifier(hostVerifier)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
