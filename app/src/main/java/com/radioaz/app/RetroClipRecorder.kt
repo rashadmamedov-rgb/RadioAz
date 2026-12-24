@@ -37,7 +37,7 @@ class RetroClipRecorder(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ioMutex = Mutex()
-    private val chunkChannel = Channel<ByteArray>(capacity = 256)
+    private val chunkChannel = Channel<ByteArray>(capacity = 512)
 
     private var currentOutput: PendingClipOutput? = null
     private var bufferedOut: BufferedOutputStream? = null
@@ -45,7 +45,12 @@ class RetroClipRecorder(
     private var writerJob: Job? = null
     private var startTimeMs: Long = 0L
     private var writtenBytes: Long = 0L
+
+    @Volatile
     private var isHlsMode: Boolean = false
+
+    @Volatile
+    private var isRecordingRequested: Boolean = false
 
     @Volatile
     private var isRecordingActive: Boolean = false
@@ -71,9 +76,13 @@ class RetroClipRecorder(
         isHls: Boolean,
         mimeTypeHint: String? = null
     ) {
+        isHlsMode = isHls
+        isRecordingRequested = true
+        drainChannel()
+
         scope.launch {
             ioMutex.withLock {
-                if (isRecordingActive) return@withLock
+                if (!isRecordingRequested || isRecordingActive) return@withLock
 
                 val (ext, mime) = resolveFormat(isHls = isHls, mimeTypeHint = mimeTypeHint)
                 val snapshot = preBuffer.snapshot()
@@ -85,6 +94,7 @@ class RetroClipRecorder(
                         mimeType = mime
                     )
                 } catch (e: Exception) {
+                    isRecordingRequested = false
                     _uiState.value = _uiState.value.copy(
                         state = RecorderState.IDLE,
                         lastError = e.message ?: "Failed to create clip"
@@ -104,6 +114,7 @@ class RetroClipRecorder(
                 } catch (e: IOException) {
                     runCatching { bos.close() }
                     runCatching { output.cancelClip() }
+                    isRecordingRequested = false
                     _uiState.value = _uiState.value.copy(
                         state = RecorderState.IDLE,
                         lastError = e.message ?: "Failed to write pre-buffer"
@@ -113,7 +124,6 @@ class RetroClipRecorder(
 
                 currentOutput = output
                 bufferedOut = bos
-                isHlsMode = isHls
                 startTimeMs = System.currentTimeMillis()
                 isRecordingActive = true
 
@@ -164,18 +174,19 @@ class RetroClipRecorder(
     }
 
     fun onStreamChunk(data: ByteArray, offset: Int = 0, length: Int = data.size) {
-        if (!isRecordingActive) return
+        if (!isRecordingRequested) return
         if (length <= 0 || offset < 0 || offset + length > data.size) return
         val copy = data.copyOfRange(offset, offset + length)
         chunkChannel.trySend(copy)
     }
 
     fun onHlsSegment(segmentBytes: ByteArray) {
-        if (!isHlsMode || !isRecordingActive) return
+        if (!isHlsMode || !isRecordingRequested || segmentBytes.isEmpty()) return
         chunkChannel.trySend(segmentBytes)
     }
 
     fun stopRecording() {
+        isRecordingRequested = false
         scope.launch {
             ioMutex.withLock {
                 stopRecordingInternal()
@@ -184,6 +195,7 @@ class RetroClipRecorder(
     }
 
     fun cancelRecording() {
+        isRecordingRequested = false
         scope.launch {
             ioMutex.withLock {
                 isRecordingActive = false
@@ -198,6 +210,7 @@ class RetroClipRecorder(
                 val out = currentOutput
                 currentOutput = null
                 writtenBytes = 0L
+                isHlsMode = false
 
                 if (bos != null) runCatching { bos.close() }
                 if (out != null) runCatching { out.cancelClip() }
@@ -215,22 +228,43 @@ class RetroClipRecorder(
 
     private fun drainChannel() {
         while (chunkChannel.tryReceive().isSuccess) {
-            // drop pending chunks on cancel
+            // drop pending chunks
+        }
+    }
+
+    private fun flushChannelInto(stream: BufferedOutputStream?) {
+        if (stream == null) {
+            drainChannel()
+            return
+        }
+        while (true) {
+            val res = chunkChannel.tryReceive()
+            if (!res.isSuccess) break
+            val chunk = res.getOrNull() ?: continue
+            try {
+                stream.write(chunk)
+                writtenBytes += chunk.size.toLong()
+            } catch (_: IOException) {
+                break
+            }
         }
     }
 
     private fun stopRecordingInternal(errorMessage: String? = null) {
+        isRecordingRequested = false
         isRecordingActive = false
         recordingJob?.cancel()
         recordingJob = null
         writerJob?.cancel()
         writerJob = null
-        drainChannel()
 
         val bos = bufferedOut
         bufferedOut = null
         val out = currentOutput
         currentOutput = null
+
+        flushChannelInto(bos)
+
         val durationMs = (System.currentTimeMillis() - startTimeMs)
             .coerceIn(0L, maxDurationMs)
         val size = writtenBytes
