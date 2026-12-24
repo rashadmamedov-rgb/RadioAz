@@ -191,7 +191,7 @@ class RadioService : MediaSessionService() {
                     uriStr.contains(".m3u8", ignoreCase = true) ||
                     svc.isIctimaiStationNameOrUri(stationName, uriStr)
 
-                svc.lastHlsDiag = ""
+                svc.lastHlsDiag = "init"
                 svc.lastHlsSegmentsCount = 0
                 svc.lastHlsBytesCount = 0L
 
@@ -303,19 +303,24 @@ class RadioService : MediaSessionService() {
     private fun finishRecordingSafely(showHlsDiag: Boolean) {
         val wasRecording = ::retroRecorder.isInitialized &&
             retroRecorder.uiState.value.state == RecorderState.RECORDING
+        val activeUri = if (::player.isInitialized) {
+            player.currentMediaItem?.localConfiguration?.uri?.toString().orEmpty()
+        } else {
+            ""
+        }
+        val isIctimaiSession = isIctimaiStationNameOrUri(currentStationName, activeUri)
         val diagSnapshot = lastHlsDiag
         val segsSnapshot = lastHlsSegmentsCount
         val bytesSnapshot = lastHlsBytesCount
+
         if (wasRecording) {
             retroRecorder.stopRecording()
         }
         stopSideStreamCapture()
-        if (showHlsDiag && wasRecording && (diagSnapshot.isNotBlank() || segsSnapshot == 0)) {
-            val msg = if (diagSnapshot.isNotBlank()) {
-                "İctimai: $diagSnapshot (seg=$segsSnapshot, bytes=$bytesSnapshot)"
-            } else {
-                "İctimai: seg=$segsSnapshot, bytes=$bytesSnapshot"
-            }
+
+        if (showHlsDiag && wasRecording && isIctimaiSession && (diagSnapshot.isNotBlank() || segsSnapshot == 0)) {
+            val reason = diagSnapshot.ifBlank { "no segments" }
+            val msg = "İctimai: $reason (seg=$segsSnapshot, bytes=$bytesSnapshot)"
             currentRecorderError = msg
             showDiagToast(msg)
         }
@@ -365,6 +370,7 @@ class RadioService : MediaSessionService() {
             var activePlaylistUrl = initialPlaylistUrl
             val seenSegments = LinkedHashSet<String>()
             var emptyCycles = 0
+            lastHlsDiag = "starting"
 
             while (isActive && retroRecorder.uiState.value.state == RecorderState.RECORDING) {
                 var capturedInCycle = 0
@@ -376,7 +382,7 @@ class RadioService : MediaSessionService() {
 
                     val (code, text) = fetchPlaylistBody(activePlaylistUrl)
                     if (code !in 200..299 || text.isNullOrBlank()) {
-                        lastHlsDiag = "playlist HTTP $code, SSL=${BuildConfig.ALLOW_INSECURE_STREAM_SSL}"
+                        lastHlsDiag = "pl HTTP $code, SSL=${BuildConfig.ALLOW_INSECURE_STREAM_SSL}"
                         if (emptyCycles < 2) {
                             val candidates = listOfNotNull(
                                 freshUri,
@@ -413,7 +419,7 @@ class RadioService : MediaSessionService() {
                         }
 
                         if (segmentUrls.isEmpty()) {
-                            lastHlsDiag = "playlist 200, 0 entries"
+                            lastHlsDiag = "pl 200, 0 segs (len=${text.length})"
                         }
 
                         for (segUrl in segmentUrls) {
