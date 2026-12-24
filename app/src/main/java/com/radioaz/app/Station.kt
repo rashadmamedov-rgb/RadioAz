@@ -281,7 +281,6 @@ object StationRepository {
             val filtered = all.filter { it.id in favs }.toMutableList()
             if (filtered.isNotEmpty()) return filtered
         }
-        // Все каналы собраны в общем списке «Радиостанции» независимо от isExtra и сценария установки/обновления
         return all
     }
 
