@@ -327,10 +327,10 @@ class RadioService : MediaSessionService() {
             retroRecorder.stopRecording()
         }
 
-        if (showHlsDiag && wasRecording && isIctimaiSession && (diagSnapshot.isNotBlank() || segsSnapshot == 0)) {
+        if (showHlsDiag && wasRecording && isIctimaiSession && segsSnapshot == 0 && bytesSnapshot == 0L) {
             val reason = diagSnapshot.ifBlank { "no segments" }
             val urlTail = urlSnapshot.takeLast(30).ifBlank { "no-uri" }
-            val msg = "İctimai: $reason [$urlTail] (seg=$segsSnapshot, bytes=$bytesSnapshot)"
+            val msg = "İctimai: $reason [$urlTail] (seg=0, bytes=0)"
             currentRecorderError = msg
             showDiagToast(msg)
         }
