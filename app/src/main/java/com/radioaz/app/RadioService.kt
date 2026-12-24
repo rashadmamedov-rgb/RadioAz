@@ -104,6 +104,8 @@ class RadioService : MediaSessionService() {
     @Volatile
     private var lastHlsDiag: String = ""
     @Volatile
+    private var lastHlsUrlUsed: String = ""
+    @Volatile
     private var lastHlsSegmentsCount: Int = 0
     @Volatile
     private var lastHlsBytesCount: Long = 0L
@@ -147,6 +149,7 @@ class RadioService : MediaSessionService() {
 
         private const val ITV_HOST = "stream.itv.az"
         private const val ITV_PLAYLIST_URL = "https://stream.itv.az/rtmp:/radio/playlist.m3u8"
+        private const val ITV_REFERER = "https://itv.az/"
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 13; BYD) AppleWebKit/537.36 RadioAz/3.0.30"
 
         private val _recorderUiState = MutableStateFlow(RecorderUiState())
@@ -192,6 +195,7 @@ class RadioService : MediaSessionService() {
                     svc.isIctimaiStationNameOrUri(stationName, uriStr)
 
                 svc.lastHlsDiag = "init"
+                svc.lastHlsUrlUsed = ""
                 svc.lastHlsSegmentsCount = 0
                 svc.lastHlsBytesCount = 0L
 
@@ -310,6 +314,7 @@ class RadioService : MediaSessionService() {
         }
         val isIctimaiSession = isIctimaiStationNameOrUri(currentStationName, activeUri)
         val diagSnapshot = lastHlsDiag
+        val urlSnapshot = lastHlsUrlUsed.ifBlank { activeUri }
         val segsSnapshot = lastHlsSegmentsCount
         val bytesSnapshot = lastHlsBytesCount
 
@@ -320,7 +325,8 @@ class RadioService : MediaSessionService() {
 
         if (showHlsDiag && wasRecording && isIctimaiSession && (diagSnapshot.isNotBlank() || segsSnapshot == 0)) {
             val reason = diagSnapshot.ifBlank { "no segments" }
-            val msg = "İctimai: $reason (seg=$segsSnapshot, bytes=$bytesSnapshot)"
+            val urlTail = urlSnapshot.takeLast(30).ifBlank { "no-uri" }
+            val msg = "İctimai: $reason [$urlTail] (seg=$segsSnapshot, bytes=$bytesSnapshot)"
             currentRecorderError = msg
             showDiagToast(msg)
         }
@@ -353,6 +359,8 @@ class RadioService : MediaSessionService() {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
+            .header("Referer", ITV_REFERER)
+            .header("Accept", "*/*")
             .build()
         return hlsCaptureClient.newCall(req).execute().use { resp ->
             resp.code to if (resp.isSuccessful) resp.body?.string() else null
@@ -368,6 +376,7 @@ class RadioService : MediaSessionService() {
 
         sideCaptureJob = recorderScope.launch(Dispatchers.IO) {
             var activePlaylistUrl = initialPlaylistUrl
+            lastHlsUrlUsed = activePlaylistUrl
             val seenSegments = LinkedHashSet<String>()
             var emptyCycles = 0
             lastHlsDiag = "starting"
@@ -379,6 +388,7 @@ class RadioService : MediaSessionService() {
                     if (!freshUri.isNullOrBlank() && freshUri.contains(".m3u8", ignoreCase = true)) {
                         activePlaylistUrl = freshUri
                     }
+                    lastHlsUrlUsed = activePlaylistUrl
 
                     val (code, text) = fetchPlaylistBody(activePlaylistUrl)
                     if (code !in 200..299 || text.isNullOrBlank()) {
@@ -386,12 +396,15 @@ class RadioService : MediaSessionService() {
                         if (emptyCycles < 2) {
                             val candidates = listOfNotNull(
                                 freshUri,
+                                activePlaylistUrl.replace("rtmp:/", ""),
                                 ITV_PLAYLIST_URL,
+                                ITV_PLAYLIST_URL.replace("rtmp:/", ""),
                                 currentStations.getOrNull(currentStationIndex)?.streamUrl
                             ).distinct()
                             val nextUrl = candidates.firstOrNull { it != activePlaylistUrl }
                             if (nextUrl != null) {
                                 activePlaylistUrl = nextUrl
+                                lastHlsUrlUsed = activePlaylistUrl
                             }
                         }
                     } else {
@@ -419,7 +432,8 @@ class RadioService : MediaSessionService() {
                         }
 
                         if (segmentUrls.isEmpty()) {
-                            lastHlsDiag = "pl 200, 0 segs (len=${text.length})"
+                            val preview = text.lineSequence().firstOrNull { it.isNotBlank() }?.take(35).orEmpty()
+                            lastHlsDiag = "0 segs: $preview"
                         }
 
                         for (segUrl in segmentUrls) {
@@ -438,6 +452,8 @@ class RadioService : MediaSessionService() {
                             val segReq = Request.Builder()
                                 .url(segUrl)
                                 .header("User-Agent", USER_AGENT)
+                                .header("Referer", ITV_REFERER)
+                                .header("Accept", "*/*")
                                 .build()
                             val (segCode, bytes) = hlsCaptureClient.newCall(segReq).execute().use { resp ->
                                 resp.code to if (resp.isSuccessful) resp.body?.bytes() else null
@@ -475,6 +491,8 @@ class RadioService : MediaSessionService() {
             val req = Request.Builder()
                 .url(streamUrl)
                 .header("User-Agent", USER_AGENT)
+                .header("Referer", ITV_REFERER)
+                .header("Accept", "*/*")
                 .build()
             val call = sideCaptureClient.newCall(req)
             sideCaptureCall = call
@@ -603,6 +621,8 @@ class RadioService : MediaSessionService() {
                     val reqBuilder = Request.Builder()
                         .url(dataSpec.uri.toString())
                         .header("User-Agent", USER_AGENT)
+                        .header("Referer", ITV_REFERER)
+                        .header("Accept", "*/*")
                     if (dataSpec.length > 0) {
                         val end = dataSpec.position + dataSpec.length - 1
                         reqBuilder.header("Range", "bytes=${dataSpec.position}-$end")
