@@ -4721,26 +4721,139 @@ class MainActivity : AppCompatActivity() {
 
     private fun showWeatherDialog() {
         val lang = prefs.languageCode
-        val info = latestWeather
-        if (info == null || info.dailyForecast.isEmpty()) {
-            refreshWeather(force = true)
-        }
-        val city = info?.cityName(lang) ?: WeatherHelper.currentCityName(this)
+        val d = resources.displayMetrics.density
         val titlePrefix = when (lang) {
             "az" -> "Hava"
             "en" -> "Weather"
             else -> "Погода"
         }
-        val baseBody = info?.dialogBody(lang) ?: when (lang) {
-            "az" -> "Hava məlumatı yüklənir..."
-            "en" -> "Loading weather data..."
-            else -> "Загрузка данных о погоде..."
+        val city = latestWeather?.cityName(lang) ?: WeatherHelper.currentCityName(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
         }
-        val threeDayBlock = info?.threeDayForecastText(lang)?.takeIf { it.isNotBlank() } ?: ""
-        val hoursExtra = info?.nextHoursSummary?.takeIf { it.isNotBlank() } ?: ""
-        val fullMessage = listOf(baseBody, threeDayBlock, hoursExtra)
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
+
+        val serverRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (12 * d).toInt()
+            }
+        }
+
+        val bodyTv = TextView(this).apply {
+            textSize = 15f
+            setLineSpacing(4f * d, 1.0f)
+        }
+
+        val providerButtons = mutableListOf<TextView>()
+
+        fun styleProviderButtons(activeIdx: Int) {
+            providerButtons.forEachIndexed { idx, tv ->
+                val isSelected = idx == activeIdx
+                tv.setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#94A3B8"))
+                tv.setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
+                tv.background = GradientDrawable().apply {
+                    cornerRadius = 10 * d
+                    setColor(if (isSelected) Color.parseColor("#2563EB") else Color.parseColor("#1E293B"))
+                    setStroke(
+                        (1 * d).toInt().coerceAtLeast(1),
+                        if (isSelected) Color.parseColor("#60A5FA") else Color.parseColor("#334155")
+                    )
+                }
+            }
+        }
+
+        fun formatFullWeatherText(info: WeatherInfo?): String {
+            if (info == null) {
+                return when (lang) {
+                    "az" -> "Hava məlumatı yüklənir..."
+                    "en" -> "Loading weather data..."
+                    else -> "Загрузка данных о погоде..."
+                }
+            }
+            val serverTag = when (lang) {
+                "az" -> "Mənbə: ${WeatherHelper.providerName(info.providerIndex)}"
+                "en" -> "Source: ${WeatherHelper.providerName(info.providerIndex)}"
+                else -> "Сервер: ${WeatherHelper.providerName(info.providerIndex)}"
+            }
+            val baseBody = info.dialogBody(lang)
+            val hoursHeader = when (lang) {
+                "az" -> "🕒 Saatlıq proqnoz:"
+                "en" -> "🕒 Hourly forecast:"
+                else -> "🕒 Почасовой прогноз:"
+            }
+            val hoursBlock = info.nextHoursSummary.takeIf { it.isNotBlank() }?.let { "$hoursHeader\n$it" } ?: ""
+            val threeDayBlock = info.threeDayForecastText(lang).takeIf { it.isNotBlank() } ?: ""
+            return listOf(serverTag, baseBody, hoursBlock, threeDayBlock)
+                .filter { it.isNotBlank() }
+                .joinToString("\n\n")
+        }
+
+        fun loadForCurrentProvider(force: Boolean) {
+            bodyTv.text = when (lang) {
+                "az" -> "Yüklənir (${WeatherHelper.providerName(prefs.weatherProvider)})..."
+                "en" -> "Loading (${WeatherHelper.providerName(prefs.weatherProvider)})..."
+                else -> "Загрузка (${WeatherHelper.providerName(prefs.weatherProvider)})..."
+            }
+            WeatherHelper.fetchWeather(this, force = force) { fetched ->
+                if (isFinishing || isDestroyed) return@fetchWeather
+                latestWeather = fetched
+                if (fetched != null) {
+                    tvWeatherDetails.text = fetched.detailedLine(lang)
+                    bodyTv.text = formatFullWeatherText(fetched)
+                } else {
+                    bodyTv.text = when (lang) {
+                        "az" -> "Serverdən cavab alınmadı. Başqa server seçin."
+                        "en" -> "Server did not respond. Try another server."
+                        else -> "Сервер не ответил. Попробуйте выбрать другой."
+                    }
+                }
+                updateGridHeaderWeatherText()
+            }
+        }
+
+        WeatherHelper.providerNames.forEachIndexed { idx, name ->
+            val btn = TextView(this).apply {
+                text = name
+                textSize = 13f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx > 0) marginStart = (6 * d).toInt()
+                }
+                setOnClickListener {
+                    if (prefs.weatherProvider != idx) {
+                        prefs.weatherProvider = idx
+                        WeatherHelper.clearCache()
+                        styleProviderButtons(idx)
+                        loadForCurrentProvider(force = true)
+                    }
+                }
+            }
+            providerButtons.add(btn)
+            serverRow.addView(btn)
+        }
+
+        styleProviderButtons(prefs.weatherProvider)
+        root.addView(serverRow)
+
+        val scrollView = android.widget.ScrollView(this).apply {
+            addView(bodyTv)
+        }
+        root.addView(scrollView)
+
+        val curInfo = latestWeather
+        if (curInfo == null || curInfo.dailyForecast.isEmpty() || curInfo.providerIndex != prefs.weatherProvider) {
+            loadForCurrentProvider(force = true)
+        } else {
+            bodyTv.text = formatFullWeatherText(curInfo)
+        }
 
         val closeBtn = when (lang) {
             "az" -> "Bağla"
@@ -4752,20 +4865,20 @@ class MainActivity : AppCompatActivity() {
             "en" -> "Refresh"
             else -> "Обновить"
         }
-        val refreshingMsg = when (lang) {
-            "az" -> "Hava yenilənir..."
-            "en" -> "Updating weather..."
-            else -> "Обновляем погоду..."
-        }
-        AlertDialog.Builder(this)
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle("$titlePrefix — $city")
-            .setMessage(fullMessage)
+            .setView(root)
             .setPositiveButton(closeBtn, null)
-            .setNeutralButton(refreshBtn) { _, _ ->
-                refreshWeather(force = true)
-                Toast.makeText(this, refreshingMsg, Toast.LENGTH_SHORT).show()
+            .setNeutralButton(refreshBtn, null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                loadForCurrentProvider(force = true)
             }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun setupTopBar() {
