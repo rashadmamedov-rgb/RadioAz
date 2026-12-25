@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -42,25 +43,25 @@ data class DailyWeatherDay(
         val maxSign = if (tempMaxC > 0) "+" else ""
         val tempRange = "$minSign${tempMinC}°..$maxSign${tempMaxC}°"
         val rainTag = when (lang) {
-            "az" -> "Yağış: $precipProb%"
-            "en" -> "Rain: $precipProb%"
-            else -> "Дождь: $precipProb%"
+            "az" -> "Yağış: \$precipProb%"
+            "en" -> "Rain: \$precipProb%"
+            else -> "Дождь: \$precipProb%"
         }
         val windTag = when (lang) {
-            "az" -> "$windKmh km/s"
-            "en" -> "$windKmh km/h"
-            else -> "$windKmh км/ч"
+            "az" -> "\$windKmh km/s"
+            "en" -> "\$windKmh km/h"
+            else -> "\$windKmh км/ч"
         }
         val prefix = if (isToday) {
             when (lang) {
-                "az" -> "$dayLabel (Bu gün)"
-                "en" -> "$dayLabel (Today)"
-                else -> "$dayLabel (Сегодня)"
+                "az" -> "\$dayLabel (Bu gün)"
+                "en" -> "\$dayLabel (Today)"
+                else -> "\$dayLabel (Сегодня)"
             }
         } else {
             dayLabel
         }
-        return "$prefix: ${emoji()} $tempRange • 💧 $rainTag • $windTag"
+        return "\$prefix: ${emoji()}$tempRange • 💧 $rainTag • $windTag"
     }
 }
 
@@ -73,7 +74,12 @@ data class WeatherInfo(
     val precipProb: Int = 0,
     val nextHoursSummary: String = "",
     val dailyForecast: List<DailyWeatherDay> = emptyList(),
-    val fetchedAtMs: Long
+    val fetchedAtMs: Long,
+    val providerIndex: Int = 0,
+    val humidity: Int? = null,
+    val pressureHpa: Int? = null,
+    val windDirDeg: Int? = null,
+    val windGustsKmh: Int? = null
 ) {
     fun cityName(lang: String): String {
         val idx = cityIndex.coerceIn(0, WeatherHelper.cities.lastIndex)
@@ -126,12 +132,12 @@ data class WeatherInfo(
 
     fun compactText(): String {
         val sign = if (tempC > 0) "+" else ""
-        return "${emoji()} $sign${tempC}°"
+        return "\${emoji()} $sign${tempC}°"
     }
 
     fun shortLine(lang: String): String {
         val sign = if (tempC > 0) "+" else ""
-        return "${emoji()} $sign${tempC}°C, ${description(lang).lowercase()}"
+        return "${emoji()}$sign${tempC}°C,${description(lang).lowercase()}"
     }
 
     fun detailedLine(lang: String): String {
@@ -139,34 +145,96 @@ data class WeatherInfo(
         val feelSign = if (feelsLikeC > 0) "+" else ""
         val desc = description(lang).lowercase()
         return when (lang) {
-            "az" -> "${emoji()} $sign${tempC}°C, hiss olunur $feelSign${feelsLikeC}°C, $desc, külək ${windKmh} km/s"
-            "en" -> "${emoji()} $sign${tempC}°C, feels like $feelSign${feelsLikeC}°C, $desc, wind ${windKmh} km/h"
-            else -> "${emoji()} $sign${tempC}°C, ощущается $feelSign${feelsLikeC}°C, $desc, ветер ${windKmh} км/ч"
+            "az" -> "\${emoji()} $sign${tempC}°C, hiss olunur $feelSign${feelsLikeC}°C, $desc, külək ${windKmh} km/s"
+            "en" -> "\${emoji()} $sign${tempC}°C, feels like $feelSign${feelsLikeC}°C, $desc, wind${windKmh} km/h"
+            else -> "\${emoji()} $sign${tempC}°C, ощущается $feelSign${feelsLikeC}°C, $desc, ветер ${windKmh} км/ч"
         }
+    }
+
+    private fun windDirLabel(lang: String): String {
+        val deg = windDirDeg ?: return ""
+        val dirsRu = arrayOf("С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ")
+        val dirsAz = arrayOf("Ş", "ŞŞ", "Şq", "CŞ", "C", "CQ", "Q", "ŞQ")
+        val dirsEn = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        val idx = (((deg + 22.5) % 360.0) / 45.0).toInt().coerceIn(0, 7)
+        val label = when (lang) {
+            "az" -> dirsAz[idx]
+            "en" -> dirsEn[idx]
+            else -> dirsRu[idx]
+        }
+        return " (\$label)"
     }
 
     fun dialogBody(lang: String): String {
         val sign = if (tempC > 0) "+" else ""
         val feelSign = if (feelsLikeC > 0) "+" else ""
         val desc = description(lang)
-        val rainNowLabel = when (lang) {
-            "az" -> "Yağış ehtimalı"
-            "en" -> "Rain chance"
-            else -> "Вероятность дождя"
+        val dirStr = windDirLabel(lang)
+        val gustStr = if (windGustsKmh != null && windGustsKmh > windKmh + 3) {
+            when (lang) {
+                "az" -> " (güclənmə \${windGustsKmh})"
+                "en" -> " (gusts \${windGustsKmh})"
+                else -> " (порывы \${windGustsKmh})"
+            }
+        } else ""
+
+        val lines = mutableListOf<String>()
+        lines.add("${emoji()}$desc")
+        lines.add(
+            when (lang) {
+                "az" -> "🌡️ Temperatur: $sign${tempC}°C (hiss: $feelSign${feelsLikeC}°C)"
+                "en" -> "🌡️ Temp: $sign${tempC}°C (feels: $feelSign${feelsLikeC}°C)"
+                else -> "🌡️ Температура: $sign${tempC}°C (ощ. $feelSign${feelsLikeC}°C)"
+            }
+        )
+        lines.add(
+            when (lang) {
+                "az" -> "💨 Külək: \${windKmh} km/s$dirStr$gustStr"
+                "en" -> "💨 Wind: \${windKmh} km/h$dirStr$gustStr"
+                else -> "💨 Ветер: \${windKmh} км/ч$dirStr$gustStr"
+            }
+        )
+
+        val extraParts = mutableListOf<String>()
+        if (humidity != null) {
+            extraParts.add(
+                when (lang) {
+                    "az" -> "💧 Rütubət: \$humidity%"
+                    "en" -> "💧 Humidity: \$humidity%"
+                    else -> "💧 Влажность: \$humidity%"
+                }
+            )
         }
-        return when (lang) {
-            "az" -> "${emoji()} $desc\nTemperatur: $sign${tempC}°C (hiss: $feelSign${feelsLikeC}°C)\n$rainNowLabel: $precipProb% • Külək: ${windKmh} km/s"
-            "en" -> "${emoji()} $desc\nTemp: $sign${tempC}°C (feels: $feelSign${feelsLikeC}°C)\n$rainNowLabel: $precipProb% • Wind: ${windKmh} km/h"
-            else -> "${emoji()} $desc\nТемпература: $sign${tempC}°C (ощ. $feelSign${feelsLikeC}°C)\n$rainNowLabel: $precipProb% • Ветер: ${windKmh} км/ч"
+        if (pressureHpa != null) {
+            val mmHg = (pressureHpa * 0.75006).roundToInt()
+            extraParts.add(
+                when (lang) {
+                    "az" -> "🧭 Təzyiq: \$mmHg mm"
+                    "en" -> "🧭 Pressure: \$pressureHpa hPa"
+                    else -> "🧭 Давление: \$mmHg мм рт. ст."
+                }
+            )
         }
+        if (extraParts.isNotEmpty()) {
+            lines.add(extraParts.joinToString(" • "))
+        }
+
+        lines.add(
+            when (lang) {
+                "az" -> "☔ Yağış ehtimalı: \$precipProb%"
+                "en" -> "☔ Rain chance: \$precipProb%"
+                else -> "☔ Вероятность дождя: \$precipProb%"
+            }
+        )
+        return lines.joinToString("\n")
     }
 
     fun threeDayForecastText(lang: String): String {
         if (dailyForecast.isEmpty()) return ""
         val header = when (lang) {
-            "az" -> "3 günlük proqnoz:"
-            "en" -> "3-day forecast:"
-            else -> "Прогноз на 3 дня:"
+            "az" -> "📅 3 günlük proqnoz:"
+            "en" -> "📅 3-day forecast:"
+            else -> "📅 Прогноз на 3 дня:"
         }
         val rows = dailyForecast.take(3).mapIndexed { idx, day ->
             day.formatLine(lang, isToday = idx == 0)
@@ -176,6 +244,15 @@ data class WeatherInfo(
 }
 
 object WeatherHelper {
+    const val PROVIDER_OPEN_METEO = 0
+    const val PROVIDER_YR_NO = 1
+    const val PROVIDER_NOAA_GFS = 2
+
+    val providerNames = listOf("Open-Meteo", "Yr.no", "NOAA GFS")
+
+    fun providerName(index: Int): String =
+        providerNames.getOrElse(index) { providerNames[0] }
+
     val cities = listOf(
         WeatherCity("Bakı", "Баку", "Baku", 40.4093, 49.8671),
         WeatherCity("Sumqayıt", "Сумгаит", "Sumgait", 40.5897, 49.6686),
@@ -197,12 +274,14 @@ object WeatherHelper {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private const val CACHE_TTL_MS = 30 * 60 * 1000L
+    private const val CACHE_TTL_MS = 20 * 60 * 1000L
 
     @Volatile
     private var cachedInfo: WeatherInfo? = null
     @Volatile
     private var cachedCityIdx: Int = -1
+    @Volatile
+    private var cachedProviderIdx: Int = -1
 
     fun emojiForCode(weatherCode: Int): String = when (weatherCode) {
         0 -> "☀️"
@@ -235,7 +314,7 @@ object WeatherHelper {
             "en" -> monthsEn[monthIdx]
             else -> monthsRu[monthIdx]
         }
-        return "$dayStr, $dayNum $monthStr"
+        return "\$dayStr, $dayNum$monthStr"
     }
 
     fun formatDateShort(lang: String): String {
@@ -248,17 +327,18 @@ object WeatherHelper {
 
     fun formatCityDateTime(context: Context): String {
         val lang = Prefs(context).languageCode
-        return "${currentCityName(context)} • ${formatDateShort(lang)} ${formatTime()}"
+        return "\${currentCityName(context)} • ${formatDateShort(lang)}${formatTime()}"
     }
 
     fun formatCityDate(context: Context): String {
         val lang = Prefs(context).languageCode
-        return "${currentCityName(context)} • ${formatDateShort(lang)}"
+        return "${currentCityName(context)} •${formatDateShort(lang)}"
     }
 
     fun clearCache() {
         cachedInfo = null
         cachedCityIdx = -1
+        cachedProviderIdx = -1
     }
 
     fun fetchWeather(context: Context, force: Boolean = false, onResult: (WeatherInfo?) -> Unit) {
@@ -268,122 +348,11 @@ object WeatherHelper {
             return
         }
         val cityIdx = prefs.weatherCityIndex.coerceIn(0, cities.lastIndex)
+        val providerIdx = prefs.weatherProvider.coerceIn(0, 2)
         val lang = prefs.languageCode
         val now = System.currentTimeMillis()
         val cached = cachedInfo
-        if (!force && cached != null && cachedCityIdx == cityIdx && (now - cached.fetchedAtMs) < CACHE_TTL_MS) {
+        if (!force && cached != null && cachedCityIdx == cityIdx && cachedProviderIdx == providerIdx && (now - cached.fetchedAtMs) < CACHE_TTL_MS) {
             onResult(cached)
             return
         }
-
-        val city = cities[cityIdx]
-        executor.execute {
-            var result: WeatherInfo? = null
-            try {
-                val urlStr = "https://api.open-meteo.com/v1/forecast" +
-                    "?latitude=${city.lat}&longitude=${city.lon}" +
-                    "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
-                    "&hourly=temperature_2m,precipitation_probability,weather_code" +
-                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max" +
-                    "&forecast_days=3&timezone=auto"
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    requestMethod = "GET"
-                }
-                if (conn.responseCode == 200) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val rootObj = JSONObject(body)
-                    val cur = rootObj.getJSONObject("current")
-                    val curHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                    var curPrecip = 0
-                    val nextParts = mutableListOf<String>()
-                    val hourly = rootObj.optJSONObject("hourly")
-                    if (hourly != null) {
-                        val temps = hourly.optJSONArray("temperature_2m")
-                        val probs = hourly.optJSONArray("precipitation_probability")
-                        val codes = hourly.optJSONArray("weather_code")
-                        if (probs != null && curHour in 0 until probs.length()) {
-                            curPrecip = probs.optInt(curHour, 0)
-                        }
-                        if (temps != null && codes != null) {
-                            for (step in listOf(2, 4, 6)) {
-                                val hIdx = curHour + step
-                                if (hIdx in 0 until temps.length()) {
-                                    val t = temps.optDouble(hIdx, 0.0).roundToInt()
-                                    val s = if (t > 0) "+$t°" else "$t°"
-                                    val c = codes.optInt(hIdx, 0)
-                                    val em = emojiForCode(c)
-                                    val hh = String.format(Locale.US, "%02d:00", hIdx % 24)
-                                    nextParts.add("$hh $em $s")
-                                }
-                            }
-                        }
-                    }
-
-                    val dailyList = mutableListOf<DailyWeatherDay>()
-                    val daily = rootObj.optJSONObject("daily")
-                    if (daily != null) {
-                        val dCodes = daily.optJSONArray("weather_code")
-                        val dMax = daily.optJSONArray("temperature_2m_max")
-                        val dMin = daily.optJSONArray("temperature_2m_min")
-                        val dRain = daily.optJSONArray("precipitation_probability_max")
-                        val dWind = daily.optJSONArray("wind_speed_10m_max")
-                        val count = minOf(
-                            3,
-                            dMax?.length() ?: 0,
-                            dMin?.length() ?: 0
-                        )
-                        val baseCal = Calendar.getInstance()
-                        for (i in 0 until count) {
-                            val dayCal = (baseCal.clone() as Calendar).apply {
-                                add(Calendar.DAY_OF_YEAR, i)
-                            }
-                            val label = formatDayShortFromCalendar(dayCal, lang)
-                            val wCode = dCodes?.optInt(i, 0) ?: 0
-                            val tMax = dMax?.optDouble(i, 0.0)?.roundToInt() ?: 0
-                            val tMin = dMin?.optDouble(i, 0.0)?.roundToInt() ?: 0
-                            val rainPct = dRain?.optInt(i, 0)?.coerceIn(0, 100) ?: 0
-                            val windVal = dWind?.optDouble(i, 0.0)?.roundToInt() ?: 0
-                            dailyList.add(
-                                DailyWeatherDay(
-                                    dayLabel = label,
-                                    weatherCode = wCode,
-                                    tempMinC = tMin,
-                                    tempMaxC = tMax,
-                                    precipProb = rainPct,
-                                    windKmh = windVal
-                                )
-                            )
-                        }
-                        if (i0RainExists(dRain, curPrecip)) {
-                            curPrecip = dRain!!.optInt(0, curPrecip).coerceIn(0, 100)
-                        }
-                    }
-
-                    result = WeatherInfo(
-                        cityIndex = cityIdx,
-                        tempC = cur.getDouble("temperature_2m").roundToInt(),
-                        feelsLikeC = cur.optDouble("apparent_temperature", cur.getDouble("temperature_2m")).roundToInt(),
-                        windKmh = cur.optDouble("wind_speed_10m", 0.0).roundToInt(),
-                        weatherCode = cur.optInt("weather_code", 0),
-                        precipProb = curPrecip,
-                        nextHoursSummary = nextParts.joinToString("   •   "),
-                        dailyForecast = dailyList,
-                        fetchedAtMs = System.currentTimeMillis()
-                    )
-                    cachedInfo = result
-                    cachedCityIdx = cityIdx
-                }
-                conn.disconnect()
-            } catch (_: Exception) {
-                result = cached
-            }
-            mainHandler.post { onResult(result) }
-        }
-    }
-
-    private fun i0RainExists(dRain: org.json.JSONArray?, fallback: Int): Boolean {
-        return dRain != null && dRain.length() > 0 && !dRain.isNull(0) && fallback == 0
-    }
-}
