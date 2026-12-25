@@ -78,6 +78,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("weather_city_index", 0)
         set(value) = sp.edit().putInt("weather_city_index", value).apply()
 
+    // 0 = Open-Meteo, 1 = Yr.no, 2 = NOAA GFS
+    var weatherProvider: Int
+        get() = sp.getInt("weather_provider", 0).coerceIn(0, 2)
+        set(value) = sp.edit().putInt("weather_provider", value.coerceIn(0, 2)).apply()
+
     // Audio leveling
     var autoVolumeLeveling: Boolean
         get() = sp.getBoolean("auto_volume_leveling", true)
@@ -304,3 +309,6 @@ class Prefs(context: Context) {
             .commit()
     }
 }
+```[cite: 13]
+
+Собрать все 3 файла в готовый `.zip` для загрузки на GitHub?
