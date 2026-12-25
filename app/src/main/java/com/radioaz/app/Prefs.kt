@@ -214,11 +214,11 @@ class Prefs(context: Context) {
     }
 
     fun saveEqBand(band: Int, level: Int) {
-        sp.edit().putInt("eq_band_\$band", level).apply()
+        sp.edit().putInt("eq_band_$band", level).apply()
     }
 
     fun getEqBand(band: Int, defaultLevel: Int): Int {
-        return sp.getInt("eq_band_\$band", defaultLevel)
+        return sp.getInt("eq_band_$band", defaultLevel)
     }
 
     fun applyTheme() {
@@ -263,4 +263,49 @@ class Prefs(context: Context) {
             changed = true
         }
         if (!hasSavedMonth || savedMonth != monthKey) {
-            editor.putInt("traffic_month_key", month
+            editor.putInt("traffic_month_key", monthKey)
+            editor.putLong("traffic_month_bytes", 0L)
+            changed = true
+        }
+        if (changed) {
+            editor.commit()
+        }
+    }
+
+    fun getDailyTrafficBytes(): Long {
+        ensureTrafficPeriodsCurrent()
+        return sp.getLong("traffic_day_bytes", 0L).coerceAtLeast(0L)
+    }
+
+    fun getMonthlyTrafficBytes(): Long {
+        ensureTrafficPeriodsCurrent()
+        return sp.getLong("traffic_month_bytes", 0L).coerceAtLeast(0L)
+    }
+
+    fun addTrafficBytes(deltaBytes: Long) {
+        if (deltaBytes <= 0L) return
+        ensureTrafficPeriodsCurrent()
+        val nextDay = (sp.getLong("traffic_day_bytes", 0L) + deltaBytes).coerceAtLeast(0L)
+        val nextMonth = (sp.getLong("traffic_month_bytes", 0L) + deltaBytes).coerceAtLeast(0L)
+        sp.edit()
+            .putLong("traffic_day_bytes", nextDay)
+            .putLong("traffic_month_bytes", nextMonth)
+            .apply()
+    }
+
+    fun resetDailyTraffic() {
+        val dayKey = currentDayKey()
+        sp.edit()
+            .putInt("traffic_day_key", dayKey)
+            .putLong("traffic_day_bytes", 0L)
+            .commit()
+    }
+
+    fun resetMonthlyTraffic() {
+        val monthKey = currentMonthKey()
+        sp.edit()
+            .putInt("traffic_month_key", monthKey)
+            .putLong("traffic_month_bytes", 0L)
+            .commit()
+    }
+}
